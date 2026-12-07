@@ -1,0 +1,72 @@
+# AgentDesk API 契约（control-plane :3001）
+
+所有类型见 `packages/shared-types/src/index.ts`。错误统一为 `ApiError`。鉴权：`Authorization: Bearer <accessToken>`（JWT HS256，8h）。
+角色：`employee` < `dept_admin` < `platform_admin`。`/api/admin/*` 需要 `dept_admin` 及以上（标注 PA 的仅 `platform_admin`）。
+
+## 认证
+- `POST /api/auth/login` `{email,password}` → `LoginResponse`（本地账号 scrypt；连续 5 次失败锁 5 分钟）
+- `GET /api/auth/me` → `UserProfile`
+- `GET /api/auth/oidc/config` → `{enabled:boolean}`；`POST /api/auth/oidc/callback`（`OIDC_ENABLED=true` 时启用，PKCE）
+
+## 管理端（/api/admin）
+| 方法 路径 | 说明 |
+|---|---|
+| GET `/overview` | `OverviewStats` |
+| GET `/policies` | `ManagedPolicyRecord[]`（最新已发布 + 草稿） |
+| POST `/policies/publish` (PA) | `{scopeType,departmentId?,policy,lockedFields}` → 新版本，WS 广播 `policy_update`，写审计 |
+| GET `/policies/effective?departmentId=` | `EffectivePolicy` |
+| GET `/releases` | `OtaRelease[]` |
+| POST `/releases` (PA) | multipart：`installer`、`blockmap?`、`latestYml?`、字段 `version,channel,releaseNotes`；服务端计算 SHA512 并与 latest.yml 校验 |
+| PATCH `/releases/:id/rollout` (PA) | `{rolloutPercentage,rolloutDeptIds,isForceUpdate}`；>0 → `rolling_out`，100 → `published` |
+| POST `/releases/:id/rollback` (PA) | 状态置 `rolled_back`，指针回稳定版 |
+| GET `/notices` | `BroadcastNotice[]`（含送达/已读统计） |
+| POST `/notices` | `{title,content,displayType,severity,targetScope,targetDeptIds,expiresAt?}`，WS 推送在线客户端 |
+| POST `/notices/:id/recall` | 撤回，WS `notice_recall` |
+| GET `/bugs?status=` | `BugGroup[]` 按 fingerprint 聚合 |
+| GET `/bugs/:fingerprint` | `BugDetail` |
+| PATCH `/bugs/:fingerprint` | `{status}` |
+| GET `/bugs/:fingerprint/export` | 诊断包 `.json` 下载 |
+| GET `/assets/reviews?status=` | `AssetReview[]` |
+| POST `/assets/reviews/:id/decide` | `{decision:'approved'|'rejected',comment}`；晋升 `company` 需 `eval_pass_rate>=0.85` 且 `security_scan_status='passed'`，否则 409 |
+| GET `/quotas` | `DepartmentQuota[]` |
+| PATCH `/quotas/:deptId` (PA) | `{monthlyBudgetCny}` |
+| GET `/audit?source=&action=&from=&to=&limit=&offset=` | `Page<AuditLogEntry>`（合并 admin_audit_logs 与 session_events） |
+| GET `/connectors` | `McpToolRecord[]`（Dify/Teams/LiteLLM 未配置时 `mock:true`） |
+| GET `/accounts` / POST `/accounts` (PA) | 账号管理（创建本地账号） |
+
+## 客户端（/api）
+| 方法 路径 | 说明 |
+|---|---|
+| GET `/client/policy` | `EffectivePolicy`（按当前用户部门合并：公司锁定 > 部门 > 用户偏好） |
+| GET `/client/update/check?version=&deviceId=` | `{available,version?,force?,downloadUrl?,sha512?}`；按 `sha256(deviceId)%100 < rolloutPercentage` 与部门白名单判定灰度 |
+| GET `/client/notices/pending` | 未读通知；POST `/client/notices/:id/read` 回执 |
+| POST `/client/bugs` | `BugReportInput`；服务端二次脱敏兜底、计算 fingerprint |
+| GET `/ota/:file` | 公开下载 `latest.yml` / 安装包 / blockmap（electron-updater generic provider） |
+| GET `/market/employees?scope=` | `AiEmployeeSummary[]`（private/department/company 三层，仅 certified 可见于 department/company） |
+| GET `/market/employees/:key` | `AiEmployeeDetail` |
+| GET `/market/skills` | `SkillSummary[]` |
+| POST `/employees` / PUT `/employees/:id` | Studio 保存草稿，服务端按 `specs/schemas/role-manifest.schema.json`（ajv）校验 |
+| POST `/employees/:id/submit` | 提交审核，生成 `asset_reviews` |
+| POST `/tasks` | `{employeeKey,inputFiles:[{name,path}],prompt}` → `TaskSummary`；签发 Mandate（HMAC-SHA256），异步启动执行 |
+| GET `/tasks` / GET `/tasks/:id` | `TaskSummary[]` / `TaskDetail` |
+| GET `/tasks/:id/stream` | SSE `StreamEvent`，`id:`=seqNo，支持 `Last-Event-ID` |
+| POST `/tasks/:id/cancel` | 取消 |
+| GET `/approvals?status=PENDING` | 当前用户待审批 |
+| POST `/approvals/:id/decide` | `{decision,comment,version}`，`version` 乐观锁，冲突 409；通过后校验 Mandate → `RESUMING` → 完成 |
+| POST `/tasks/:id/observe` | `{verdict:'accepted'|'corrected'|'rejected',correction?}` → 写 `eval_samples` 与 `observe_feedback` 事件 |
+| GET `/usage/stats` | 个人使用统计（热力图 + 趋势） |
+| GET `/connectors` | 只读连接器列表 |
+
+## WebSocket
+- `/ws/client?token=` 桌面端：`ServerToClientWs` / `ClientToServerWs`，30s 心跳，90s 无心跳置 offline。
+- `/ws/admin?token=` 管理端：`AdminWsEvent`。
+
+## 任务执行引擎（SF/DX 课题初审员）
+状态机 `CREATED → RUNNING → SUSPENDED_WAITING_APPROVAL → RESUMING → COMPLETED/REJECTED/FAILED`。
+按 manifest.process 依次执行 4 个 Skill：
+1. `local-doc-extract@1.1.0`：经 WS `local_tool_call` 让桌面端 Local MCP Host 读取授权目录文件（桌面端未在线时，服务端用任务附带的文本内容兜底，事件标注 `simulated`）。
+2. `sfdx-duplicate-and-align@1.0.2`：调用 Dify 连接器（未配置→内置桩，`mock:true`）。
+3. `sfdx-roi-sanity-check@1.0.0`：确定性 ROI 校验（代码实现，不依赖 LLM）。
+4. `sfdx-review-report-gen@1.0.1`：LLM 生成意见书（`LLM_BASE_URL` 未配置→确定性 mock 模型）。
+`boundaries.approval.high_risk` 中的动作（如“向内网课题系统回写初审意见”）触发 Guard 拦截 → 写 `approvals`、`suspend_checkpoint`，释放执行；审批通过后从 checkpoint 恢复。
+每步写 `session_events`（only-append，seq_no 单调）。预算超出 `budget_per_task_cny` 或循环超 `max_loops` 触发 `guard_blocked`。

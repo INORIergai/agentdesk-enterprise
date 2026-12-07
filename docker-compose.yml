@@ -1,0 +1,140 @@
+version: "3.9"
+
+# =============================================================================
+# AgentDesk Enterprise 内网私有化基础底座编排（零外部公网依赖）
+# 包含：PostgreSQL 16 (自动初始化 DDL) + Redis 7 + MinIO (OTA/Skill存储)
+#       + LiteLLM Proxy (MIT 开源版) + Nginx 统一内网入口
+# =============================================================================
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: agentdesk-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-agentdesk}
+      POSTGRES_USER: ${POSTGRES_USER:-agentdesk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ChangeMe_StrongPwd_2026!}
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-agentdesk} -d ${POSTGRES_DB:-agentdesk}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - agentdesk-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: agentdesk-redis
+    restart: unless-stopped
+    command: >
+      redis-server
+      --appendonly yes
+      --requirepass ${REDIS_PASSWORD:-ChangeMe_RedisPwd_2026!}
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-ChangeMe_RedisPwd_2026!}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - agentdesk-net
+
+  minio:
+    image: minio/minio:latest
+    container_name: agentdesk-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-agentdesk_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-ChangeMe_MinioPwd_2026!}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - agentdesk-net
+
+  # 自动初始化内网桶：ota-releases（Electron 更新包）、skill-packages、bug-diagnostics
+  minio-init:
+    image: minio/mc:latest
+    container_name: agentdesk-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 ${MINIO_ROOT_USER:-agentdesk_minio} ${MINIO_ROOT_PASSWORD:-ChangeMe_MinioPwd_2026!};
+      mc mb --ignore-existing local/ota-releases;
+      mc mb --ignore-existing local/skill-packages;
+      mc mb --ignore-existing local/bug-diagnostics;
+      mc mb --ignore-existing local/deliverables;
+      mc anonymous set download local/ota-releases;
+      exit 0;
+      "
+    networks:
+      - agentdesk-net
+
+  # LiteLLM Proxy（仅使用 MIT 开源功能，禁用遥测与企业商业目录）
+  litellm:
+    image: ghcr.io/berriai/litellm:main-stable
+    container_name: agentdesk-litellm
+    restart: unless-stopped
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-intranet-master-key-change-me}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-agentdesk}:${POSTGRES_PASSWORD:-ChangeMe_StrongPwd_2026!}@postgres:5432/${POSTGRES_DB:-agentdesk}
+      INTERNAL_LLM_API_BASE: ${INTERNAL_LLM_API_BASE:-http://10.0.10.20:8000/v1}
+      INTERNAL_LLM_API_KEY: ${INTERNAL_LLM_API_KEY:-sk-internal-vllm-token}
+      TELEMETRY: "False"
+    ports:
+      - "127.0.0.1:4000:4000"
+    volumes:
+      - ./infra/litellm/config.yaml:/app/config.yaml:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - agentdesk-net
+
+  # 内网统一反向代理（承载 Admin Web 静态资源 + 控制面 API/WS + MinIO OTA 下载源）
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: agentdesk-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      # 生产内网建议挂载内部 CA 证书并启用 443
+      # - "443:443"
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      # 构建后的 apps/admin-web/dist 挂载至此（若使用 Tomcat 部署，则由 Tomcat 直接托管）
+      - ./apps/admin-web/dist:/usr/share/nginx/html/admin:ro
+    depends_on:
+      - minio
+    networks:
+      - agentdesk-net
+
+volumes:
+  pg_data:
+  redis_data:
+  minio_data:
+
+networks:
+  agentdesk-net:
+    driver: bridge

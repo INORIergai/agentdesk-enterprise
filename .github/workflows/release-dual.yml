@@ -1,0 +1,103 @@
+name: Dual Release (Admin Server & Windows Desktop OTA)
+
+on:
+  push:
+    tags:
+      - "admin-v*"    # 触发管理端（Web + 控制面）发布
+      - "desktop-v*"  # 触发 Windows Electron 用户端 OTA 包发布
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  # ===========================================================================
+  # 流水线 A：管理端（Web 静态包适配 Nginx/Tomcat + 控制面后端产物）
+  # ===========================================================================
+  release-admin:
+    if: startsWith(github.ref, 'refs/tags/admin-v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm & Node.js
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Shared Types & Admin Web & Control Plane
+        run: |
+          pnpm --filter @agentdesk/shared-types build
+          pnpm --filter @agentdesk/admin-web build
+          pnpm --filter @agentdesk/control-plane build
+
+      - name: Package Admin Web Bundle (Nginx / Tomcat Ready)
+        run: |
+          VERSION=${GITHUB_REF_NAME#admin-v}
+          mkdir -p release-artifacts
+          tar -czf release-artifacts/agentdesk-admin-web-${VERSION}.tar.gz -C apps/admin-web/dist .
+          cp db/init/01_agentdesk_mvp_schema.sql release-artifacts/
+          cp docker-compose.yml release-artifacts/
+          sha256sum release-artifacts/* > release-artifacts/SHA256SUMS.txt
+
+      - name: Create GitHub Release (Admin)
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Admin Control Plane ${GITHUB_REF_NAME}"
+          generate_release_notes: true
+          files: release-artifacts/*
+
+  # ===========================================================================
+  # 流水线 B：Windows Electron 用户端（生成 .exe + .blockmap + latest.yml）
+  # ===========================================================================
+  release-desktop-win:
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm & Node.js
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Shared Packages & Electron Windows x64 Installer
+        env:
+          # 若企业配置了内部代码签名证书，通过 GitHub Secrets 注入
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          pnpm --filter @agentdesk/shared-types build
+          pnpm --filter @agentdesk/manifest-ast build
+          pnpm --filter @agentdesk/desktop-client build:win
+
+      - name: Collect OTA Artifacts (.exe, .blockmap, latest.yml)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-desktop
+          Copy-Item "apps/desktop-client/dist-installer/*.exe" release-desktop/
+          Copy-Item "apps/desktop-client/dist-installer/*.blockmap" release-desktop/
+          Copy-Item "apps/desktop-client/dist-installer/latest.yml" release-desktop/
+
+      - name: Create GitHub Release (Windows Desktop OTA)
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Windows Desktop Client ${GITHUB_REF_NAME}"
+          generate_release_notes: true
+          files: release-desktop/*

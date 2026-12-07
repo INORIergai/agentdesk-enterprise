@@ -1,0 +1,9 @@
+You are developing AgentDesk Enterprise (an intranet-only Enterprise Work Agent Platform).
+Before writing any code, strictly follow all rules in `AGENTS.md`:
+1. Physical separation: `apps/admin-web` (Web Admin Console) vs `apps/desktop-client` (Windows Electron Client).
+2. Intranet-only: ZERO external CDNs, ZERO public cloud API calls.
+3. Dify Commercial is mounted as an MCP tool only. DO NOT build a free-form DAG canvas.
+4. LiteLLM MIT-only: NEVER import or use `litellm/enterprise/`.
+5. Electron Security: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, `safeStorage` (Windows DPAPI) for tokens, workspace path traversal checks, isolated Playwright `userDataDir`, CLI `shell: false`.
+6. Database: PostgreSQL `session_events` is strictly only-append; `approvals` must use optimistic locking (`version`) for Desktop + Teams idempotency.
+7. Scope: Stick to MVP Phase 1 (`SF/DX 课题初审员`). Do NOT add `mem0` or Temporal yet.

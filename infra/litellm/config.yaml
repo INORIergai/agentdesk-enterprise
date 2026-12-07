@@ -1,0 +1,27 @@
+# LiteLLM 内网私有化模型路由配置（严禁配置任何公网未授权模型）
+model_list:
+  - model_name: internal-fast
+    litellm_params:
+      model: openai/qwen3-32b-instruct
+      api_base: os.environ/INTERNAL_LLM_API_BASE
+      api_key: os.environ/INTERNAL_LLM_API_KEY
+      rpm: 300
+
+  - model_name: internal-reasoning
+    litellm_params:
+      model: openai/deepseek-r1-intranet
+      api_base: os.environ/INTERNAL_LLM_API_BASE
+      api_key: os.environ/INTERNAL_LLM_API_KEY
+      rpm: 120
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  store_model_in_db: false
+  disable_spend_logs: false
+  allow_requests_on_db_unavailable: false
+
+litellm_settings:
+  telemetry: false
+  drop_params: true
+  request_timeout: 120
+  num_retries: 2

@@ -1,0 +1,1510 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgentDesk Enterprise · 企业工作 Agent 桌面端</title>
+  <style>
+    /* ==================== 设计令牌：Porcelain Light & Obsidian Dark ==================== */
+    :root, [data-theme="light"] {
+      --bg-canvas: #F3F5F9;
+      --bg-surface: #FFFFFF;
+      --bg-elevated: #FFFFFF;
+      --bg-subtle: #F7F9FC;
+      --bg-muted: #ECEFF5;
+      --bg-hover: rgba(15, 23, 42, 0.04);
+      --bg-glass: rgba(255, 255, 255, 0.80);
+      --bg-glass-strong: rgba(255, 255, 255, 0.94);
+      --border-hairline: rgba(15, 23, 42, 0.08);
+      --border-strong: rgba(15, 23, 42, 0.14);
+      --text-primary: #0F172A;
+      --text-secondary: #475569;
+      --text-muted: #94A3B8;
+      --accent: #4F46E5;
+      --accent-hover: #4338CA;
+      --accent-soft: rgba(79, 70, 229, 0.09);
+      --accent-border: rgba(79, 70, 229, 0.24);
+      --blue: #2563EB;
+      --blue-soft: rgba(37, 99, 235, 0.10);
+      --success: #10B981;
+      --success-soft: rgba(16, 185, 129, 0.11);
+      --warning: #D97706;
+      --warning-soft: rgba(245, 158, 11, 0.13);
+      --danger: #E11D48;
+      --danger-soft: rgba(244, 63, 94, 0.10);
+      --code-bg: #0F172A;
+      --code-text: #E2E8F0;
+      --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-sm: 0 2px 10px -2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 12px 30px -6px rgba(15, 23, 42, 0.10), 0 4px 10px -4px rgba(15, 23, 42, 0.05);
+      --shadow-xl: 0 24px 60px -12px rgba(15, 23, 42, 0.22);
+      --mica-bg: radial-gradient(1100px 550px at 8% -10%, rgba(79, 70, 229, 0.07), transparent 60%),
+                 radial-gradient(900px 500px at 92% 8%, rgba(16, 185, 129, 0.05), transparent 55%);
+      --heat-0: #EBEEF4;
+      --heat-1: #C7DDFD;
+      --heat-2: #8BB8FA;
+      --heat-3: #4E8FF7;
+      --heat-4: #1D63ED;
+    }
+
+    [data-theme="dark"] {
+      --bg-canvas: #0B0F19;
+      --bg-surface: #111827;
+      --bg-elevated: #161F32;
+      --bg-subtle: #0F1524;
+      --bg-muted: #1B253B;
+      --bg-hover: rgba(255, 255, 255, 0.05);
+      --bg-glass: rgba(17, 24, 39, 0.80);
+      --bg-glass-strong: rgba(22, 31, 50, 0.95);
+      --border-hairline: rgba(148, 163, 184, 0.13);
+      --border-strong: rgba(148, 163, 184, 0.22);
+      --text-primary: #F8FAFC;
+      --text-secondary: #94A3B8;
+      --text-muted: #64748B;
+      --accent: #6366F1;
+      --accent-hover: #818CF8;
+      --accent-soft: rgba(99, 102, 241, 0.16);
+      --accent-border: rgba(129, 140, 248, 0.34);
+      --blue: #60A5FA;
+      --blue-soft: rgba(96, 165, 250, 0.15);
+      --success: #34D399;
+      --success-soft: rgba(52, 211, 153, 0.14);
+      --warning: #FBBF24;
+      --warning-soft: rgba(251, 191, 36, 0.15);
+      --danger: #FB7185;
+      --danger-soft: rgba(251, 113, 133, 0.15);
+      --code-bg: #070B12;
+      --code-text: #E2E8F0;
+      --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+      --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.5);
+      --shadow-xl: 0 28px 70px rgba(0, 0, 0, 0.65);
+      --mica-bg: radial-gradient(1100px 550px at 8% -10%, rgba(99, 102, 241, 0.14), transparent 60%),
+                 radial-gradient(900px 500px at 92% 8%, rgba(16, 185, 129, 0.08), transparent 55%);
+      --heat-0: #1B2436;
+      --heat-1: #1E3A5F;
+      --heat-2: #255499;
+      --heat-3: #2B70D6;
+      --heat-4: #4F94FF;
+    }
+
+    /* ==================== 基础复位与排版 ==================== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%; width: 100%; overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background-color: var(--bg-canvas);
+      background-image: var(--mica-bg);
+      color: var(--text-primary);
+      font-size: 13px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, "Cascadia Code", Consolas, monospace; }
+    button, input, select, textarea { font-family: inherit; color: inherit; }
+    button { cursor: pointer; border: none; background: transparent; }
+    .hidden { display: none !important; }
+
+    /* 滚动条 */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.32); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.55); }
+
+    /* ==================== 布局与通用组件类 ==================== */
+    .app-root { display: flex; flex-direction: column; height: 100vh; width: 100vw; }
+    .titlebar {
+      height: 48px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 12px; border-bottom: 1px solid var(--border-hairline);
+      background: var(--bg-glass); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      z-index: 40; user-select: none;
+    }
+    .main-shell { flex: 1; display: flex; overflow: hidden; position: relative; }
+
+    /* 按钮微交互 */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border-radius: 8px; font-size: 12px; font-weight: 500; padding: 6px 12px;
+      transition: transform 0.14s cubic-bezier(0.16,1,0.3,1), background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .btn:active { transform: scale(0.96); }
+    .btn-primary { background: var(--accent); color: #fff; box-shadow: var(--shadow-xs); }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-teams { background: #464EB8; color: #fff; box-shadow: var(--shadow-xs); }
+    .btn-teams:hover { background: #3B42A0; }
+    .btn-surface { background: var(--bg-surface); border: 1px solid var(--border-hairline); color: var(--text-primary); box-shadow: var(--shadow-xs); }
+    .btn-surface:hover { border-color: var(--border-strong); background: var(--bg-subtle); }
+    .btn-ghost { color: var(--text-secondary); }
+    .btn-ghost:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .btn-danger-soft { background: var(--danger-soft); color: var(--danger); border: 1px solid rgba(244,63,94,0.25); }
+    .btn-danger-soft:hover { background: rgba(244,63,94,0.18); }
+
+    /* 徽章与胶囊 */
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+      border-radius: 999px; font-size: 11px; font-weight: 500; white-space: nowrap;
+    }
+    .pill-accent { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border); }
+    .pill-success { background: var(--success-soft); color: var(--success); border: 1px solid rgba(16,185,129,0.25); }
+    .pill-warning { background: var(--warning-soft); color: var(--warning); border: 1px solid rgba(245,158,11,0.3); }
+    .pill-danger { background: var(--danger-soft); color: var(--danger); border: 1px solid rgba(244,63,94,0.28); }
+    .pill-muted { background: var(--bg-muted); color: var(--text-secondary); border: 1px solid var(--border-hairline); }
+
+    /* 卡片 */
+    .card {
+      background: var(--bg-elevated); border: 1px solid var(--border-hairline);
+      border-radius: 14px; box-shadow: var(--shadow-xs);
+      transition: transform 0.22s cubic-bezier(0.16,1,0.3,1), box-shadow 0.22s ease, border-color 0.22s ease;
+    }
+    .card-hover:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); border-color: var(--accent-border); }
+
+    /* 开关 Switch */
+    .switch {
+      position: relative; width: 36px; height: 20px; border-radius: 999px;
+      background: var(--bg-muted); border: 1px solid var(--border-strong);
+      transition: background-color 0.2s ease, border-color 0.2s ease; flex-shrink: 0;
+    }
+    .switch::after {
+      content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+      border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.22);
+      transition: transform 0.22s cubic-bezier(0.16,1,0.3,1);
+    }
+    .switch.on { background: var(--accent); border-color: var(--accent); }
+    .switch.on::after { transform: translateX(16px); }
+    .switch.locked { opacity: 0.65; cursor: not-allowed; }
+
+    /* 表单输入 */
+    .input, .select, .textarea {
+      width: 100%; background: var(--bg-subtle); border: 1px solid var(--border-hairline);
+      border-radius: 9px; padding: 7px 11px; font-size: 12.5px; color: var(--text-primary);
+      outline: none; transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .input:focus, .select:focus, .textarea:focus {
+      border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    /* ==================== 左侧导航轨 (Workspace Mode) ==================== */
+    .icon-rail {
+      width: 60px; flex-shrink: 0; background: var(--bg-surface);
+      border-right: 1px solid var(--border-hairline);
+      display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      padding: 12px 0; z-index: 30; user-select: none;
+    }
+    .rail-group { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
+    .rail-indicator {
+      position: absolute; left: 0; top: 6px; width: 3px; height: 28px;
+      border-radius: 0 4px 4px 0; background: var(--accent);
+      transition: transform 0.3s cubic-bezier(0.16,1,0.3,1);
+    }
+    .rail-btn {
+      position: relative; width: 40px; height: 40px; border-radius: 11px;
+      display: flex; align-items: center; justify-content: center;
+      color: var(--text-secondary); transition: all 0.18s ease;
+    }
+    .rail-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .rail-btn.active { background: var(--accent-soft); color: var(--accent); }
+    .rail-badge {
+      position: absolute; top: 4px; right: 4px; min-width: 15px; height: 15px; padding: 0 4px;
+      border-radius: 999px; background: var(--danger); color: #fff;
+      font-size: 9.5px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+    }
+    .rail-dot {
+      position: absolute; top: 7px; right: 7px; width: 7px; height: 7px;
+      border-radius: 50%; background: var(--warning);
+    }
+
+    /* ==================== 工作台三栏 ==================== */
+    .wb-left { width: 264px; flex-shrink: 0; background: var(--bg-surface); border-right: 1px solid var(--border-hairline); display: flex; flex-direction: column; }
+    .wb-center { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+    .wb-right { width: 380px; flex-shrink: 0; background: var(--bg-surface); border-left: 1px solid var(--border-hairline); display: flex; flex-direction: column; }
+
+    /* ==================== 设置与能力中心 (Claude / WorkBuddy 风格) ==================== */
+    .settings-shell { flex: 1; display: flex; overflow: hidden; background: var(--bg-canvas); }
+    .settings-sidebar {
+      width: 248px; flex-shrink: 0; background: var(--bg-subtle);
+      border-right: 1px solid var(--border-hairline);
+      display: flex; flex-direction: column; padding: 12px; user-select: none;
+    }
+    .settings-nav-scroll { flex: 1; overflow-y: auto; margin-top: 10px; padding-right: 2px; }
+    .settings-group-title {
+      font-size: 11px; font-weight: 600; color: var(--text-muted);
+      padding: 12px 10px 6px; letter-spacing: 0.02em;
+    }
+    .settings-nav-item {
+      width: 100%; display: flex; align-items: center; gap: 9px;
+      padding: 8px 10px; border-radius: 9px; font-size: 13px; color: var(--text-secondary);
+      text-align: left; transition: all 0.16s ease; margin-bottom: 2px;
+    }
+    .settings-nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .settings-nav-item.active {
+      background: var(--bg-surface); color: var(--text-primary); font-weight: 600;
+      box-shadow: var(--shadow-xs); border: 1px solid var(--border-hairline);
+    }
+    .settings-content { flex: 1; overflow-y: auto; padding: 28px 36px 48px; }
+    .settings-container { max-width: 920px; margin: 0 auto; }
+
+    /* ==================== 统计热力图与趋势图 ==================== */
+    .kpi-strip {
+      display: grid; grid-template-columns: repeat(5, 1fr);
+      background: var(--bg-surface); border: 1px solid var(--border-hairline);
+      border-radius: 16px; padding: 18px 8px; box-shadow: var(--shadow-xs);
+    }
+    .kpi-cell { text-align: center; padding: 0 12px; border-right: 1px solid var(--border-hairline); }
+    .kpi-cell:last-child { border-right: none; }
+    .kpi-val { font-size: 21px; font-weight: 700; color: var(--text-primary); letter-spacing: -0.02em; }
+    .kpi-label { font-size: 11.5px; color: var(--text-secondary); margin-top: 4px; }
+
+    .heatmap-grid {
+      display: grid; grid-template-rows: repeat(7, 12px); grid-auto-flow: column;
+      gap: 4px; overflow-x: auto; padding: 4px 0;
+    }
+    .heat-cell {
+      width: 12px; height: 12px; border-radius: 3px; cursor: pointer;
+      transition: transform 0.12s ease, outline 0.12s ease;
+    }
+    .heat-cell:hover { transform: scale(1.28); outline: 2px solid var(--accent); z-index: 2; }
+
+    /* ==================== 动效定义 ==================== */
+    @keyframes fadeSlideUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .anim-enter { animation: fadeSlideUp 0.28s cubic-bezier(0.16,1,0.3,1) forwards; }
+    @keyframes modalPop { from { opacity: 0; transform: translateY(14px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    .anim-modal { animation: modalPop 0.28s cubic-bezier(0.16,1,0.3,1) forwards; }
+    @keyframes pulseDot { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.8); } }
+    .dot-pulse { animation: pulseDot 2s ease-in-out infinite; }
+    @keyframes radarPulse { 0% { box-shadow: 0 0 0 0 rgba(245,158,11,0.45); } 70% { box-shadow: 0 0 0 10px rgba(245,158,11,0); } 100% { box-shadow: 0 0 0 0 rgba(245,158,11,0); } }
+    .guard-radar { animation: radarPulse 1.8s infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spin { animation: spin 0.8s linear infinite; }
+    @keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+    .shimmer { background: linear-gradient(90deg, var(--bg-muted) 25%, var(--accent-soft) 50%, var(--bg-muted) 75%); background-size: 200% 100%; animation: shimmer 1.4s infinite linear; }
+
+    /* 弹窗遮罩 */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.48);
+      backdrop-filter: blur(4px); z-index: 60;
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+
+    /* Toast */
+    #toast-box { position: fixed; top: 58px; right: 16px; z-index: 80; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+    .toast-item {
+      pointer-events: auto; background: var(--bg-glass-strong); backdrop-filter: blur(18px);
+      border: 1px solid var(--border-strong); border-radius: 12px; padding: 10px 14px;
+      box-shadow: var(--shadow-md); display: flex; align-items: center; gap: 8px;
+      font-size: 12px; color: var(--text-primary); max-width: 380px;
+    }
+
+    /* 响应式小屏适配 */
+    @media (max-width: 1100px) {
+      .wb-right { width: 320px; }
+      .kpi-strip { grid-template-columns: repeat(3, 1fr); gap: 12px; }
+      .kpi-cell { border-right: none; }
+    }
+  </style>
+</head>
+<body>
+<div class="app-root">
+  <!-- ==================== 顶部 Windows 11 Mica 标题栏 ==================== -->
+  <header class="titlebar">
+    <!-- 左：品牌 Logo -->
+    <div style="display:flex;align-items:center;gap:10px;">
+      <div style="width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#4F46E5,#7C3AED);display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:var(--shadow-xs);">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+      </div>
+      <span style="font-weight:600;font-size:13.5px;letter-spacing:-0.01em;">AgentDesk Enterprise</span>
+      <span class="pill pill-accent" style="font-size:10.5px;">企业工作 Agent 桌面端 · 内网私有化</span>
+    </div>
+
+    <!-- 中：动效预览与主题切换 -->
+    <div style="display:flex;align-items:center;gap:8px;">
+      <button onclick="replayStreamingMotion()" class="btn btn-primary" style="border-radius:999px;padding:5px 12px;">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+        <span>重放流式执行动效</span>
+      </button>
+      <button onclick="triggerTeamsAwayDemo()" class="btn btn-teams" style="border-radius:999px;padding:5px 12px;">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg>
+        <span>模拟 Teams 离席审批</span>
+      </button>
+      <button onclick="toggleTheme()" class="btn btn-surface" style="border-radius:999px;width:30px;height:30px;padding:0;" title="切换深浅主题">
+        <svg id="icon-sun" class="hidden" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg id="icon-moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </button>
+    </div>
+
+    <!-- 右：在场状态 + Windows 控制 -->
+    <div style="display:flex;align-items:center;gap:10px;">
+      <button id="presence-pill" onclick="togglePresence()" class="pill pill-success" style="cursor:pointer;padding:4px 10px;">
+        <span id="presence-dot" style="width:7px;height:7px;border-radius:50%;background:var(--success);" class="dot-pulse"></span>
+        <span id="presence-text">在场 · 桌面端在线</span>
+      </button>
+      <div style="display:flex;align-items:center;gap:2px;color:var(--text-secondary);">
+        <button onclick="showToast('已最小化至 Windows 托盘，Local MCP Host 后台保活')" class="btn btn-ghost" style="width:28px;height:28px;padding:0;">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg>
+        </button>
+        <button onclick="showToast('已切换窗口最大化')" class="btn btn-ghost" style="width:28px;height:28px;padding:0;">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="16" height="16" x="4" y="4" rx="2"/></svg>
+        </button>
+        <button onclick="showToast('已隐藏主窗口，Teams 离席审批监听保持运行')" class="btn btn-ghost" style="width:28px;height:28px;padding:0;">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== 主容器：A) 主工作区 / B) 设置与能力中心 ==================== -->
+  <div class="main-shell">
+
+    <!-- ==================== A) 主工作区 (Workspace Mode) ==================== -->
+    <div id="mode-workspace" style="flex:1;display:flex;overflow:hidden;">
+      <!-- 左侧图标轨 -->
+      <nav class="icon-rail">
+        <div class="rail-group">
+          <div id="rail-indicator" class="rail-indicator" style="transform:translateY(0px);"></div>
+          <button onclick="switchWsView('workbench', 0)" id="rail-workbench" class="rail-btn active" title="工作台 (Workbench)">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="m10 8-2 2 2 2"/><path d="m14 8 2 2-2 2"/></svg>
+            <span id="rail-dot-wb" class="rail-dot dot-pulse"></span>
+          </button>
+          <button onclick="switchWsView('market', 1)" id="rail-market" class="rail-btn" title="人才与技能市场 (Market)">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M2 7h20"/></svg>
+          </button>
+          <button onclick="switchWsView('studio', 2)" id="rail-studio" class="rail-btn" title="构建中心 (Studio)">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/></svg>
+          </button>
+          <button onclick="switchWsView('governance', 3)" id="rail-governance" class="rail-btn" title="治理与监控 (Governance)">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            <span id="rail-badge-gov" class="rail-badge">1</span>
+          </button>
+        </div>
+
+        <!-- 底部：设置齿轮 + 用户头像 -->
+        <div class="rail-group">
+          <button onclick="openSettings('connectors')" class="rail-btn" title="设置与能力中心 (连接器 / 技能 / 插件 / 统计)">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+          <button onclick="openSettings('usage')" title="kycczn48 · 数字化推进部 (点击查看使用统计)" style="width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#4F46E5,#06B6D4);color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow-xs);">K</button>
+        </div>
+      </nav>
+
+      <!-- 1. 工作台 (Workbench) -->
+      <main id="ws-workbench" class="anim-enter" style="flex:1;display:flex;overflow:hidden;">
+        <!-- 左栏 -->
+        <aside class="wb-left">
+          <div style="padding:12px;border-bottom:1px solid var(--border-hairline);">
+            <div style="display:grid;grid-template-columns:1fr 1fr;background:var(--bg-muted);padding:3px;border-radius:9px;">
+              <button id="wb-tab-chat" onclick="switchWbTab('chat')" style="padding:5px 0;border-radius:7px;font-size:12px;font-weight:600;background:var(--bg-surface);color:var(--text-primary);box-shadow:var(--shadow-xs);">对话</button>
+              <button id="wb-tab-inbox" onclick="switchWbTab('inbox')" style="padding:5px 0;border-radius:7px;font-size:12px;font-weight:500;color:var(--text-secondary);display:flex;align-items:center;justify-content:center;gap:5px;">
+                <span>任务收件箱</span>
+                <span id="inbox-badge" style="background:var(--danger);color:#fff;font-size:10px;padding:0 5px;border-radius:999px;font-weight:700;">2</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="wb-list-chat" style="flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:6px;">
+            <div style="font-size:10.5px;font-weight:600;color:var(--text-muted);padding:4px 8px;">置顶 AI 员工</div>
+            <button onclick="selectAgent('sfdx')" id="ag-sfdx" style="width:100%;text-align:left;padding:10px;border-radius:11px;background:var(--accent-soft);border:1px solid var(--accent-border);">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span style="width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#4F46E5,#7C3AED);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;">DX</span>
+                  <span style="font-weight:600;font-size:12.5px;">SF/DX 课题初审员</span>
+                </div>
+                <span class="pill pill-warning mono" style="font-size:9.5px;padding:1px 6px;">observe</span>
+              </div>
+              <div style="font-size:11px;color:var(--text-secondary);padding-left:34px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">高风险写操作挂起待审批...</div>
+            </button>
+            <button onclick="selectAgent('contract')" id="ag-contract" style="width:100%;text-align:left;padding:10px;border-radius:11px;border:1px solid transparent;">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span style="width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#10B981,#0D9488);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;">法</span>
+                  <span style="font-weight:500;font-size:12.5px;">合同风险初审员</span>
+                </div>
+                <span class="pill pill-success mono" style="font-size:9.5px;padding:1px 6px;">auto</span>
+              </div>
+              <div style="font-size:11px;color:var(--text-muted);padding-left:34px;">已完成 3 份框架协议初审</div>
+            </button>
+          </div>
+
+          <div id="wb-list-inbox" class="hidden" style="flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px;">
+            <div style="font-size:10.5px;font-weight:600;color:var(--text-muted);padding:4px 8px;">后台触发任务</div>
+            <div onclick="selectAgent('sfdx');switchWbTab('chat')" style="cursor:pointer;padding:10px;border-radius:11px;background:var(--warning-soft);border:1px solid rgba(245,158,11,0.35);">
+              <div style="display:flex;justify-content:space-between;font-size:10.5px;font-weight:600;color:var(--warning);margin-bottom:4px;"><span>● 挂起待审批</span><span class="mono">10:18</span></div>
+              <div style="font-weight:600;font-size:12px;">SF/DX 课题初审员</div>
+              <div style="font-size:11px;color:var(--text-secondary);">本地文件拖入 · AGV改造课题</div>
+            </div>
+            <div onclick="showToast('Teams 定时任务：周一批量新单初审（3/3 已完成）')" class="card" style="cursor:pointer;padding:10px;">
+              <div style="display:flex;justify-content:space-between;font-size:10.5px;font-weight:600;color:var(--accent);margin-bottom:4px;"><span># Teams @ 触发</span><span class="mono" style="color:var(--text-muted);">09:00</span></div>
+              <div style="font-weight:600;font-size:12px;">周一批量课题初审</div>
+              <div style="font-size:11px;color:var(--text-secondary);">来自 #DX推进群 @李四</div>
+            </div>
+          </div>
+
+          <!-- 底部：本地沙箱快捷入口 -->
+          <div style="padding:12px;border-top:1px solid var(--border-hairline);background:var(--bg-subtle);">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+              <span style="font-size:11px;font-weight:600;">本地授权工作目录</span>
+              <button onclick="openSettings('computer')" style="font-size:11px;color:var(--accent);font-weight:500;">管理 →</button>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 8px;border-radius:8px;background:var(--bg-surface);border:1px solid var(--border-hairline);font-size:11px;">
+              <span class="mono" style="color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:165px;">D:\DX_Projects\2026_Q4</span>
+              <span class="pill pill-muted" style="font-size:9.5px;padding:1px 5px;">只读</span>
+            </div>
+          </div>
+        </aside>
+
+        <!-- 中栏：流式执行对话 -->
+        <section class="wb-center">
+          <div style="height:52px;padding:0 16px;background:var(--bg-surface);border-bottom:1px solid var(--border-hairline);display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <h2 id="wb-agent-title" style="font-size:14px;font-weight:600;">SF/DX 课题初审员</h2>
+              <span class="pill pill-muted mono" style="font-size:10.5px;">v1.0.0</span>
+              <span class="pill pill-warning" style="font-size:10.5px;">observe 模式</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <div style="display:flex;align-items:center;gap:8px;padding:4px 10px;border-radius:999px;background:var(--bg-subtle);border:1px solid var(--border-hairline);font-size:11.5px;">
+                <span style="color:var(--text-secondary);">预算</span>
+                <span class="mono" style="font-weight:600;"><span id="live-cost">¥0.42</span> <span style="color:var(--text-muted);font-weight:400;">/ ¥3.00</span></span>
+                <div style="width:56px;height:5px;border-radius:99px;background:var(--bg-muted);overflow:hidden;">
+                  <div id="live-cost-bar" style="height:100%;width:14%;background:var(--accent);transition:width 0.4s ease;"></div>
+                </div>
+              </div>
+              <button onclick="document.getElementById('artifact-panel').classList.toggle('hidden')" class="btn btn-surface" style="padding:5px 8px;" title="折叠/展开交付物">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div id="chat-stream" style="flex:1;overflow-y:auto;padding:20px;"></div>
+
+          <div style="padding:12px 16px;background:var(--bg-surface);border-top:1px solid var(--border-hairline);flex-shrink:0;">
+            <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+              <button onclick="simulateAttachFile()" class="btn btn-surface" style="font-size:11px;padding:4px 10px;">📎 模拟拖入本地申报书</button>
+              <button onclick="openSettings('connectors')" class="btn btn-surface" style="font-size:11px;padding:4px 10px;">🔌 管理 MCP 连接器 (6)</button>
+              <button onclick="openSettings('skills')" class="btn btn-surface" style="font-size:11px;padding:4px 10px;">⚡ 管理 SKILL.md (4)</button>
+            </div>
+            <div style="display:flex;gap:8px;align-items:flex-end;background:var(--bg-subtle);border:1px solid var(--border-hairline);border-radius:12px;padding:8px;">
+              <textarea id="chat-input" rows="1" placeholder="输入指令或 /sfdx-review，支持拖入本地授权目录文件..." style="flex:1;background:transparent;border:none;outline:none;resize:none;font-size:13px;padding:2px 4px;" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChat();}"></textarea>
+              <button onclick="sendChat()" class="btn btn-primary">发送</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 右栏：交付物与原文溯源 -->
+        <aside id="artifact-panel" class="wb-right">
+          <div style="height:52px;padding:0 16px;border-bottom:1px solid var(--border-hairline);display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
+            <span style="font-weight:600;font-size:13px;">交付物 · SF/DX 课题初审意见书</span>
+            <span class="pill pill-success" style="font-size:10px;">已生成</span>
+          </div>
+          <div style="flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px;">
+            <div style="padding:14px;border-radius:12px;background:var(--bg-subtle);border:1px solid var(--border-hairline);display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span style="font-weight:600;font-size:12.5px;">智能产线 AGV 改造课题</span>
+                <span class="pill pill-warning" style="font-size:10.5px;">需补充材料</span>
+              </div>
+              <div style="font-size:11.5px;display:flex;flex-direction:column;gap:8px;">
+                <div><div style="display:flex;justify-content:space-between;margin-bottom:3px;"><span style="color:var(--text-secondary);">材料完整度</span><span class="mono" style="font-weight:600;">85%</span></div><div style="height:5px;background:var(--bg-muted);border-radius:99px;"><div style="height:100%;width:85%;background:var(--accent);border-radius:99px;"></div></div></div>
+                <div><div style="display:flex;justify-content:space-between;margin-bottom:3px;"><span style="color:var(--text-secondary);">ROI 测算合理性</span><span class="mono" style="font-weight:600;color:var(--warning);">72% (存疑)</span></div><div style="height:5px;background:var(--bg-muted);border-radius:99px;"><div style="height:100%;width:72%;background:var(--warning);border-radius:99px;"></div></div></div>
+                <div><div style="display:flex;justify-content:space-between;margin-bottom:3px;"><span style="color:var(--text-secondary);">DX 路线图匹配度</span><span class="mono" style="font-weight:600;color:var(--success);">94%</span></div><div style="height:5px;background:var(--bg-muted);border-radius:99px;"><div style="height:100%;width:94%;background:var(--success);border-radius:99px;"></div></div></div>
+              </div>
+            </div>
+
+            <div class="card" style="padding:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <span style="font-weight:600;font-size:12px;">1. 路线图对齐与替代效益</span>
+                <button onclick="openSourceSpotlight('p4')" class="pill pill-accent mono" style="cursor:pointer;font-size:10px;">[溯源: 申报书 P.4]</button>
+              </div>
+              <p style="font-size:11.5px;color:var(--text-secondary);">高度契合 2026 智能工厂“厂内物流无人化”战略，预计减少 4 名夜班叉车转运工位。</p>
+            </div>
+
+            <div style="padding:12px;border-radius:14px;background:var(--warning-soft);border:1px solid rgba(245,158,11,0.35);">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <span style="font-weight:600;font-size:12px;">2. ROI 测算公式异常</span>
+                <button onclick="openSourceSpotlight('sheet2')" class="pill pill-warning mono" style="cursor:pointer;font-size:10px;">[溯源: ROI表 Sheet2]</button>
+              </div>
+              <p style="font-size:11.5px;color:var(--text-secondary);">Python 沙箱核验发现：第 2 年漏计 AGV 电池更换与调度系统维保费 ¥12万，回收期低估 2.1 个月。</p>
+            </div>
+
+            <div id="source-spotlight" class="hidden" style="padding:12px;border-radius:12px;background:var(--code-bg);color:var(--code-text);border:1px solid var(--accent-border);">
+              <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:6px;">
+                <span id="spotlight-title" class="mono" style="color:#818CF8;font-weight:600;"></span>
+                <button onclick="document.getElementById('source-spotlight').classList.add('hidden')" style="color:#94A3B8;">✕</button>
+              </div>
+              <div id="spotlight-body" class="mono" style="font-size:11px;line-height:1.6;color:#CBD5E1;border-left:2px solid #F59E0B;padding-left:10px;"></div>
+            </div>
+          </div>
+          <div style="padding:12px;border-top:1px solid var(--border-hairline);background:var(--bg-subtle);">
+            <button onclick="showToast('已导出至 D:\\DX_Projects\\2026_Q4\\_agent_output\\SF_DX初审意见书.docx')" class="btn btn-primary" style="width:100%;">导出 Word 至隔离目录</button>
+          </div>
+        </aside>
+      </main>
+
+      <!-- 2. 人才与技能市场 (Market) -->
+      <main id="ws-market" class="hidden anim-enter" style="flex:1;flex-direction:column;overflow:hidden;">
+        <div style="padding:18px 24px;background:var(--bg-surface);border-bottom:1px solid var(--border-hairline);display:flex;justify-content:space-between;align-items:center;">
+          <div>
+            <h1 style="font-size:16px;font-weight:700;">人才与技能市场</h1>
+            <p style="font-size:12px;color:var(--text-secondary);margin-top:2px;">三层资产治理模型 · 一键雇佣认证 AI 员工或复用标准 SKILL.md</p>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button onclick="setMarketFilter('all')" id="mf-all" class="btn btn-primary" style="border-radius:999px;">全部</button>
+            <button onclick="setMarketFilter('company')" id="mf-company" class="btn btn-surface" style="border-radius:999px;">公司认证</button>
+            <button onclick="setMarketFilter('department')" id="mf-department" class="btn btn-surface" style="border-radius:999px;">部门共享</button>
+            <button onclick="setMarketFilter('private')" id="mf-private" class="btn btn-surface" style="border-radius:999px;">个人草稿</button>
+          </div>
+        </div>
+        <div id="market-grid" style="flex:1;overflow-y:auto;padding:24px;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;align-content:start;"></div>
+      </main>
+
+      <!-- 3. 构建中心 (Studio) -->
+      <main id="ws-studio" class="hidden anim-enter" style="flex:1;flex-direction:column;overflow:hidden;">
+        <div style="height:54px;padding:0 20px;background:var(--bg-surface);border-bottom:1px solid var(--border-hairline);display:flex;justify-content:space-between;align-items:center;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span style="font-weight:700;font-size:14px;" id="studio-title">SF/DX 课题初审员</span>
+            <span class="pill pill-muted mono">v1.0.0</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div style="display:flex;background:var(--bg-muted);padding:3px;border-radius:9px;">
+              <button onclick="switchStudioMode('form')" id="st-mode-form" style="padding:4px 12px;border-radius:7px;font-size:12px;font-weight:600;background:var(--bg-surface);box-shadow:var(--shadow-xs);">结构化表单</button>
+              <button onclick="switchStudioMode('yaml')" id="st-mode-yaml" style="padding:4px 12px;border-radius:7px;font-size:12px;color:var(--text-secondary);">YAML 代码</button>
+            </div>
+            <button onclick="showToast('已提交部门审核队列（附黄金评测集门禁）')" class="btn btn-primary">提交审核</button>
+          </div>
+        </div>
+        <div style="flex:1;display:flex;overflow:hidden;">
+          <div style="flex:1;display:flex;flex-direction:column;overflow:hidden;background:var(--bg-surface);border-right:1px solid var(--border-hairline);">
+            <div id="studio-form-wrap" style="flex:1;overflow-y:auto;padding:24px;max-width:680px;display:flex;flex-direction:column;gap:16px;"></div>
+            <div id="studio-yaml-wrap" class="hidden" style="flex:1;display:flex;flex-direction:column;background:var(--code-bg);">
+              <div style="padding:8px 16px;border-bottom:1px solid rgba(255,255,255,0.08);display:flex;justify-content:space-between;font-size:11px;color:#94A3B8;">
+                <span class="mono">sfdx-project-reviewer.manifest.yaml</span>
+                <span style="color:#34D399;">✓ Zod Schema 双向同步</span>
+              </div>
+              <textarea id="yaml-editor" oninput="onYamlEdit()" spellcheck="false" class="mono" style="flex:1;background:transparent;color:#E2E8F0;border:none;outline:none;padding:16px;font-size:12.5px;line-height:1.65;resize:none;"></textarea>
+            </div>
+          </div>
+          <aside style="width:340px;background:var(--code-bg);color:var(--code-text);display:flex;flex-direction:column;">
+            <div style="padding:12px 16px;border-bottom:1px solid rgba(255,255,255,0.08);display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-weight:600;font-size:12.5px;">LiveDebugDrawer · 实时沙箱</span>
+              <button onclick="runStudioDryRun()" class="btn" style="background:#059669;color:#fff;padding:4px 10px;font-size:11px;">▶ 运行测试</button>
+            </div>
+            <div id="studio-debug-log" class="mono" style="flex:1;overflow-y:auto;padding:14px;font-size:11.5px;display:flex;flex-direction:column;gap:8px;color:#94A3B8;">
+              <div>// 点击「运行测试」验证 Mandate 边界与本地沙箱策略...</div>
+            </div>
+          </aside>
+        </div>
+      </main>
+
+      <!-- 4. 治理与监控 (Governance) -->
+      <main id="ws-governance" class="hidden anim-enter" style="flex:1;overflow-y:auto;padding:24px;display:flex;flex-direction:column;gap:18px;">
+        <div>
+          <h1 style="font-size:16px;font-weight:700;">治理与监控中心</h1>
+          <p style="font-size:12px;color:var(--text-secondary);margin-top:2px;">待办审批队列、部门预算配额与 Only-Append 不可变审计日志</p>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;">
+          <div class="card" style="padding:16px;"><div style="font-size:11.5px;color:var(--text-secondary);">待审批高风险动作</div><div id="gov-kpi-pending" class="mono" style="font-size:24px;font-weight:700;color:var(--danger);margin-top:4px;">1</div></div>
+          <div class="card" style="padding:16px;"><div style="font-size:11.5px;color:var(--text-secondary);">本月部门模型消耗</div><div class="mono" style="font-size:24px;font-weight:700;margin-top:4px;">¥4,286</div></div>
+          <div class="card" style="padding:16px;"><div style="font-size:11.5px;color:var(--text-secondary);">observe 黄金评测样本</div><div id="gov-kpi-golden" class="mono" style="font-size:24px;font-weight:700;color:var(--accent);margin-top:4px;">42</div></div>
+          <div class="card" style="padding:16px;"><div style="font-size:11.5px;color:var(--text-secondary);">已认证 AI 员工</div><div class="mono" style="font-size:24px;font-weight:700;color:var(--success);margin-top:4px;">18</div></div>
+        </div>
+        <div class="card" style="overflow:hidden;">
+          <div style="padding:12px 16px;border-bottom:1px solid var(--border-hairline);font-weight:600;">待办高风险审批队列（桌面端与 Teams 秒级同步）</div>
+          <div id="gov-approval-queue" style="padding:14px 16px;"></div>
+        </div>
+        <div class="card" style="overflow:hidden;">
+          <div style="padding:12px 16px;border-bottom:1px solid var(--border-hairline);font-weight:600;">Only-Append SessionEvent 不可变审计日志</div>
+          <table style="width:100%;border-collapse:collapse;font-size:12px;text-align:left;">
+            <thead><tr style="background:var(--bg-subtle);border-bottom:1px solid var(--border-hairline);color:var(--text-secondary);"><th style="padding:10px 16px;">时间</th><th style="padding:10px 16px;">事件类型</th><th style="padding:10px 16px;">摘要</th><th style="padding:10px 16px;">操作人</th><th style="padding:10px 16px;">成本</th></tr></thead>
+            <tbody id="gov-audit-body"></tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+
+    <!-- ==================== B) 设置与能力中心 (Claude / WorkBuddy 风格) ==================== -->
+    <div id="mode-settings" class="settings-shell hidden anim-enter">
+      <!-- 左侧导航栏 -->
+      <aside class="settings-sidebar">
+        <button onclick="closeSettings()" class="btn btn-surface" style="width:100%;justify-content:flex-start;padding:8px 12px;border-radius:10px;font-weight:600;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+          <span>返回工作区</span>
+        </button>
+
+        <div style="position:relative;margin-top:10px;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--text-muted);"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="settings-search" oninput="filterSettingsNav()" class="input" placeholder="搜索设置..." style="padding-left:30px;border-radius:10px;background:var(--bg-surface);" />
+        </div>
+
+        <div id="settings-nav-list" class="settings-nav-scroll"></div>
+
+        <!-- 底部用户信息 -->
+        <div style="margin-top:8px;padding-top:10px;border-top:1px solid var(--border-hairline);display:flex;align-items:center;justify-content:space-between;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <div style="width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#4F46E5,#06B6D4);color:#fff;font-size:11.5px;font-weight:700;display:flex;align-items:center;justify-content:center;">K</div>
+            <div>
+              <div style="font-size:12px;font-weight:600;line-height:1.2;">kycczn48</div>
+              <div style="font-size:10.5px;color:var(--text-muted);">数字化推进部 · SSO</div>
+            </div>
+          </div>
+          <span class="pill pill-success" style="font-size:9.5px;padding:1px 6px;">在线</span>
+        </div>
+      </aside>
+
+      <!-- 右侧内容区 -->
+      <section class="settings-content">
+        <div id="settings-body" class="settings-container anim-enter"></div>
+      </section>
+    </div>
+
+  </div>
+</div>
+
+<!-- ==================== 弹窗：Teams Adaptive Card 离席审批 ==================== -->
+<div id="modal-teams" class="modal-backdrop hidden">
+  <div class="anim-modal" style="width:100%;max-width:360px;border-radius:18px;overflow:hidden;background:var(--bg-surface);border:2px solid #464EB8;box-shadow:var(--shadow-xl);">
+    <div style="background:#464EB8;color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;">
+      <div>
+        <div style="font-weight:700;font-size:13.5px;">Microsoft Teams · Adaptive Card</div>
+        <div style="font-size:10.5px;opacity:0.85;">检测到桌面端离席 · 已自动推送移动端</div>
+      </div>
+      <button onclick="closeModal('modal-teams')" style="color:#fff;font-size:16px;">✕</button>
+    </div>
+    <div id="teams-modal-body" style="padding:16px;display:flex;flex-direction:column;gap:12px;"></div>
+  </div>
+</div>
+
+<!-- ==================== 弹窗：通用详情 / SKILL.md 源码 / 连接器配置 ==================== -->
+<div id="modal-detail" class="modal-backdrop hidden">
+  <div class="anim-modal card" style="width:100%;max-width:560px;overflow:hidden;box-shadow:var(--shadow-xl);">
+    <div style="padding:14px 18px;border-bottom:1px solid var(--border-hairline);display:flex;justify-content:space-between;align-items:center;">
+      <span id="detail-title" style="font-weight:700;font-size:14px;"></span>
+      <button onclick="closeModal('modal-detail')" class="btn btn-ghost" style="padding:4px 8px;">✕</button>
+    </div>
+    <div id="detail-body" style="padding:18px;max-height:70vh;overflow-y:auto;"></div>
+  </div>
+</div>
+
+<div id="toast-box"></div>
+
+<script>
+// ==================== 核心全局状态 ====================
+const State = {
+  theme: 'light',
+  topMode: 'workspace', // 'workspace' | 'settings'
+  wsView: 'workbench',
+  settingsTab: 'connectors',
+  presence: 'active',
+  activeAgent: 'sfdx',
+  approval: 'pending',
+  observeDone: false,
+  goldenCount: 42,
+  cost: 0.42,
+  replaying: false,
+  marketFilter: 'all',
+  studioMode: 'form',
+  connectorFilter: 'all',
+  heatmapMode: 'daily', // daily | weekly | total
+  trendRange: '7d', // 7d | 30d
+  idleTimeout: 5,
+  micaOpacity: 80,
+  density: 'standard',
+  folders: ['D:\\DX_Projects\\2026_Q4', 'E:\\智能工厂立项台账'],
+  outputIsolation: true,
+  cliWhitelist: ['python (内置便携版)', 'git status / diff'],
+  browserDomains: ['*.corp.local', 'sfdx-intranet.corp.local', 'dify.corp.local'],
+  memRetention: 180,
+  memOwnerConfirm: true,
+  extraMsgs: [],
+  manifest: {
+    id: 'sfdx-project-reviewer',
+    name: 'SF/DX 课题初审员',
+    version: '1.0.0',
+    owner: '数字化推进部 / 王五',
+    mission: '自动核查课题申报书完整性、ROI 测算公式与历史查重，输出初审意见书',
+    budget: 3.0,
+    maxLoops: 8,
+    acceptMode: 'observe'
+  },
+  connectors: [
+    { id: 'dify', name: 'Dify 商用版 Connector', scope: 'cloud', proto: 'HTTP/SSE', status: '已连接', auth: 'OBO 身份穿透', risk: '低风险', enabled: true, desc: '自动同步 12 个企业工作流与历史课题 RAG 知识库', endpoint: 'https://dify.corp.local/mcp/sse' },
+    { id: 'teams', name: 'Microsoft Teams', scope: 'cloud', proto: 'Webhook/Bot', status: '已连接', auth: 'SSO OIDC', risk: '中风险', enabled: true, desc: '支持群聊 @AI员工 派活与离席 Adaptive Card 审批', endpoint: 'https://teams-bot.corp.local/api' },
+    { id: 'sfdx-sys', name: '内网 SF/DX 课题管理系统', scope: 'cloud', proto: 'HTTP/SSE', status: '已连接', auth: 'OBO 鉴权', risk: '高风险写需审批', enabled: true, desc: '读取课题台账，回写初审意见触发 Guard 挂起审批', endpoint: 'https://sfdx.corp.local/mcp' },
+    { id: 'local-fs', name: '本地文件系统 MCP', scope: 'local', proto: 'stdio 本地沙箱', status: '运行中', auth: '授权目录只读', risk: '只读受控', enabled: true, desc: '仅限已授权的 Windows 工作目录，拦截 ../ 路径穿越', endpoint: 'stdio://local-fs-mcp.exe' },
+    { id: 'playwright', name: 'Playwright 内网浏览器 MCP', scope: 'local', proto: 'stdio 独立 Profile', status: '就绪', auth: '隔离 Cookie', risk: '域名白名单', enabled: true, desc: '独立 userDataDir，严禁复用本机 Chrome 登录态', endpoint: 'stdio://playwright-mcp.exe' },
+    { id: 'local-cli', name: '本地 Python/CLI 解析器', scope: 'local', proto: 'stdio 受限沙箱', status: '受限', auth: '命令白名单', risk: '禁止裸 Shell', enabled: true, desc: '仅允许内置便携版 Python 校验 Excel ROI 公式', endpoint: 'stdio://cli-sandbox.exe' }
+  ],
+  skills: [
+    { id: 'local-doc-extract', ver: '1.1.0', tier: '公司认证', mcp: 'mcp:local-filesystem:readonly', scan: '已通过静态扫描', enabled: true, desc: '安全提取本地 Word/PPT/Excel 文本与表格，自动剥离宏代码。', code: `---\nname: local-doc-extract\nversion: 1.1.0\nspec: agentskills.io/v1.0\nallowed_mcp:\n  - mcp:local-filesystem:readonly\n---\n# 指令\n1. 仅读取授权工作目录内的申报书与预算表。\n2. 输出结构化页码索引，供交付物原文溯源使用。` },
+    { id: 'sfdx-duplicate-and-align', ver: '1.0.2', tier: '部门共享', mcp: 'mcp:dify-workflow:sfdx-kb-search', scan: '已通过静态扫描', enabled: true, desc: '调用 Dify 商用版知识库检索历史课题相似度与 DX 路线图匹配度。', code: `---\nname: sfdx-duplicate-and-align\nversion: 1.0.2\nallowed_mcp:\n  - mcp:dify-workflow:sfdx-kb-search\n---\n# 指令\n检索近三年 SF/DX 立项库，相似度 > 60% 时标记重复风险。` },
+    { id: 'sfdx-roi-sanity-check', ver: '1.0.0', tier: '部门共享', mcp: 'mcp:local-cli:python-sandbox', scan: '已通过静态扫描', enabled: true, desc: '调用内置 Python 沙箱校验 ROI 测算公式、折旧与维保项完整性。', code: `---\nname: sfdx-roi-sanity-check\nversion: 1.0.0\nallowed_mcp:\n  - mcp:local-cli:python-sandbox\n---\n# 指令\n校验 Sheet2 投资回收期与第 2~3 年维保费用是否漏计。` },
+    { id: 'sfdx-review-report-gen', ver: '1.0.1', tier: '公司认证', mcp: 'Artifact 生成器', scan: '已通过静态扫描', enabled: true, desc: '按公司标准模板生成 Markdown/Word 初审意见书与人工复核清单。', code: `---\nname: sfdx-review-report-gen\nversion: 1.0.1\n---\n# 指令\n结论先行，所有风险项必须附带原文页码或单元格溯源标记。` }
+  ],
+  plugins: [
+    { id: 'p1', name: 'Office 文档深度解析器', lic: 'MIT', ver: 'v2.4.1', enabled: true, desc: '支持复杂合并单元格 Excel 与嵌入式图表 PPT 精准提取' },
+    { id: 'p2', name: 'PDF 原文溯源高亮插件', lic: 'Apache-2.0', ver: 'v1.8.0', enabled: true, desc: '在交付物右栏提供点击徽章定位原文段落的聚光灯能力' },
+    { id: 'p3', name: 'Teams 卡片渲染扩展', lic: 'MIT', ver: 'v1.2.3', enabled: true, desc: '将挂起审批单自动转换为 Microsoft Teams Adaptive Card' },
+    { id: 'p4', name: 'PII 敏感词脱敏插件', lic: 'Apache-2.0', ver: 'v3.0.0', enabled: true, desc: '在请求发送至 LiteLLM 网关前自动脱敏手机号、身份证与银行账号' }
+  ],
+  commands: [
+    { cmd: '/sfdx-review', desc: '一键启动 SF/DX 课题初审完整 SOP 流程', enabled: true },
+    { cmd: '/roi-check', desc: '仅调用本地 Python 沙箱核验当前表格 ROI 公式', enabled: true },
+    { cmd: '/export-report', desc: '将当前交付物导出为标准 Word 至 _agent_output/', enabled: true }
+  ],
+  hooks: [
+    { name: 'PreToolUse → Guard 审批拦截', desc: '所有高风险写操作执行前强制校验 Mandate 并挂起审批', enabled: true },
+    { name: 'PostToolUse → only-append 审计上报', desc: '工具返回后自动写入不可变 SessionEvent 日志与成本归属', enabled: true },
+    { name: 'OnSuspend → Teams 离席推送', desc: '任务挂起且检测到桌面端离席超阈值时自动推送 Teams 卡片', enabled: true }
+  ],
+  auditLogs: [
+    { time: '10:18:42', type: 'GUARD_SUSPEND', summary: '拦截高风险写操作：向内网课题系统回写初审意见', actor: 'System Guard', cost: '¥0.00' },
+    { time: '10:18:38', type: 'LOCAL_MCP_READ', summary: 'Python 沙箱完成 ROI测算表.xlsx Sheet2 公式核验', actor: 'kycczn48 (OBO)', cost: '¥0.14' },
+    { time: '10:18:34', type: 'DIFY_WORKFLOW_CALL', summary: '调用 Dify 商用版 sfdx-kb-search 完成历史课题查重', actor: 'kycczn48 (OBO)', cost: '¥0.18' },
+    { time: '10:18:29', type: 'MANDATE_ISSUED', summary: '签发不可变授权 Mandate（预算上限 ¥3.00，只读沙箱）', actor: 'kycczn48 (SSO)', cost: '¥0.10' }
+  ]
+};
+
+const StepsMeta = [
+  { id: 'st1', skill: 'local-doc-extract@1.1.0', tool: 'mcp:local-filesystem:readonly', dur: '1.2s', cost: 0.10, json: { files: ['智能产线AGV改造课题申报书.docx', '2026_ROI测算表.xlsx'], guard: 'ALLOWED_READONLY' } },
+  { id: 'st2', skill: 'sfdx-duplicate-and-align@1.0.2', tool: 'mcp:dify-workflow:sfdx-kb-search', dur: '2.1s', cost: 0.14, json: { workflow: 'sfdx-kb-search', top_match: '#DX-2025-08', similarity: '14%' } },
+  { id: 'st3', skill: 'sfdx-roi-sanity-check@1.0.0', tool: 'mcp:local-cli:python-sandbox', dur: '1.5s', cost: 0.08, json: { script: 'roi_verify.py', alert: '第2年漏计维保费¥12万' } },
+  { id: 'st4', skill: 'sfdx-review-report-gen@1.0.1', tool: 'Artifact 生成', dur: '1.8s', cost: 0.10, json: { artifact: 'SF/DX 课题初审意见书', output: '_agent_output/SF_DX初审意见书.docx' } }
+];
+
+const SettingsMenu = [
+  { group: '基础设置', items: [
+    { id: 'general', label: '常规', icon: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>' },
+    { id: 'appearance', label: '外观', icon: '<circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>' },
+    { id: 'models', label: '模型设置', icon: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>' },
+    { id: 'browser', label: '浏览器控制', icon: '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>' },
+    { id: 'computer', label: '电脑控制', icon: '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>' },
+    { id: 'remote', label: '远程设备与协同', icon: '<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/>' },
+    { id: 'shortcuts', label: '键盘快捷键', icon: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/>' }
+  ]},
+  { group: 'Agent 能力', items: [
+    { id: 'connectors', label: '连接器与 MCP 服务器', icon: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>' },
+    { id: 'skills', label: '技能 (SKILL.md)', icon: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>' },
+    { id: 'plugins', label: '插件 (Plugins)', icon: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>' },
+    { id: 'memory', label: '子智能体与记忆', icon: '<path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 1.98-3A2.5 2.5 0 0 1 9.5 2Z"/><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-1.98-3A2.5 2.5 0 0 0 14.5 2Z"/>' },
+    { id: 'hooks', label: '命令与钩子', icon: '<polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>' }
+  ]},
+  { group: '数据与统计', items: [
+    { id: 'usage', label: '使用统计', icon: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>' },
+    { id: 'sync', label: '数据同步与日志', icon: '<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>' }
+  ]}
+];
+
+// ==================== 顶部导航与主题 ====================
+function toggleTheme() {
+  State.theme = State.theme === 'light' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', State.theme);
+  document.getElementById('icon-sun').classList.toggle('hidden', State.theme === 'light');
+  document.getElementById('icon-moon').classList.toggle('hidden', State.theme === 'dark');
+  if (State.topMode === 'settings' && State.settingsTab === 'appearance') renderSettingsBody();
+  showToast(State.theme === 'dark' ? '已切换至黑曜石深色主题 (Obsidian Dark)' : '已切换至瓷白浅色主题 (Porcelain Light)');
+}
+
+function setThemeDirect(t) {
+  if (State.theme !== t) toggleTheme();
+}
+
+function togglePresence() {
+  State.presence = State.presence === 'active' ? 'away' : 'active';
+  const pill = document.getElementById('presence-pill');
+  const dot = document.getElementById('presence-dot');
+  const txt = document.getElementById('presence-text');
+  if (State.presence === 'away') {
+    pill.className = 'pill pill-warning';
+    dot.style.background = 'var(--warning)';
+    txt.textContent = '已离席 · Teams 接管';
+    showToast('已切换为离席态，高风险审批将自动推送至 Microsoft Teams');
+  } else {
+    pill.className = 'pill pill-success';
+    dot.style.background = 'var(--success)';
+    txt.textContent = '在场 · 桌面端在线';
+    showToast('已恢复桌面端在线活跃状态');
+  }
+  renderWorkbench();
+}
+
+function switchWsView(view, idx) {
+  closeSettings();
+  State.wsView = view;
+  document.getElementById('rail-indicator').style.transform = `translateY(${idx * 48}px)`;
+  ['workbench', 'market', 'studio', 'governance'].forEach(v => {
+    const el = document.getElementById('ws-' + v);
+    const btn = document.getElementById('rail-' + v);
+    const on = v === view;
+    el.classList.toggle('hidden', !on);
+    if (on) el.style.display = v === 'workbench' ? 'flex' : 'flex';
+    btn.classList.toggle('active', on);
+  });
+  if (view === 'market') renderMarket();
+  if (view === 'studio') renderStudioForm();
+  if (view === 'governance') renderGovernance();
+}
+
+function openSettings(tab = 'connectors') {
+  State.topMode = 'settings';
+  State.settingsTab = tab;
+  document.getElementById('mode-workspace').classList.add('hidden');
+  document.getElementById('mode-settings').classList.remove('hidden');
+  renderSettingsNav();
+  renderSettingsBody();
+}
+
+function closeSettings() {
+  State.topMode = 'workspace';
+  document.getElementById('mode-settings').classList.add('hidden');
+  document.getElementById('mode-workspace').classList.remove('hidden');
+}
+
+// ==================== 工作台渲染与流式重放 ====================
+function renderWorkbench(visibleSteps = 4, showGuard = true, spinningIdx = -1) {
+  const stream = document.getElementById('chat-stream');
+  document.getElementById('live-cost').textContent = '¥' + State.cost.toFixed(2);
+  document.getElementById('live-cost-bar').style.width = Math.min(100, (State.cost / State.manifest.budget) * 100) + '%';
+
+  if (State.activeAgent !== 'sfdx') {
+    document.getElementById('wb-agent-title').textContent = '合同风险初审员';
+    stream.innerHTML = `<div class="card anim-enter" style="max-width:720px;margin:0 auto;padding:16px;"><div style="color:var(--success);font-weight:600;font-size:12px;margin-bottom:6px;">✓ 任务已完成 · 只读沙箱校验通过</div><div style="color:var(--text-secondary);">已完成《框架协议 V2.docx》48 条风控比对，发现 2 处高风险违约金条款，批注版已输出至隔离目录。</div></div>`;
+    return;
+  }
+  document.getElementById('wb-agent-title').textContent = State.manifest.name;
+
+  const stepsHtml = StepsMeta.slice(0, visibleSteps).map((s, i) => {
+    const isSpin = i === spinningIdx;
+    const icon = isSpin
+      ? `<span class="spin" style="width:14px;height:14px;border-radius:50%;border:2px solid var(--accent);border-top-color:transparent;display:inline-block;"></span>`
+      : `<span style="width:16px;height:16px;border-radius:50%;background:var(--success-soft);color:var(--success);display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;">✓</span>`;
+    return `
+      <div class="card anim-enter" style="overflow:hidden;">
+        <button onclick="document.getElementById('step-json-${s.id}').classList.toggle('hidden')" style="width:100%;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;text-align:left;">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            ${icon}
+            <span class="mono" style="font-weight:600;font-size:12px;">${s.skill}</span>
+            <span class="mono" style="font-size:11px;color:var(--text-muted);">· ${s.tool}</span>
+          </div>
+          <div class="mono" style="font-size:11px;color:var(--text-secondary);display:flex;gap:12px;">
+            <span>${isSpin ? '执行中...' : s.dur}</span><span>¥${s.cost.toFixed(2)}</span>
+          </div>
+        </button>
+        <div id="step-json-${s.id}" class="hidden mono" style="padding:10px 14px;background:var(--code-bg);color:var(--code-text);font-size:11px;border-top:1px solid var(--border-hairline);"><pre>${JSON.stringify(s.json, null, 2)}</pre></div>
+      </div>`;
+  }).join('');
+
+  let guardHtml = '';
+  if (showGuard) {
+    if (State.approval === 'pending') {
+      guardHtml = `
+        <div class="anim-enter" style="padding:14px 16px;border-radius:14px;background:var(--warning-soft);border:1.5px solid rgba(245,158,11,0.5);display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:12.5px;">
+              <span class="guard-radar" style="width:9px;height:9px;border-radius:50%;background:var(--warning);"></span>
+              <span>高风险写操作已挂起 (SUSPENDED_WAITING_APPROVAL)</span>
+            </div>
+            <span class="pill pill-muted mono" style="font-size:10px;">APR-20261207-01</span>
+          </div>
+          <div style="padding:10px 12px;border-radius:10px;background:var(--bg-surface);border:1px solid var(--border-hairline);font-size:12px;color:var(--text-secondary);">
+            <div><strong style="color:var(--text-primary);">拟执行动作：</strong>向内网课题系统回写初审意见 (<span class="mono" style="color:var(--accent);">mcp:local-playwright:intranet</span>)</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:3px;">当前路由：${State.presence === 'active' ? '在线活跃 · 桌面端直接审批' : '已离席 · 已推送 Microsoft Teams Adaptive Card'}</div>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button onclick="resolveApproval('approved_desktop')" class="btn btn-primary">✓ 批准执行</button>
+            <button onclick="resolveApproval('rejected')" class="btn btn-danger-soft">✕ 驳回</button>
+          </div>
+        </div>`;
+    } else if (State.approval === 'approved_desktop' || State.approval === 'approved_teams') {
+      guardHtml = `
+        <div class="anim-enter" style="padding:14px 16px;border-radius:14px;background:var(--success-soft);border:1px solid rgba(16,185,129,0.35);display:flex;flex-direction:column;gap:8px;">
+          <div style="font-weight:600;color:var(--success);font-size:12.5px;">✓ ${State.approval === 'approved_teams' ? '已通过 Microsoft Teams 移动端批准 · 秒级同步恢复完成' : '已在桌面端批准 · 状态机 RESUMING → COMPLETED'}</div>
+          ${!State.observeDone ? `<div style="display:flex;justify-content:space-between;align-items:center;padding-top:8px;border-top:1px solid var(--border-hairline);font-size:11.5px;"><span style="color:var(--text-secondary);">observe 模式：是否沉淀本次结果至黄金评测集？</span><button onclick="submitObserve()" class="btn btn-primary" style="padding:4px 10px;font-size:11px;">采纳并沉淀 (+1)</button></div>` : `<div style="font-size:11.5px;color:var(--success);">✓ 已沉淀至黄金评测集（累计 ${State.goldenCount} 条）</div>`}
+        </div>`;
+    } else {
+      guardHtml = `<div class="anim-enter" style="padding:12px 14px;border-radius:12px;background:var(--danger-soft);color:var(--danger);font-weight:500;font-size:12px;">✕ 高风险写操作已被驳回，任务已安全终止。</div>`;
+    }
+  }
+
+  const thinkingHtml = State.replaying && visibleSteps === 0 ? `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:8px;"><div class="shimmer" style="height:10px;width:45%;border-radius:6px;"></div><div class="shimmer" style="height:10px;width:72%;border-radius:6px;"></div></div>` : '';
+  const extraHtml = State.extraMsgs.map(m => m.role === 'user'
+    ? `<div style="display:flex;justify-content:flex-end;" class="anim-enter"><div style="background:var(--accent);color:#fff;padding:10px 14px;border-radius:14px 14px 4px 14px;max-width:480px;">${m.text}</div></div>`
+    : `<div class="card anim-enter" style="padding:12px 14px;color:var(--text-secondary);">${m.text}</div>`).join('');
+
+  stream.innerHTML = `
+    <div style="max-width:740px;margin:0 auto;display:flex;flex-direction:column;gap:14px;">
+      <div style="display:flex;justify-content:flex-end;">
+        <div style="background:var(--accent);color:#fff;padding:12px 16px;border-radius:16px 16px 4px 16px;max-width:520px;box-shadow:var(--shadow-xs);">
+          <p>请初审本地目录中的 AGV 改造课题申报书和 ROI 测算表，查重并核验公式后回写内网课题系统。</p>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+            <span class="mono" style="background:rgba(255,255,255,0.18);padding:2px 8px;border-radius:6px;font-size:11px;">📄 智能产线AGV改造课题申报书.docx</span>
+            <span class="mono" style="background:rgba(255,255,255,0.18);padding:2px 8px;border-radius:6px;font-size:11px;">📊 2026_ROI测算表.xlsx</span>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;">
+        <div style="width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#4F46E5,#7C3AED);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;">DX</div>
+        <div style="flex:1;display:flex;flex-direction:column;gap:10px;min-width:0;">
+          ${thinkingHtml}
+          ${stepsHtml}
+          ${guardHtml}
+        </div>
+      </div>
+      ${extraHtml}
+    </div>`;
+}
+
+function replayStreamingMotion() {
+  if (State.replaying) return;
+  switchWsView('workbench', 0);
+  State.activeAgent = 'sfdx';
+  State.approval = 'pending';
+  State.observeDone = false;
+  State.replaying = true;
+  State.cost = 0;
+  updateBadges();
+  renderWorkbench(0, false, -1);
+  let i = 0;
+  const next = () => {
+    if (i < StepsMeta.length) {
+      renderWorkbench(i + 1, false, i);
+      setTimeout(() => {
+        State.cost = +(State.cost + StepsMeta[i].cost).toFixed(2);
+        renderWorkbench(i + 1, false, -1);
+        i++;
+        setTimeout(next, 240);
+      }, 620);
+    } else {
+      State.replaying = false;
+      renderWorkbench(4, true, -1);
+      showToast('流式执行演示完成：Guard 已拦截高风险写操作并挂起');
+    }
+  };
+  setTimeout(next, 450);
+}
+
+function triggerTeamsAwayDemo() {
+  if (State.approval !== 'pending') { State.approval = 'pending'; State.observeDone = false; updateBadges(); }
+  if (State.presence !== 'away') togglePresence();
+  document.getElementById('teams-modal-body').innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <span class="pill pill-danger">高风险写操作审批</span>
+      <span class="mono" style="font-size:10.5px;color:var(--text-muted);">APR-20261207-01</span>
+    </div>
+    <div style="font-weight:700;font-size:13px;">SF/DX 课题初审员 请求回写内网系统</div>
+    <div style="padding:10px;border-radius:10px;background:var(--bg-subtle);border:1px solid var(--border-hairline);font-size:12px;color:var(--text-secondary);">
+      <div><strong>动作：</strong>向内网课题系统回写初审意见（需补充材料）</div>
+      <div style="margin-top:4px;"><strong>沙箱：</strong>本地 Playwright 隔离实例</div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+      <button onclick="resolveApproval('approved_teams')" class="btn btn-teams">✓ 批准执行</button>
+      <button onclick="resolveApproval('rejected')" class="btn btn-danger-soft">✕ 驳回</button>
+    </div>`;
+  document.getElementById('modal-teams').classList.remove('hidden');
+}
+
+function resolveApproval(status) {
+  State.approval = status;
+  const now = new Date().toTimeString().slice(0, 8);
+  closeModal('modal-teams');
+  if (status === 'approved_desktop' || status === 'approved_teams') {
+    State.cost = +(State.cost + 0.08).toFixed(2);
+    State.auditLogs.unshift({ time: now, type: 'TASK_COMPLETED', summary: `审批通过（${status === 'approved_teams' ? 'Teams 移动端' : '桌面端'}），Playwright 已回写课题系统`, actor: 'kycczn48 (SSO)', cost: '¥0.08' });
+    showToast('审批已通过！工作台与治理中心审计日志已秒级同步');
+  } else {
+    State.auditLogs.unshift({ time: now, type: 'GUARD_SUSPEND', summary: '审批已驳回，高风险写操作已安全终止', actor: 'kycczn48 (SSO)', cost: '¥0.00' });
+    showToast('已驳回高风险写操作');
+  }
+  updateBadges();
+  renderWorkbench();
+  renderGovernance();
+}
+
+function submitObserve() {
+  State.observeDone = true; State.goldenCount += 1;
+  showToast('已沉淀至黄金评测集（+1）');
+  renderWorkbench(); renderGovernance();
+}
+
+function updateBadges() {
+  const p = State.approval === 'pending' ? 1 : 0;
+  document.getElementById('rail-badge-gov').classList.toggle('hidden', p === 0);
+  document.getElementById('rail-dot-wb').classList.toggle('hidden', p === 0);
+  document.getElementById('inbox-badge').textContent = p === 1 ? '2' : '1';
+}
+
+function openSourceSpotlight(key) {
+  const map = {
+    p4: { t: '智能产线AGV改造课题申报书.docx · P.4', b: '“本项目拟在总装车间部署 6 台潜伏式 AGV，实现物料自动配送，预计替代 4 名夜班叉车转运工位，直接支撑 2026 智能工厂 DX-03 指标。”' },
+    sheet2: { t: '2026_ROI测算表.xlsx · Sheet2 (Cell D14:F18)', b: '公式校验异常：=SUM(D14:D16) 仅计入 AGV 硬件采购 ¥118万，漏计第 2 年电池更换与调度系统维保费 ¥12万。' }
+  };
+  document.getElementById('spotlight-title').textContent = map[key].t;
+  document.getElementById('spotlight-body').textContent = map[key].b;
+  document.getElementById('source-spotlight').classList.remove('hidden');
+}
+
+// ==================== 市场 / 构建中心 / 治理 ====================
+function renderMarket() {
+  const data = [
+    { name: 'SF/DX 课题初审员', ver: 'v1.0.0', tier: 'department', owner: '数字化推进部 / 王五', metric: '缺项识别率 96%', desc: '自动核查智能工厂/DX课题申报书完整性、ROI公式与历史查重。' },
+    { name: '合同风险初审员', ver: 'v1.3.0', tier: 'company', owner: '法务合规部 / 张三', metric: '误判率 1.8%', desc: '流转法务前自动比对 48 条标准风控条款，标注高风险违约责任。' },
+    { name: '生产日报汇总员', ver: 'v1.1.2', tier: 'company', owner: '制造二部 / 李四', metric: '提效 85%', desc: '汇总本地车间 OEE 与良率报表，自动生成管理层日报摘要。' },
+    { name: 'sfdx-roi-sanity-check', ver: 'SKILL.md v1.0', tier: 'private', owner: '数字化推进部 / 王五', metric: 'Python 沙箱', desc: '针对制造类 DX 课题 ROI 测算表的公式与折旧口径核验脚本。' }
+  ].filter(i => State.marketFilter === 'all' || i.tier === State.marketFilter);
+  const badge = { company: '<span class="pill pill-success">公司认证</span>', department: '<span class="pill pill-accent">部门共享</span>', private: '<span class="pill pill-muted">个人草稿</span>' };
+  document.getElementById('market-grid').innerHTML = data.map(i => `
+    <div class="card card-hover" style="padding:16px;display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+          <div><div style="font-weight:700;font-size:13.5px;">${i.name} <span class="mono" style="font-size:10.5px;color:var(--text-muted);font-weight:400;">${i.ver}</span></div><div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${i.owner}</div></div>
+          ${badge[i.tier]}
+        </div>
+        <p style="font-size:12px;color:var(--text-secondary);margin-top:8px;">${i.desc}</p>
+        <div style="margin-top:8px;"><span class="pill pill-warning" style="font-size:10.5px;">${i.metric}</span></div>
+      </div>
+      <button onclick="showToast('已将「${i.name}」雇佣至工作台');switchWsView('workbench',0)" class="btn btn-primary" style="width:100%;">雇佣到工作台</button>
+    </div>`).join('');
+}
+function setMarketFilter(f) {
+  State.marketFilter = f;
+  ['all','company','department','private'].forEach(k => {
+    document.getElementById('mf-' + k).className = k === f ? 'btn btn-primary' : 'btn btn-surface';
+  });
+  renderMarket();
+}
+
+function toYaml() {
+  const m = State.manifest;
+  return `id: ${m.id}\nname: ${m.name}\nversion: ${m.version}\nowner: ${m.owner}\nmission: ${m.mission}\n\nboundaries:\n  max_loops: ${m.maxLoops}\n  budget_per_task_cny: ${m.budget}\n\neval:\n  accept_mode: ${m.acceptMode}`;
+}
+function renderStudioForm() {
+  const m = State.manifest;
+  document.getElementById('studio-title').textContent = m.name;
+  document.getElementById('studio-form-wrap').innerHTML = `
+    <div><label style="display:block;font-size:12px;font-weight:600;margin-bottom:5px;">AI 员工名称</label><input class="input" value="${m.name}" oninput="State.manifest.name=this.value;document.getElementById('studio-title').textContent=this.value"></div>
+    <div><label style="display:block;font-size:12px;font-weight:600;margin-bottom:5px;">责任人 (Owner)</label><input class="input" value="${m.owner}" oninput="State.manifest.owner=this.value"></div>
+    <div><label style="display:block;font-size:12px;font-weight:600;margin-bottom:5px;">核心使命 (Mission)</label><textarea class="textarea" rows="3" oninput="State.manifest.mission=this.value">${m.mission}</textarea></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+      <div><label style="display:block;font-size:12px;font-weight:600;margin-bottom:5px;">单任务预算上限 (¥)</label><input type="number" step="0.5" class="input mono" value="${m.budget}" oninput="State.manifest.budget=parseFloat(this.value)||3"></div>
+      <div><label style="display:block;font-size:12px;font-weight:600;margin-bottom:5px;">渐进放行模式</label><select class="select" onchange="State.manifest.acceptMode=this.value"><option value="off" ${m.acceptMode==='off'?'selected':''}>off</option><option value="observe" ${m.acceptMode==='observe'?'selected':''}>observe</option><option value="auto" ${m.acceptMode==='auto'?'selected':''}>auto</option></select></div>
+    </div>`;
+}
+function switchStudioMode(mode) {
+  State.studioMode = mode;
+  document.getElementById('st-mode-form').style.background = mode === 'form' ? 'var(--bg-surface)' : 'transparent';
+  document.getElementById('st-mode-yaml').style.background = mode === 'yaml' ? 'var(--bg-surface)' : 'transparent';
+  document.getElementById('studio-form-wrap').classList.toggle('hidden', mode !== 'form');
+  document.getElementById('studio-yaml-wrap').classList.toggle('hidden', mode !== 'yaml');
+  if (mode === 'yaml') document.getElementById('yaml-editor').value = toYaml(); else renderStudioForm();
+}
+function onYamlEdit() {
+  const txt = document.getElementById('yaml-editor').value;
+  const get = k => (txt.match(new RegExp(`^\\s*${k}:\\s*(.+)$`, 'm')) || [])[1]?.trim();
+  if (get('name')) State.manifest.name = get('name');
+  if (get('budget_per_task_cny')) State.manifest.budget = parseFloat(get('budget_per_task_cny')) || 3;
+  if (get('accept_mode')) State.manifest.acceptMode = get('accept_mode');
+  document.getElementById('studio-title').textContent = State.manifest.name;
+}
+function runStudioDryRun() {
+  const box = document.getElementById('studio-debug-log');
+  box.innerHTML = '';
+  [
+    [100, '#818CF8', '[DRY-RUN] Mandate 校验通过 · 预算上限 ¥' + State.manifest.budget.toFixed(2)],
+    [500, '#34D399', '[GUARD] 本地只读沙箱与 _agent_output 隔离策略生效'],
+    [950, '#FBBF24', '[GUARD] 捕获高风险写操作 -> 触发 SUSPENDED 状态机'],
+    [1350, '#34D399', '[DONE] 沙箱演练全部通过，0 安全越权。']
+  ].forEach(([t, c, s]) => setTimeout(() => { const d = document.createElement('div'); d.style.color = c; d.textContent = s; box.appendChild(d); }, t));
+}
+
+function renderGovernance() {
+  const p = State.approval === 'pending' ? 1 : 0;
+  document.getElementById('gov-kpi-pending').textContent = p;
+  document.getElementById('gov-kpi-golden').textContent = State.goldenCount;
+  document.getElementById('gov-approval-queue').innerHTML = p === 1
+    ? `<div style="display:flex;justify-content:space-between;align-items:center;padding:12px;border-radius:10px;background:var(--warning-soft);border:1px solid rgba(245,158,11,0.35);">
+        <div><div style="font-weight:600;">SF/DX 课题初审员 · 向内网课题系统回写初审意见</div><div style="font-size:11.5px;color:var(--text-secondary);">审批单 APR-20261207-01 · 发起人：kycczn48</div></div>
+        <div style="display:flex;gap:8px;"><button onclick="resolveApproval('approved_desktop')" class="btn btn-primary">批准</button><button onclick="resolveApproval('rejected')" class="btn btn-danger-soft">驳回</button></div>
+      </div>`
+    : `<div style="text-align:center;color:var(--text-muted);padding:10px;">当前无待处理的高风险审批单</div>`;
+  document.getElementById('gov-audit-body').innerHTML = State.auditLogs.map(l => `
+    <tr style="border-bottom:1px solid var(--border-hairline);">
+      <td class="mono" style="padding:10px 16px;color:var(--text-muted);">${l.time}</td>
+      <td style="padding:10px 16px;"><span class="pill pill-accent mono" style="font-size:10px;">${l.type}</span></td>
+      <td style="padding:10px 16px;">${l.summary}</td>
+      <td style="padding:10px 16px;color:var(--text-secondary);">${l.actor}</td>
+      <td class="mono" style="padding:10px 16px;font-weight:600;">${l.cost}</td>
+    </tr>`).join('');
+}
+
+// ==================== B) 设置与能力中心渲染 ====================
+function renderSettingsNav() {
+  const q = (document.getElementById('settings-search')?.value || '').trim().toLowerCase();
+  const html = SettingsMenu.map(g => {
+    const items = g.items.filter(i => !q || i.label.toLowerCase().includes(q));
+    if (!items.length) return '';
+    return `<div class="settings-group-title">${g.group}</div>` + items.map(i => `
+      <button onclick="selectSettingsTab('${i.id}')" class="settings-nav-item ${State.settingsTab === i.id ? 'active' : ''}">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;opacity:0.85;">${i.icon}</svg>
+        <span>${i.label}</span>
+      </button>`).join('');
+  }).join('');
+  document.getElementById('settings-nav-list').innerHTML = html || `<div style="padding:16px;text-align:center;color:var(--text-muted);font-size:12px;">未找到匹配的设置项</div>`;
+}
+function filterSettingsNav() { renderSettingsNav(); }
+function selectSettingsTab(id) { State.settingsTab = id; renderSettingsNav(); renderSettingsBody(); }
+
+function renderSettingsBody() {
+  const box = document.getElementById('settings-body');
+  const t = State.settingsTab;
+
+  if (t === 'connectors') {
+    const list = State.connectors.filter(c => State.connectorFilter === 'all' || c.scope === State.connectorFilter);
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:20px;">
+        <div>
+          <h1 style="font-size:20px;font-weight:700;">连接器与 MCP 服务器</h1>
+          <p style="font-size:12.5px;color:var(--text-secondary);margin-top:4px;">工具层唯一开放契约 (MCP) · 统一管理内网云端服务与本机 Windows 沙箱执行器</p>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button onclick="State.connectorFilter='all';renderSettingsBody()" class="btn ${State.connectorFilter==='all'?'btn-primary':'btn-surface'}" style="border-radius:999px;">全部 (${State.connectors.length})</button>
+          <button onclick="State.connectorFilter='cloud';renderSettingsBody()" class="btn ${State.connectorFilter==='cloud'?'btn-primary':'btn-surface'}" style="border-radius:999px;">内网云端</button>
+          <button onclick="State.connectorFilter='local';renderSettingsBody()" class="btn ${State.connectorFilter==='local'?'btn-primary':'btn-surface'}" style="border-radius:999px;">本地沙箱</button>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:14px;">
+        ${list.map(c => `
+          <div class="card card-hover" style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span style="width:8px;height:8px;border-radius:50%;background:${c.enabled?'var(--success)':'var(--text-muted)'};"></span>
+                  <span style="font-weight:700;font-size:13.5px;">${c.name}</span>
+                </div>
+                <div class="mono" style="font-size:11px;color:var(--text-muted);margin-top:3px;">${c.proto} · ${c.endpoint}</div>
+              </div>
+              <button onclick="toggleConnector('${c.id}')" class="switch ${c.enabled?'on':''}" title="启用/停用"></button>
+            </div>
+            <p style="font-size:12px;color:var(--text-secondary);">${c.desc}</p>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <span class="pill pill-success">${c.status}</span>
+              <span class="pill pill-accent">${c.auth}</span>
+              <span class="pill ${c.risk.includes('高风险')?'pill-warning':'pill-muted'}">${c.risk}</span>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:10px;border-top:1px solid var(--border-hairline);">
+              <button id="test-btn-${c.id}" onclick="testConnector('${c.id}')" class="btn btn-surface" style="font-size:11.5px;">测试连接</button>
+              <button onclick="openConnectorModal('${c.id}')" class="btn btn-surface" style="font-size:11.5px;">配置</button>
+            </div>
+          </div>`).join('')}
+      </div>`;
+    return;
+  }
+
+  if (t === 'skills') {
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:20px;">
+        <div>
+          <h1 style="font-size:20px;font-weight:700;">技能管理 (SKILL.md)</h1>
+          <p style="font-size:12.5px;color:var(--text-secondary);margin-top:4px;">完全对齐 agentskills.io Spec V1.0 · 跨 Agent 兼容、版本锁定与静态安全扫描</p>
+        </div>
+        <button onclick="showToast('已打开外部 SKILL.md 导入向导（导入后默认为个人草稿，需静态扫描）')" class="btn btn-primary">+ 导入外部 Skill 草稿</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        ${State.skills.map(s => `
+          <div class="card" style="padding:16px;display:flex;justify-content:space-between;align-items:center;gap:16px;">
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="mono" style="font-weight:700;font-size:13.5px;">${s.id}@${s.ver}</span>
+                <span class="pill ${s.tier==='公司认证'?'pill-success':'pill-accent'}">${s.tier}</span>
+                <span class="pill pill-success">✓ ${s.scan}</span>
+              </div>
+              <div style="font-size:12px;color:var(--text-secondary);">${s.desc}</div>
+              <div class="mono" style="font-size:11px;color:var(--text-muted);">依赖 MCP 白名单：${s.mcp}</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;">
+              <button onclick="openSkillSource('${s.id}')" class="btn btn-surface">查看 SKILL.md 源码</button>
+              <button onclick="s.enabled=!s.enabled;renderSettingsBody();showToast('已更新技能状态')" class="switch ${s.enabled?'on':''}"></button>
+            </div>
+          </div>`).join('')}
+      </div>`;
+    return;
+  }
+
+  if (t === 'plugins') {
+    box.innerHTML = `
+      <div style="margin-bottom:20px;">
+        <h1 style="font-size:20px;font-weight:700;">插件管理 (Plugins)</h1>
+        <p style="font-size:12.5px;color:var(--text-secondary);margin-top:4px;">企业级合规扩展模块 · 所有插件均经过开源许可证核验（MIT / Apache-2.0）</p>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:14px;">
+        ${State.plugins.map(p => `
+          <div class="card" style="padding:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span style="font-weight:700;font-size:13.5px;">${p.name}</span>
+                <span class="pill pill-muted mono">${p.ver}</span>
+                <span class="pill pill-success mono">${p.lic}</span>
+              </div>
+              <p style="font-size:12px;color:var(--text-secondary);margin-top:6px;">${p.desc}</p>
+            </div>
+            <button onclick="togglePlugin('${p.id}')" class="switch ${p.enabled?'on':''}"></button>
+          </div>`).join('')}
+      </div>`;
+    return;
+  }
+
+  if (t === 'usage') {
+    // 生成 52 周 x 7 天热力图数据（模仿截图风格，年末更活跃）
+    const cells = [];
+    for (let w = 0; w < 44; w++) {
+      for (let d = 0; d < 7; d++) {
+        let lvl = 0;
+        if (w > 33) lvl = ((w * 7 + d * 3) % 5);
+        else if (w > 26 && (w + d) % 4 === 0) lvl = 1;
+        const tokens = lvl === 0 ? 0 : (lvl * 0.42 + (d * 0.07)).toFixed(2);
+        const month = Math.min(12, Math.floor(w / 3.7) + 1);
+        const day = ((w * 7 + d) % 28) + 1;
+        cells.push(`<div class="heat-cell" style="background:var(--heat-${lvl});" title="2026年${month}月${day}日 · ${tokens}M Tokens" onclick="showToast('2026年${month}月${day}日 消耗 ${tokens}M Tokens')"></div>`);
+      }
+    }
+    const is7 = State.trendRange === '7d';
+    const path1 = is7 ? 'M 20 150 C 90 150, 120 80, 190 95 C 260 110, 310 155, 380 140 C 450 125, 490 25, 560 40 C 610 50, 640 145, 680 155' : 'M 20 140 C 120 120, 220 60, 340 85 C 460 110, 560 35, 680 70';
+    const path2 = is7 ? 'M 20 165 C 120 165, 220 160, 320 150 C 400 140, 440 70, 500 80 C 560 90, 620 160, 680 165' : 'M 20 160 C 180 150, 300 100, 460 115 C 580 125, 630 145, 680 155';
+    const path3 = is7 ? 'M 20 165 C 180 165, 280 155, 360 125 C 430 100, 520 155, 680 165' : 'M 20 165 C 200 140, 380 130, 520 145 C 600 155, 650 160, 680 162';
+    const xLabels = is7 ? ['12月1日','12月2日','12月3日','12月4日','12月5日','12月6日','12月7日'] : ['11月8日','11月13日','11月18日','11月23日','11月28日','12月3日','12月7日'];
+
+    box.innerHTML = `
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px;">
+        <h1 style="font-size:22px;font-weight:700;">使用统计</h1>
+        <span class="pill pill-muted">应用用量 · 数字化推进部</span>
+      </div>
+
+      <!-- 顶部 5 指标卡片条（对齐截图风格） -->
+      <div class="kpi-strip" style="margin-bottom:16px;">
+        <div class="kpi-cell"><div class="kpi-val">18.4 M</div><div class="kpi-label">累计 Token 数</div></div>
+        <div class="kpi-cell"><div class="kpi-val">2.1 M</div><div class="kpi-label">峰值单日 Token</div></div>
+        <div class="kpi-cell"><div class="kpi-val">142 项</div><div class="kpi-label">累计初审课题</div></div>
+        <div class="kpi-cell"><div class="kpi-val">3.2 分钟</div><div class="kpi-label">平均初审耗时</div></div>
+        <div class="kpi-cell"><div class="kpi-val" style="color:var(--accent);">41%</div><div class="kpi-label">部门预算使用率</div></div>
+      </div>
+
+      <!-- Token 活动热力图 -->
+      <div class="card" style="padding:18px 20px;margin-bottom:16px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <span style="font-weight:600;font-size:13.5px;">Token 活动</span>
+          <div style="display:flex;background:var(--bg-muted);padding:2px;border-radius:999px;font-size:11.5px;">
+            ${['daily:每日','weekly:每周','total:累计'].map(x => { const [k,l]=x.split(':'); return `<button onclick="State.heatmapMode='${k}';renderSettingsBody()" style="padding:3px 12px;border-radius:999px;${State.heatmapMode===k?'background:var(--bg-surface);font-weight:600;box-shadow:var(--shadow-xs);':'color:var(--text-secondary);'}">${l}</button>`; }).join('')}
+          </div>
+        </div>
+        <div class="heatmap-grid">${cells.join('')}</div>
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);margin-top:8px;padding:0 4px;">
+          <span>1月</span><span>2月</span><span>3月</span><span>4月</span><span>5月</span><span>6月</span><span>7月</span><span>8月</span><span>9月</span><span>10月</span><span>11月</span><span>12月</span>
+        </div>
+      </div>
+
+      <!-- 每日 Token 趋势图 -->
+      <div class="card" style="padding:18px 20px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <span style="font-weight:600;font-size:13.5px;">每日 Token 趋势图</span>
+          <div style="display:flex;background:var(--bg-muted);padding:2px;border-radius:999px;font-size:11.5px;">
+            <button onclick="State.trendRange='7d';renderSettingsBody()" style="padding:3px 12px;border-radius:999px;${is7?'background:var(--bg-surface);font-weight:600;box-shadow:var(--shadow-xs);':'color:var(--text-secondary);'}">近 7 日</button>
+            <button onclick="State.trendRange='30d';renderSettingsBody()" style="padding:3px 12px;border-radius:999px;${!is7?'background:var(--bg-surface);font-weight:600;box-shadow:var(--shadow-xs);':'color:var(--text-secondary);'}">近 30 日</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:16px;font-size:11.5px;color:var(--text-secondary);margin-bottom:10px;flex-wrap:wrap;">
+          <span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:9px;height:9px;border-radius:50%;background:#2563EB;"></span>private/qwen-max-intranet</span>
+          <span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:9px;height:9px;border-radius:50%;background:#10B981;"></span>private/deepseek-v4-pro</span>
+          <span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:9px;height:9px;border-radius:50%;background:#8B5CF6;"></span>dify-rag-embed</span>
+        </div>
+        <svg viewBox="0 0 700 185" style="width:100%;height:190px;overflow:visible;">
+          <line x1="20" y1="40" x2="680" y2="40" stroke="var(--border-hairline)" stroke-dasharray="4 4"/>
+          <line x1="20" y1="100" x2="680" y2="100" stroke="var(--border-hairline)" stroke-dasharray="4 4"/>
+          <line x1="20" y1="165" x2="680" y2="165" stroke="var(--border-strong)"/>
+          <path d="${path1}" fill="none" stroke="#2563EB" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="${path2}" fill="none" stroke="#10B981" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="${path3}" fill="none" stroke="#8B5CF6" stroke-width="2.2" stroke-linecap="round"/>
+        </svg>
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);padding:0 10px;">
+          ${xLabels.map(l => `<span>${l}</span>`).join('')}
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (t === 'computer') {
+    box.innerHTML = `
+      <h1 style="font-size:20px;font-weight:700;margin-bottom:4px;">电脑控制 (Workspace Sandbox)</h1>
+      <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:20px;">Windows 本地执行面安全隔离策略 · 严控文件读写范围与 CLI 命令白名单</p>
+      <div class="card" style="padding:18px;margin-bottom:14px;">
+        <div style="font-weight:600;margin-bottom:10px;">已授权只读工作目录</div>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">
+          ${State.folders.map((f, i) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:9px;background:var(--bg-subtle);border:1px solid var(--border-hairline);"><span class="mono" style="font-size:12px;">${f}</span><button onclick="State.folders.splice(${i},1);renderSettingsBody();showToast('已撤销目录授权')" class="btn btn-danger-soft" style="padding:3px 8px;font-size:11px;">撤销</button></div>`).join('')}
+        </div>
+        <div style="display:flex;gap:8px;">
+          <input id="add-folder-inp" class="input mono" placeholder="输入 Windows 本地路径，如 F:\\2026_制造部申报书" />
+          <button onclick="const v=document.getElementById('add-folder-inp').value.trim();if(v){State.folders.push(v);renderSettingsBody();showToast('已授权只读目录：'+v);}" class="btn btn-primary" style="flex-shrink:0;">+ 授权目录</button>
+        </div>
+      </div>
+      <div class="card" style="padding:18px;display:flex;flex-direction:column;gap:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div><div style="font-weight:600;">_agent_output/ 隔离写入保护</div><div style="font-size:11.5px;color:var(--text-secondary);">禁止覆盖原始文件，所有生成物强制输出至隔离目录</div></div>
+          <button onclick="State.outputIsolation=!State.outputIsolation;renderSettingsBody()" class="switch ${State.outputIsolation?'on':''}"></button>
+        </div>
+        <div style="padding-top:12px;border-top:1px solid var(--border-hairline);">
+          <div style="font-weight:600;margin-bottom:6px;">本地 CLI 命令白名单（默认禁用 cmd.exe / powershell）</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">${State.cliWhitelist.map(c => `<span class="pill pill-accent mono">${c}</span>`).join('')}</div>
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (t === 'browser') {
+    box.innerHTML = `
+      <h1 style="font-size:20px;font-weight:700;margin-bottom:4px;">浏览器控制 (Playwright Sandbox)</h1>
+      <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:20px;">本地浏览器自动化安全边界 · 独立隔离 Profile，严禁窃取员工本机登录态</p>
+      <div class="card" style="padding:18px;display:flex;flex-direction:column;gap:16px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div><div style="font-weight:600;">严禁复用本机 Chrome/Edge Cookie</div><div style="font-size:11.5px;color:var(--text-secondary);">由企业安全策略强制锁定，每任务使用独立 %APPDATA% 隔离目录</div></div>
+          <button class="switch on locked" title="企业合规强制锁定" onclick="showToast('该项由企业信息安全策略强制锁定，无法关闭')"></button>
+        </div>
+        <div style="padding-top:12px;border-top:1px solid var(--border-hairline);">
+          <div style="font-weight:600;margin-bottom:8px;">内网域名白名单</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            ${State.browserDomains.map((d, i) => `<span class="pill pill-accent mono">${d} <button onclick="State.browserDomains.splice(${i},1);renderSettingsBody()" style="margin-left:4px;">×</button></span>`).join('')}
+          </div>
+          <div style="display:flex;gap:8px;">
+            <input id="add-domain-inp" class="input mono" placeholder="添加允许访问的内网域名，如 erp.corp.local" />
+            <button onclick="const v=document.getElementById('add-domain-inp').value.trim();if(v){State.browserDomains.push(v);renderSettingsBody();}" class="btn btn-primary" style="flex-shrink:0;">添加</button>
+          </div>
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (t === 'hooks') {
+    box.innerHTML = `
+      <h1 style="font-size:20px;font-weight:700;margin-bottom:4px;">命令与钩子 (Commands & Hooks)</h1>
+      <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:20px;">对齐 Claude Code 扩展机制 · 配置工作台斜杠命令与生命周期安全钩子</p>
+      <div class="card" style="padding:18px;margin-bottom:14px;">
+        <div style="font-weight:600;margin-bottom:10px;">斜杠命令 (Slash Commands)</div>
+        ${State.commands.map((c, i) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border-hairline);"><div><span class="mono" style="font-weight:700;color:var(--accent);">${c.cmd}</span><div style="font-size:11.5px;color:var(--text-secondary);">${c.desc}</div></div><button onclick="State.commands[${i}].enabled=!State.commands[${i}].enabled;renderSettingsBody()" class="switch ${c.enabled?'on':''}"></button></div>`).join('')}
+      </div>
+      <div class="card" style="padding:18px;">
+        <div style="font-weight:600;margin-bottom:10px;">生命周期钩子 (Lifecycle Hooks)</div>
+        ${State.hooks.map((h, i) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border-hairline);"><div><div class="mono" style="font-weight:600;font-size:12.5px;">${h.name}</div><div style="font-size:11.5px;color:var(--text-secondary);">${h.desc}</div></div><button onclick="State.hooks[${i}].enabled=!State.hooks[${i}].enabled;renderSettingsBody()" class="switch ${h.enabled?'on':''}"></button></div>`).join('')}
+      </div>`;
+    return;
+  }
+
+  if (t === 'appearance') {
+    box.innerHTML = `
+      <h1 style="font-size:20px;font-weight:700;margin-bottom:18px;">外观设置</h1>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px;">
+        <div onclick="setThemeDirect('light')" class="card" style="cursor:pointer;padding:16px;border-color:${State.theme==='light'?'var(--accent)':'var(--border-hairline)'};">
+          <div style="height:64px;border-radius:10px;background:#F3F5F9;border:1px solid #E2E8F0;margin-bottom:10px;padding:10px;"><div style="width:40%;height:8px;border-radius:4px;background:#4F46E5;"></div></div>
+          <div style="font-weight:600;">瓷白浅色 (Porcelain Light)</div>
+        </div>
+        <div onclick="setThemeDirect('dark')" class="card" style="cursor:pointer;padding:16px;border-color:${State.theme==='dark'?'var(--accent)':'var(--border-hairline)'};">
+          <div style="height:64px;border-radius:10px;background:#0B0F19;border:1px solid #1E293B;margin-bottom:10px;padding:10px;"><div style="width:40%;height:8px;border-radius:4px;background:#6366F1;"></div></div>
+          <div style="font-weight:600;">黑曜石深色 (Obsidian Dark)</div>
+        </div>
+      </div>
+      <div class="card" style="padding:18px;">
+        <div style="display:flex;justify-content:space-between;margin-bottom:8px;"><span style="font-weight:600;">Windows 11 Mica 磨砂透明度</span><span class="mono">${State.micaOpacity}%</span></div>
+        <input type="range" min="50" max="100" value="${State.micaOpacity}" oninput="State.micaOpacity=this.value;renderSettingsBody()" style="width:100%;" />
+      </div>`;
+    return;
+  }
+
+  // 其余设置项（常规 / 模型 / 远程协同 / 快捷键 / 记忆 / 数据同步）
+  const fallbackMap = {
+    general: `<h1 style="font-size:20px;font-weight:700;margin-bottom:16px;">常规设置</h1><div class="card" style="padding:18px;display:flex;flex-direction:column;gap:14px;"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div style="font-weight:600;">开机自动启动 AgentDesk</div><div style="font-size:11.5px;color:var(--text-secondary);">后台静默启动 Local MCP Host</div></div><button class="switch on" onclick="this.classList.toggle('on')"></button></div><div style="display:flex;justify-content:space-between;align-items:center;padding-top:12px;border-top:1px solid var(--border-hairline);"><div><div style="font-weight:600;">离席判定超时阈值（自动切 Teams 审批）</div><div style="font-size:11.5px;color:var(--text-secondary);">基于 Windows powerMonitor 空闲检测</div></div><select class="select" style="width:140px;" onchange="State.idleTimeout=this.value;showToast('已更新离席阈值为 '+this.value+' 分钟')"><option value="3">3 分钟</option><option value="5" selected>5 分钟</option><option value="15">15 分钟</option></select></div></div>`,
+    models: `<h1 style="font-size:20px;font-weight:700;margin-bottom:16px;">模型设置 (LiteLLM 内网托管)</h1><div class="card" style="padding:18px;display:flex;flex-direction:column;gap:12px;"><div class="pill pill-success" style="align-self:flex-start;">✓ 由企业管理员统一配置 URL 与虚拟 Key · 员工无感</div><div style="padding:12px;border-radius:10px;background:var(--bg-subtle);border:1px solid var(--border-hairline);font-size:12px;"><div><strong>机密课题 / 法务场景：</strong>强制路由至内网私有化模型 (<span class="mono">private/qwen-max-intranet</span>)</div><div style="margin-top:6px;"><strong>普通办公场景：</strong>路由至企业合规专线 (<span class="mono">private/deepseek-v4-pro</span>)</div></div></div>`,
+    remote: `<h1 style="font-size:20px;font-weight:700;margin-bottom:16px;">远程设备与协同</h1><div class="card" style="padding:18px;display:flex;flex-direction:column;gap:12px;"><div style="display:flex;justify-content:space-between;"><span>Microsoft Teams Bot 双向绑定</span><span class="pill pill-success">已绑定 · kycczn48</span></div><div style="display:flex;justify-content:space-between;padding-top:10px;border-top:1px solid var(--border-hairline);"><span>企业 SSO (OIDC + Windows DPAPI 加密)</span><span class="pill pill-accent">Token 安全托管中</span></div></div>`,
+    shortcuts: `<h1 style="font-size:20px;font-weight:700;margin-bottom:16px;">键盘快捷键</h1><div class="card" style="padding:18px;display:flex;flex-direction:column;gap:10px;"><div style="display:flex;justify-content:space-between;"><span>唤起/隐藏 AgentDesk 桌面端</span><span class="pill pill-muted mono">Ctrl + Shift + A</span></div><div style="display:flex;justify-content:space-between;"><span>打开设置与能力中心</span><span class="pill pill-muted mono">Ctrl + ,</span></div><div style="display:flex;justify-content:space-between;"><span>新建 AI 员工任务</span><span class="pill pill-muted mono">Ctrl + N</span></div></div>`,
+    memory: `<h1 style="font-size:20px;font-weight:700;margin-bottom:16px;">子智能体与记忆 (mem0 隔离)</h1><div class="card" style="padding:18px;display:flex;flex-direction:column;gap:14px;"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div style="font-weight:600;">按部门 Namespace 严格隔离</div><div style="font-size:11.5px;color:var(--text-secondary);">当前命名空间：sfdx.digital-dept（保留 ${State.memRetention} 天）</div></div><span class="pill pill-success">已隔离</span></div><div style="display:flex;justify-content:space-between;align-items:center;padding-top:12px;border-top:1px solid var(--border-hairline);"><div><div style="font-weight:600;">岗位规则记忆写入需 Owner 确认</div><div style="font-size:11.5px;color:var(--text-secondary);">防止临时特批污染长期评审规则</div></div><button onclick="State.memOwnerConfirm=!State.memOwnerConfirm;renderSettingsBody()" class="switch ${State.memOwnerConfirm?'on':''}"></button></div></div>`,
+    sync: `<h1 style="font-size:20px;font-weight:700;margin-bottom:16px;">数据同步与日志</h1><div class="card" style="padding:18px;display:flex;flex-direction:column;gap:14px;"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div style="font-weight:600;">Only-Append SessionEvent 实时上报</div><div style="font-size:11.5px;color:var(--text-secondary);">上次同步：刚刚 · 内网 PostgreSQL 连接正常</div></div><span class="pill pill-success">已同步</span></div><div style="padding-top:12px;border-top:1px solid var(--border-hairline);"><button onclick="showToast('已生成脱敏诊断包：AgentDesk_Diag_20261207.zip（已自动剔除 Token 与文件内容）')" class="btn btn-primary">打包下载本地脱敏诊断日志</button></div></div>`
+  };
+  box.innerHTML = fallbackMap[t] || '';
+}
+
+// ==================== 设置项交互 ====================
+function toggleConnector(id) {
+  const c = State.connectors.find(x => x.id === id);
+  c.enabled = !c.enabled;
+  c.status = c.enabled ? '已连接' : '已停用';
+  renderSettingsBody();
+  showToast(`${c.name} 已${c.enabled ? '启用' : '停用'}`);
+}
+function testConnector(id) {
+  const btn = document.getElementById('test-btn-' + id);
+  btn.textContent = '检测中...';
+  setTimeout(() => {
+    const ms = Math.floor(Math.random() * 28) + 8;
+    btn.textContent = `✓ ${ms}ms`;
+    showToast(`连接测试通过，内网延迟 ${ms}ms`);
+  }, 550);
+}
+function openConnectorModal(id) {
+  const c = State.connectors.find(x => x.id === id);
+  document.getElementById('detail-title').textContent = `配置连接器 · ${c.name}`;
+  document.getElementById('detail-body').innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:12px;">
+      <div><label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">服务地址 / 启动命令</label><input class="input mono" value="${c.endpoint}" readonly /></div>
+      <div style="display:flex;gap:8px;"><span class="pill pill-accent">鉴权：${c.auth}</span><span class="pill pill-warning">风险控制：${c.risk}</span></div>
+      <div style="display:flex;justify-content:flex-end;margin-top:8px;"><button onclick="closeModal('modal-detail');showToast('连接器配置已保存')" class="btn btn-primary">保存配置</button></div>
+    </div>`;
+  document.getElementById('modal-detail').classList.remove('hidden');
+}
+function openSkillSource(id) {
+  const s = State.skills.find(x => x.id === id);
+  document.getElementById('detail-title').textContent = `SKILL.md 源码 · ${s.id}@${s.ver}`;
+  document.getElementById('detail-body').innerHTML = `<pre class="mono" style="background:var(--code-bg);color:var(--code-text);padding:14px;border-radius:10px;font-size:12px;line-height:1.6;overflow-x:auto;">${s.code}</pre>`;
+  document.getElementById('modal-detail').classList.remove('hidden');
+}
+function togglePlugin(id) {
+  const p = State.plugins.find(x => x.id === id);
+  p.enabled = !p.enabled;
+  renderSettingsBody();
+  showToast(`插件「${p.name}」已${p.enabled ? '启用' : '停用'}`);
+}
+
+// ==================== 辅助交互 ====================
+function switchWbTab(t) {
+  document.getElementById('wb-tab-chat').style.background = t === 'chat' ? 'var(--bg-surface)' : 'transparent';
+  document.getElementById('wb-tab-inbox').style.background = t === 'inbox' ? 'var(--bg-surface)' : 'transparent';
+  document.getElementById('wb-list-chat').classList.toggle('hidden', t !== 'chat');
+  document.getElementById('wb-list-inbox').classList.toggle('hidden', t !== 'inbox');
+}
+function selectAgent(id) { State.activeAgent = id; renderWorkbench(); }
+function simulateAttachFile() {
+  State.activeAgent = 'sfdx';
+  State.extraMsgs.push({ role: 'user', text: '📎 [拖入本地文件] D:\\DX_Projects\\2026_Q4\\厂内物流二期补充说明.docx' });
+  State.extraMsgs.push({ role: 'ai', text: '✓ 已通过只读沙箱解析附件，补充说明已纳入 ROI 维保测算上下文。' });
+  renderWorkbench();
+}
+function sendChat() {
+  const inp = document.getElementById('chat-input');
+  if (!inp.value.trim()) return;
+  State.extraMsgs.push({ role: 'user', text: inp.value.trim() });
+  State.extraMsgs.push({ role: 'ai', text: '✓ LiteLLM 内网私有模型已处理完毕，相关结论已同步至当前会话上下文。' });
+  inp.value = '';
+  renderWorkbench();
+}
+function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+function showToast(msg) {
+  const box = document.getElementById('toast-box');
+  const el = document.createElement('div');
+  el.className = 'toast-item anim-modal';
+  el.innerHTML = `<span style="width:8px;height:8px;border-radius:50%;background:var(--accent);flex-shrink:0;"></span><span>${msg}</span>`;
+  box.appendChild(el);
+  setTimeout(() => el.remove(), 3000);
+}
+
+// 快捷键 Ctrl+, 打开设置
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); openSettings('connectors'); }
+});
+
+// 初始化
+renderWorkbench();
+renderMarket();
+renderStudioForm();
+renderGovernance();
+</script>
+</body>
+</html>
