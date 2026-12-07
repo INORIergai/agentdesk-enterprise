@@ -47,7 +47,7 @@
 | GET `/market/skills` | `SkillSummary[]` |
 | POST `/employees` / PUT `/employees/:id` | Studio 保存草稿，服务端按 `specs/schemas/role-manifest.schema.json`（ajv）校验 |
 | POST `/employees/:id/submit` | 提交审核，生成 `asset_reviews` |
-| POST `/tasks` | `{employeeKey,inputFiles:[{name,path}],prompt}` → `TaskSummary`；签发 Mandate（HMAC-SHA256），异步启动执行 |
+| POST `/tasks` | `{employeeKey,inputFiles:[{name,path,text?}],prompt}` → `TaskSummary`；签发 Mandate（HMAC-SHA256），异步启动执行。`text` 为可选内联文本：桌面端不在线或 `local_tool_call` 超时时作为兜底，事件标注 `simulated`。 |
 | GET `/tasks` / GET `/tasks/:id` | `TaskSummary[]` / `TaskDetail` |
 | GET `/tasks/:id/stream` | SSE `StreamEvent`，`id:`=seqNo，支持 `Last-Event-ID` |
 | POST `/tasks/:id/cancel` | 取消 |

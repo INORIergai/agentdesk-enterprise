@@ -1,0 +1,198 @@
+import type {
+  AiEmployeeSummary,
+  AiEmployeeDetail,
+  SkillSummary,
+  TaskDetail,
+  TaskSummary,
+  ApprovalDto,
+  StreamEvent,
+  McpToolRecord,
+  Deliverable,
+} from '@agentdesk/shared-types';
+import type { AppInfo } from '../../../shared/ipc';
+import { mockBackend } from './mock';
+
+let info: AppInfo | null = null;
+
+export async function initBackend(): Promise<AppInfo> {
+  if (!info) info = await window.agentAPI.app.getInfo();
+  return info;
+}
+
+export function isMock(): boolean {
+  return Boolean(info?.mock);
+}
+
+export function appInfo(): AppInfo | null {
+  return info;
+}
+
+/** Re-read AppInfo (e.g. after the user changes the control-plane address) and refresh the cache. */
+export async function refreshBackend(): Promise<AppInfo> {
+  info = await window.agentAPI.app.getInfo();
+  return info;
+}
+
+async function authToken(): Promise<string> {
+  try {
+    return await window.agentAPI.auth.getAccessToken();
+  } catch {
+    return '';
+  }
+}
+
+async function http<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = await authToken();
+  const headers: Record<string, string> = {
+    authorization: `Bearer ${token}`,
+    ...(init.body ? { 'content-type': 'application/json' } : {}),
+    ...((init.headers as Record<string, string>) ?? {}),
+  };
+  const res = await fetch(`${info?.controlPlaneUrl ?? ''}${path}`, { ...init, headers });
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`;
+    try {
+      const body = (await res.json()) as { error?: { message?: string } };
+      message = body.error?.message ?? message;
+    } catch {
+      /* ignore */
+    }
+    throw new Error(message);
+  }
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+// ---------------------------------------------------------------- market
+export async function listEmployees(scope?: string): Promise<AiEmployeeSummary[]> {
+  if (isMock()) return mockBackend.listEmployees(scope);
+  return http(`/api/market/employees${scope ? `?scope=${scope}` : ''}`);
+}
+
+export async function getEmployee(key: string): Promise<AiEmployeeDetail> {
+  if (isMock()) return mockBackend.getEmployee(key);
+  return http(`/api/market/employees/${encodeURIComponent(key)}`);
+}
+
+export async function listSkills(): Promise<SkillSummary[]> {
+  if (isMock()) return mockBackend.listSkills();
+  return http('/api/market/skills');
+}
+
+// ---------------------------------------------------------------- tasks
+export async function createTask(input: {
+  employeeKey: string;
+  inputFiles: Array<{ name: string; path: string; text?: string }>;
+  prompt: string;
+}): Promise<TaskSummary> {
+  if (isMock()) return mockBackend.createTask(input);
+  return http('/api/tasks', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export async function listTasks(): Promise<TaskSummary[]> {
+  if (isMock()) return mockBackend.listTasks();
+  return http('/api/tasks');
+}
+
+export async function getTask(id: string): Promise<TaskDetail> {
+  if (isMock()) return mockBackend.getTask(id);
+  return http(`/api/tasks/${id}`);
+}
+
+export async function cancelTask(id: string): Promise<TaskSummary> {
+  if (isMock()) return mockBackend.cancelTask(id);
+  return http(`/api/tasks/${id}/cancel`, { method: 'POST' });
+}
+
+export async function observe(
+  taskId: string,
+  verdict: 'accepted' | 'corrected' | 'rejected',
+  correction?: string,
+): Promise<void> {
+  if (isMock()) return mockBackend.observe(taskId, verdict);
+  await http(`/api/tasks/${taskId}/observe`, {
+    method: 'POST',
+    body: JSON.stringify({ verdict, correction }),
+  });
+}
+
+export async function listApprovals(status = 'PENDING'): Promise<ApprovalDto[]> {
+  if (isMock()) return mockBackend.listApprovals();
+  return http(`/api/approvals?status=${status}`);
+}
+
+export async function decideApproval(
+  id: string,
+  decision: 'approved' | 'rejected',
+  version: number,
+  comment?: string,
+): Promise<ApprovalDto> {
+  if (isMock()) return mockBackend.decideApproval(id, decision);
+  return http(`/api/approvals/${id}/decide`, {
+    method: 'POST',
+    body: JSON.stringify({ decision, version, comment, channel: 'desktop' }),
+  });
+}
+
+/** SSE 订阅：真实模式用 fetch 流式解析（带 Bearer），mock 模式用内置脚本回放。 */
+export async function streamTask(
+  taskId: string,
+  onEvent: (event: StreamEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  if (isMock()) return mockBackend.streamTask(taskId, onEvent, signal);
+  const token = await authToken();
+  const res = await fetch(`${info?.controlPlaneUrl ?? ''}/api/tasks/${taskId}/stream`, {
+    headers: { authorization: `Bearer ${token}`, accept: 'text/event-stream' },
+    signal,
+  });
+  if (!res.ok || !res.body) throw new Error(`stream failed: ${res.status}`);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let idx: number;
+      while ((idx = buffer.indexOf('\n\n')) >= 0) {
+        const chunk = buffer.slice(0, idx);
+        buffer = buffer.slice(idx + 2);
+        const data = chunk
+          .split('\n')
+          .filter((l) => l.startsWith('data:'))
+          .map((l) => l.slice(5).trim())
+          .join('\n');
+        if (!data) continue;
+        try {
+          onEvent(JSON.parse(data) as StreamEvent);
+        } catch {
+          /* ignore malformed */
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+// ---------------------------------------------------------------- misc
+export async function listConnectors(): Promise<McpToolRecord[]> {
+  if (isMock()) return mockBackend.listConnectors();
+  return http('/api/connectors');
+}
+
+export interface UsageStats {
+  heatmap: Array<{ day: string; count: number }>;
+  trend: Array<{ day: string; tokens: number; costCny: number }>;
+  totalTasks: number;
+  totalCostCny: number;
+}
+
+export async function usageStats(): Promise<UsageStats> {
+  if (isMock()) return mockBackend.usageStats();
+  return http('/api/usage/stats');
+}
+
+export type { Deliverable };

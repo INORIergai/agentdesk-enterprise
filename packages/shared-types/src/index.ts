@@ -207,6 +207,17 @@ export interface McpToolRecord {
 }
 
 // ---------- 任务 / 审批 / 事件 ----------
+/** POST /api/tasks 的输入文件；text 为桌面端离线/超时时的内联文本兜底 */
+export interface TaskInputFile {
+  name: string;
+  path: string;
+  text?: string;
+}
+export interface CreateTaskInput {
+  employeeKey: string;
+  inputFiles: TaskInputFile[];
+  prompt: string;
+}
 export type TaskStatus =
   | 'CREATED'
   | 'RUNNING'

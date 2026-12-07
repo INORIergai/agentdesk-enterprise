@@ -1,0 +1,115 @@
+import { useEffect, useState } from 'react';
+import { ShieldCheck, LogIn } from 'lucide-react';
+import { Button, Field } from '../components/ui';
+import { useAppStore } from '../store';
+import { refreshBackend } from '../lib/backend';
+
+export function LoginPage() {
+  const setAuth = useAppStore((s) => s.setAuth);
+  const info = useAppStore((s) => s.info);
+  const [email, setEmail] = useState('wangwu@agentdesk.local');
+  const [password, setPassword] = useState('');
+  const [controlUrl, setControlUrl] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    // Prefill a demo password hint in mock mode (mock ignores the value, any >=6 chars works).
+    if (info?.mock) setPassword('demo-pass');
+  }, [info?.mock]);
+
+  useEffect(() => {
+    if (info?.controlPlaneUrl) setControlUrl(info.controlPlaneUrl);
+  }, [info?.controlPlaneUrl]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      if (!info?.mock && controlUrl.trim()) {
+        await window.agentAPI.app.setControlPlane(controlUrl.trim());
+        await refreshBackend();
+      }
+      const state = await window.agentAPI.auth.loginPassword(email.trim(), password);
+      if (!state.authenticated) {
+        setError('登录失败：请检查账号或密码');
+      } else {
+        setAuth(state);
+      }
+    } catch (err) {
+      setError((err as Error).message || '登录失败');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sso() {
+    setError('');
+    try {
+      const state = await window.agentAPI.auth.loginSSO();
+      if (state.authenticated) setAuth(state);
+    } catch (err) {
+      setError((err as Error).message || 'SSO 登录失败（未配置 OIDC）');
+    }
+  }
+
+  return (
+    <div className="h-full flex items-center justify-center" style={{ background: 'var(--bg-canvas)' }}>
+      <form onSubmit={submit} className="card w-[380px] p-6">
+        <div className="flex items-center gap-2 mb-1">
+          <div className="h-8 w-8 rounded-[8px] flex items-center justify-center text-white font-bold" style={{ background: 'var(--accent)' }}>
+            A
+          </div>
+          <div>
+            <div className="text-[15px] font-semibold">AgentDesk Enterprise</div>
+            <div className="text-[11px] muted">企业工作 Agent 平台 · 内网客户端</div>
+          </div>
+        </div>
+        <div className="my-4 flex items-center gap-1.5 text-[11.5px]" style={{ color: 'var(--success)' }}>
+          <ShieldCheck size={13} /> 全内网私有化 · 数据不出企业
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <Field label="控制面地址" htmlFor="control-url" hint={info?.mock ? '演示模式忽略此项' : '例如 http://192.168.1.10（网关 :80）或 http://localhost:3001'}>
+            <input
+              id="control-url"
+              className="input mono"
+              value={controlUrl}
+              onChange={(e) => setControlUrl(e.target.value)}
+              placeholder="http://<工作站IP>"
+              autoComplete="off"
+            />
+          </Field>
+          <Field label="企业邮箱" htmlFor="email">
+            <input id="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
+          </Field>
+          <Field label="密码" htmlFor="password">
+            <input
+              id="password"
+              type="password"
+              className="input"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+            />
+          </Field>
+          {error ? <div className="text-[11.5px]" style={{ color: 'var(--danger)' }}>{error}</div> : null}
+          <Button type="submit" variant="primary" disabled={busy || !email || !password}>
+            <LogIn size={14} /> {busy ? '登录中…' : '登录'}
+          </Button>
+          <Button type="button" onClick={sso} disabled={busy}>
+            使用企业 SSO 登录（OIDC）
+          </Button>
+        </div>
+        {info?.mock ? (
+          <div className="mt-3 text-[10.5px] muted leading-relaxed">
+            演示模式：任意 ≥6 位密码即可登录。控制面地址 {info.controlPlaneUrl || '（模拟）'}。
+          </div>
+        ) : (
+          <div className="mt-3 text-[10.5px] muted">控制面：{info?.controlPlaneUrl}</div>
+        )}
+      </form>
+    </div>
+  );
+}

@@ -1,0 +1,235 @@
+import type { FastifyInstance } from 'fastify';
+import type {
+  BugReportInput,
+  StreamEvent,
+  Visibility,
+} from '@agentdesk/shared-types';
+import { badRequest } from '../lib/errors.js';
+import { makeAuthGuard } from '../http/authGuard.js';
+import {
+  approvalDecisionSchema,
+  bugReportSchema,
+  employeeSaveSchema,
+  observeSchema,
+  parseWith,
+  taskCreateSchema,
+} from '../http/validation.js';
+import type { AppContext } from '../context.js';
+
+const VISIBILITIES: Visibility[] = ['private', 'department', 'company'];
+
+function parseScope(value: string | undefined): Visibility | undefined {
+  if (!value) return undefined;
+  if (!VISIBILITIES.includes(value as Visibility)) {
+    throw badRequest('SCOPE_INVALID', 'scope 只能是 private/department/company');
+  }
+  return value as Visibility;
+}
+
+export async function registerClientRoutes(app: FastifyInstance, ctx: AppContext): Promise<void> {
+  const auth = makeAuthGuard(ctx);
+
+  app.get('/api/client/policy', { preHandler: [auth] }, async (request, reply) => {
+    const q = request.query as { prefs?: string };
+    let prefs: Record<string, unknown> | undefined;
+    if (q.prefs) {
+      try {
+        const parsed = JSON.parse(q.prefs) as unknown;
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('not an object');
+        }
+        prefs = parsed as Record<string, unknown>;
+      } catch {
+        throw badRequest('PREFS_INVALID', 'prefs 必须是 JSON 对象');
+      }
+    }
+    return reply.send(await ctx.policies.getEffective(request.user!.departmentId, prefs));
+  });
+
+  app.get('/api/client/update/check', { preHandler: [auth] }, async (request, reply) => {
+    const q = request.query as { version?: string; deviceId?: string; channel?: string };
+    if (q.channel && !['stable', 'beta'].includes(q.channel)) {
+      throw badRequest('CHANNEL_INVALID', 'channel 只能是 stable 或 beta');
+    }
+    return reply.send(
+      await ctx.ota.checkForDevice({
+        version: q.version,
+        deviceId: q.deviceId,
+        departmentId: request.user!.departmentId,
+        channel: q.channel === 'beta' ? 'beta' : 'stable',
+      }),
+    );
+  });
+
+  app.get('/api/client/notices/pending', { preHandler: [auth] }, async (request, reply) => {
+    return reply.send(
+      await ctx.notices.pendingFor(request.user!.id, request.user!.departmentId),
+    );
+  });
+
+  app.post('/api/client/notices/:id/read', { preHandler: [auth] }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    return reply.send(
+      await ctx.notices.markRead(id, request.user!.id, request.user!.departmentId),
+    );
+  });
+
+  app.post('/api/client/bugs', { preHandler: [auth] }, async (request, reply) => {
+    const body = parseWith(bugReportSchema, request.body) as BugReportInput;
+    const result = await ctx.bugs.report(body, {
+      id: request.user!.id,
+      departmentId: request.user!.departmentId,
+    });
+    return reply.status(201).send(result);
+  });
+
+  app.get('/api/market/employees', { preHandler: [auth] }, async (request, reply) => {
+    const q = request.query as { scope?: string };
+    return reply.send(await ctx.assets.marketEmployees(request.user!, parseScope(q.scope)));
+  });
+
+  app.get('/api/market/employees/:key', { preHandler: [auth] }, async (request, reply) => {
+    const { key } = request.params as { key: string };
+    return reply.send(await ctx.assets.employeeDetail(request.user!, key));
+  });
+
+  app.get('/api/market/skills', { preHandler: [auth] }, async (request, reply) => {
+    const q = request.query as { scope?: string };
+    return reply.send(await ctx.assets.marketSkills(request.user!, parseScope(q.scope)));
+  });
+
+  app.post('/api/employees', { preHandler: [auth] }, async (request, reply) => {
+    const body = parseWith(employeeSaveSchema, request.body);
+    const detail = await ctx.assets.saveEmployee(
+      request.user!,
+      { manifest: body.manifest, manifestYaml: body.manifestYaml },
+      request.ip,
+    );
+    return reply.status(201).send(detail);
+  });
+
+  app.put('/api/employees/:id', { preHandler: [auth] }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = parseWith(employeeSaveSchema, request.body);
+    return reply.send(
+      await ctx.assets.updateEmployee(
+        request.user!,
+        id,
+        { manifest: body.manifest, manifestYaml: body.manifestYaml },
+        request.ip,
+      ),
+    );
+  });
+
+  app.post('/api/employees/:id/submit', { preHandler: [auth] }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    return reply.status(201).send(await ctx.assets.submitEmployee(request.user!, id, request.ip));
+  });
+
+  app.post('/api/tasks', { preHandler: [auth] }, async (request, reply) => {
+    const body = parseWith(taskCreateSchema, request.body);
+    const task = await ctx.tasks.createTask(request.user!, body, request.ip);
+    return reply.status(201).send(task);
+  });
+
+  app.get('/api/tasks', { preHandler: [auth] }, async (request, reply) => {
+    return reply.send(await ctx.tasks.listTasks(request.user!));
+  });
+
+  app.get('/api/tasks/:id/stream', { preHandler: [auth] }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const task = await ctx.tasks.assertTaskAccess(request.user!, id);
+    const headerLast = request.headers['last-event-id'];
+    const queryLast = (request.query as { lastEventId?: string }).lastEventId;
+    const lastRaw = Array.isArray(headerLast) ? headerLast[0] : headerLast ?? queryLast ?? '0';
+    const last = Math.max(0, Number(lastRaw) || 0);
+
+    reply.hijack();
+    reply.raw.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+    });
+    let lastSent = last;
+    const writeEvent = (event: StreamEvent) => {
+      if (event.seqNo <= lastSent) return;
+      lastSent = event.seqNo;
+      reply.raw.write(`id: ${event.seqNo}\ndata: ${JSON.stringify(event)}\n\n`);
+    };
+    for (const event of await ctx.tasks.streamReplay(task.id, last)) writeEvent(event);
+    const unsubscribe = ctx.tasks.bus.subscribe(task.id, writeEvent);
+    const keepalive = setInterval(() => {
+      reply.raw.write(': keepalive\n\n');
+    }, 15_000);
+    keepalive.unref?.();
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      clearInterval(keepalive);
+      unsubscribe();
+    };
+    reply.raw.on('close', cleanup);
+    request.raw.on('aborted', cleanup);
+    return reply;
+  });
+
+  app.get('/api/tasks/:id', { preHandler: [auth] }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    return reply.send(await ctx.tasks.getTask(request.user!, id));
+  });
+
+  app.post('/api/tasks/:id/cancel', { preHandler: [auth] }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    return reply.send(await ctx.tasks.cancelTask(request.user!, id, request.ip));
+  });
+
+  app.post('/api/tasks/:id/observe', { preHandler: [auth] }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = parseWith(observeSchema, request.body);
+    return reply.send(
+      await ctx.tasks.observe(request.user!, id, {
+        verdict: body.verdict,
+        correction: body.correction,
+      }),
+    );
+  });
+
+  app.get('/api/approvals', { preHandler: [auth] }, async (request, reply) => {
+    const q = request.query as { status?: string };
+    if (!q.status || q.status === 'PENDING') {
+      return reply.send(await ctx.tasks.pendingApprovals(request.user!));
+    }
+    if (!['APPROVED', 'REJECTED', 'EXPIRED'].includes(q.status)) {
+      throw badRequest('STATUS_INVALID', 'status 非法');
+    }
+    return reply.send(await ctx.tasks.listApprovals(request.user!, q.status));
+  });
+
+  app.post('/api/approvals/:id/decide', { preHandler: [auth] }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = parseWith(approvalDecisionSchema, request.body);
+    return reply.send(
+      await ctx.tasks.decideApproval(
+        request.user!,
+        id,
+        {
+          decision: body.decision,
+          comment: body.comment,
+          version: body.version,
+          channel: body.channel,
+        },
+        request.ip,
+      ),
+    );
+  });
+
+  app.get('/api/usage/stats', { preHandler: [auth] }, async (request, reply) => {
+    return reply.send(await ctx.stats.usageStats(request.user!));
+  });
+
+  app.get('/api/connectors', { preHandler: [auth] }, async (_request, reply) => {
+    return reply.send(await ctx.stats.connectors());
+  });
+}

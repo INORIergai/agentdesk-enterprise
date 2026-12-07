@@ -1,0 +1,121 @@
+import { z, type ZodTypeAny } from 'zod';
+import { badRequest } from '../lib/errors.js';
+
+export function parseWith<T extends ZodTypeAny>(schema: T, value: unknown): z.infer<T> {
+  const result = schema.safeParse(value ?? {});
+  if (!result.success) {
+    throw badRequest('VALIDATION_ERROR', '请求参数校验失败', result.error.issues);
+  }
+  return result.data;
+}
+
+export const uuid = z.string().uuid();
+export const optionalUuid = z.string().uuid().optional().nullable();
+export const isoDate = z.string().datetime({ offset: true }).optional();
+
+export const policyPayloadSchema = z.record(z.unknown());
+
+export const loginSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(1).max(512),
+});
+
+export const publishPolicySchema = z.object({
+  scopeType: z.enum(['company', 'department']),
+  departmentId: z.string().uuid().optional().nullable(),
+  policy: z.record(z.unknown()),
+  lockedFields: z.array(z.string()).default([]),
+});
+
+export const rolloutSchema = z.object({
+  rolloutPercentage: z.number().int().min(0).max(100),
+  rolloutDeptIds: z.array(z.string().uuid()).default([]),
+  isForceUpdate: z.boolean().default(false),
+});
+
+export const noticeSchema = z.object({
+  title: z.string().min(1).max(200),
+  content: z.string().min(1),
+  displayType: z.enum(['banner', 'modal', 'tray']),
+  severity: z.enum(['info', 'warning', 'critical']),
+  targetScope: z.enum(['all', 'departments']),
+  targetDeptIds: z.array(z.string().uuid()).default([]),
+  expiresAt: z.string().datetime({ offset: true }).optional().nullable(),
+});
+
+export const bugReportSchema = z.object({
+  errorCode: z.string().min(1).max(64),
+  errorMessage: z.string().min(1),
+  stackTrace: z.string().optional(),
+  sourceProcess: z.enum(['main', 'renderer', 'local_mcp']),
+  severity: z.enum(['P0', 'P1', 'P2', 'P3']).optional(),
+  appVersion: z.string().min(1).max(32),
+  osVersion: z.string().max(64).optional(),
+  taskId: z.string().optional(),
+  breadcrumbs: z
+    .array(z.object({ ts: z.string(), type: z.string(), message: z.string() }))
+    .default([]),
+});
+
+export const bugStatusSchema = z.object({
+  status: z.enum(['open', 'triaging', 'resolved', 'ignored']),
+});
+
+export const reviewDecisionSchema = z.object({
+  decision: z.enum(['approved', 'rejected']),
+  comment: z.string().max(2000).default(''),
+});
+
+export const quotaSchema = z.object({
+  monthlyBudgetCny: z.number().nonnegative(),
+});
+
+export const accountCreateSchema = z.object({
+  email: z.string().email(),
+  name: z.string().min(1).max(128),
+  role: z.enum(['employee', 'dept_admin', 'platform_admin']),
+  departmentId: z.string().uuid(),
+  password: z.string().min(12).max(512).optional(),
+  employeeNo: z.string().max(64).optional(),
+});
+
+export const employeeSaveSchema = z
+  .object({
+    manifest: z.unknown().optional(),
+    manifestYaml: z.string().optional(),
+  })
+  .refine((v) => v.manifest !== undefined || (v.manifestYaml ?? '').trim().length > 0, {
+    message: '必须提供 manifest 或 manifestYaml',
+  });
+
+export const taskCreateSchema = z.object({
+  employeeKey: z.string().min(1),
+  inputFiles: z
+    .array(
+      z.object({
+        name: z.string().min(1),
+        path: z.string().min(1),
+        text: z.string().optional(),
+      }),
+    )
+    .default([]),
+  prompt: z.string().default(''),
+});
+
+export const observeSchema = z.object({
+  verdict: z.enum(['accepted', 'corrected', 'rejected']),
+  correction: z.string().max(20000).optional(),
+});
+
+export const approvalDecisionSchema = z.object({
+  decision: z.enum(['approved', 'rejected']),
+  comment: z.string().max(2000).optional(),
+  version: z.number().int().min(1),
+  channel: z.enum(['desktop', 'teams', 'admin_web']).optional(),
+});
+
+export const oidcCallbackSchema = z.object({
+  code: z.string().min(1),
+  codeVerifier: z.string().min(1),
+  redirectUri: z.string().url().optional(),
+});

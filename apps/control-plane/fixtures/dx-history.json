@@ -1,0 +1,59 @@
+{
+  "samples": [
+    {
+      "projectCode": "DX-2024-017",
+      "title": "总装车间设备数据采集与 OEE 看板",
+      "department": "智能制造部",
+      "year": 2024,
+      "summary": "在总装车间部署 PLC 数据采集网关，建设 OEE 实时看板，提升设备综合效率，采集设备状态、停机原因与产量数据。",
+      "investmentWan": 120,
+      "benefitWan": 210,
+      "keywords": ["设备采集", "OEE", "看板", "总装", "停机"],
+      "roadmapStage": "数据采集与治理"
+    },
+    {
+      "projectCode": "DX-2024-032",
+      "title": "采购审批流程自动化与 RPA 单据流转",
+      "department": "信息技术部",
+      "year": 2024,
+      "summary": "使用 RPA 自动完成采购申请、合同审批、发票校验等重复性流程，减少人工录入与审批等待。",
+      "investmentWan": 80,
+      "benefitWan": 95,
+      "keywords": ["流程自动化", "RPA", "审批", "采购", "单据"],
+      "roadmapStage": "流程自动化"
+    },
+    {
+      "projectCode": "DX-2023-009",
+      "title": "能耗预测与空压站智能优化",
+      "department": "数字化推进部",
+      "year": 2023,
+      "summary": "基于历史能耗数据训练预测模型，对空压站运行参数进行优化，降低单位产品能耗。",
+      "investmentWan": 150,
+      "benefitWan": 320,
+      "keywords": ["能耗", "预测", "优化", "空压站", "AI"],
+      "roadmapStage": "智能决策"
+    },
+    {
+      "projectCode": "DX-2025-004",
+      "title": "供应链风险预警知识库",
+      "department": "智能制造部",
+      "year": 2025,
+      "summary": "建设供应商风险知识库与预警规则，整合交付、质量、舆情数据，输出风险等级与处置建议。",
+      "investmentWan": 60,
+      "benefitWan": 130,
+      "keywords": ["供应链", "风险", "预警", "知识库", "供应商"],
+      "roadmapStage": "数据采集与治理"
+    },
+    {
+      "projectCode": "DX-2025-011",
+      "title": "质检报告智能生成与缺陷追溯",
+      "department": "数字化推进部",
+      "year": 2025,
+      "summary": "接入质检数据与缺陷图片，自动生成质检报告并追溯缺陷批次，减少质量工程师重复劳动。",
+      "investmentWan": 45,
+      "benefitWan": 88,
+      "keywords": ["质检", "报告", "缺陷", "追溯", "图片"],
+      "roadmapStage": "流程自动化"
+    }
+  ]
+}

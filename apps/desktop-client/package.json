@@ -1,0 +1,49 @@
+{
+  "name": "@agentdesk/desktop-client",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AgentDesk Enterprise Windows x64 desktop client (Electron + React + TypeScript)",
+  "author": "AgentDesk Enterprise",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron .",
+    "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "test": "vitest run",
+    "generate:icon": "node scripts/gen-icon.mjs",
+    "build:win": "electron-vite build && electron-builder --win nsis --x64 --config electron-builder.yml",
+    "build:win:msi": "electron-vite build && electron-builder --win msi --x64 --config electron-builder.yml"
+  },
+  "dependencies": {
+    "@agentdesk/manifest-ast": "workspace:*",
+    "@agentdesk/shared-types": "workspace:*",
+    "@tanstack/react-query": "^5.62.8",
+    "electron-log": "^5.2.4",
+    "electron-updater": "^6.3.9",
+    "monaco-editor": "^0.52.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-hook-form": "^7.54.2",
+    "ws": "^8.18.0",
+    "zod": "^3.24.1",
+    "zustand": "^5.0.2",
+    "lucide-react": "^0.468.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@types/ws": "^8.5.13",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "electron": "33.4.11",
+    "electron-builder": "^25.1.8",
+    "electron-vite": "^2.3.0",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11",
+    "vitest": "^2.1.8"
+  }
+}

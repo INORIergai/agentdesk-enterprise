@@ -1,0 +1,277 @@
+import type { FastifyInstance } from 'fastify';
+import type { BugStatus } from '@agentdesk/shared-types';
+import { badRequest, notFound } from '../lib/errors.js';
+import { makeAuthGuard, requireRole } from '../http/authGuard.js';
+import {
+  accountCreateSchema,
+  bugStatusSchema,
+  noticeSchema,
+  parseWith,
+  publishPolicySchema,
+  quotaSchema,
+  reviewDecisionSchema,
+  rolloutSchema,
+} from '../http/validation.js';
+import type { AppContext } from '../context.js';
+import { writeAudit } from '../db/audit.js';
+
+const STATUS_VALUES: BugStatus[] = ['open', 'triaging', 'resolved', 'ignored'];
+
+function numberParam(value: unknown, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+export async function registerAdminRoutes(app: FastifyInstance, ctx: AppContext): Promise<void> {
+  const auth = makeAuthGuard(ctx);
+  const admin = [auth, requireRole('dept_admin')];
+  const pa = [auth, requireRole('platform_admin')];
+
+  app.get('/api/admin/overview', { preHandler: admin }, async (_request, reply) => {
+    return reply.send(await ctx.stats.overview({ onlineClients: ctx.ws.onlineClientCount() }));
+  });
+
+  app.get('/api/admin/policies', { preHandler: admin }, async (_request, reply) => {
+    return reply.send(await ctx.policies.list());
+  });
+
+  app.post('/api/admin/policies/publish', { preHandler: pa }, async (request, reply) => {
+    const body = parseWith(publishPolicySchema, request.body);
+    const record = await ctx.policies.publish({
+      scopeType: body.scopeType,
+      departmentId: body.departmentId ?? null,
+      policy: body.policy,
+      lockedFields: body.lockedFields,
+      actorId: request.user!.id,
+      actorName: request.user!.name,
+      ip: request.ip,
+    });
+    await ctx.ws.broadcastPolicyUpdate();
+    return reply.send(record);
+  });
+
+  app.get('/api/admin/policies/effective', { preHandler: admin }, async (request, reply) => {
+    const q = request.query as { departmentId?: string };
+    let departmentId = q.departmentId ?? request.user!.departmentId;
+    if (q.departmentId && !/^[0-9a-f-]{36}$/i.test(q.departmentId)) {
+      throw badRequest('DEPARTMENT_ID_INVALID', 'departmentId 非法');
+    }
+    if (request.user!.role === 'dept_admin' && departmentId !== request.user!.departmentId) {
+      departmentId = request.user!.departmentId;
+    }
+    return reply.send(await ctx.policies.getEffective(departmentId));
+  });
+
+  app.get('/api/admin/releases', { preHandler: admin }, async (_request, reply) => {
+    return reply.send(await ctx.ota.list());
+  });
+
+  app.post('/api/admin/releases', { preHandler: pa }, async (request, reply) => {
+    const fields: Record<string, string> = {};
+    let installer: { filename: string; buffer: Buffer } | null = null;
+    let blockmap: { filename: string; buffer: Buffer } | undefined;
+    let latestYml: { filename: string; buffer: Buffer } | undefined;
+    for await (const part of request.parts()) {
+      if (part.type === 'file') {
+        const buffer = await part.toBuffer();
+        const file = { filename: part.filename ?? '', buffer };
+        if (part.fieldname === 'installer') installer = file;
+        else if (part.fieldname === 'blockmap') blockmap = file;
+        else if (part.fieldname === 'latestYml') latestYml = file;
+      } else {
+        fields[part.fieldname] = String(part.value ?? '');
+      }
+    }
+    if (!installer) throw badRequest('INSTALLER_REQUIRED', '必须上传 installer 安装包');
+    const version = (fields.version ?? '').trim();
+    if (!version) throw badRequest('VERSION_REQUIRED', '必须提供 version 字段');
+    const channel = fields.channel === 'beta' ? 'beta' : 'stable';
+    const release = await ctx.ota.create(
+      {
+        version,
+        channel,
+        releaseNotes: fields.releaseNotes ?? '',
+        installer,
+        blockmap,
+        latestYml,
+      },
+      { id: request.user!.id, name: request.user!.name },
+      request.ip,
+    );
+    return reply.status(201).send(release);
+  });
+
+  app.patch('/api/admin/releases/:id/rollout', { preHandler: pa }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = parseWith(rolloutSchema, request.body);
+    const release = await ctx.ota.updateRollout(
+      id,
+      {
+        rolloutPercentage: body.rolloutPercentage,
+        rolloutDeptIds: body.rolloutDeptIds,
+        isForceUpdate: body.isForceUpdate,
+      },
+      { id: request.user!.id, name: request.user!.name },
+      request.ip,
+    );
+    return reply.send(release);
+  });
+
+  app.post('/api/admin/releases/:id/rollback', { preHandler: pa }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    return reply.send(
+      await ctx.ota.rollback(id, { id: request.user!.id, name: request.user!.name }, request.ip),
+    );
+  });
+
+  app.get('/api/admin/notices', { preHandler: admin }, async (_request, reply) => {
+    return reply.send(await ctx.notices.list());
+  });
+
+  app.post('/api/admin/notices', { preHandler: admin }, async (request, reply) => {
+    const body = parseWith(noticeSchema, request.body);
+    const { notice, accountIds } = await ctx.notices.create(
+      {
+        title: body.title,
+        content: body.content,
+        displayType: body.displayType,
+        severity: body.severity,
+        targetScope: body.targetScope,
+        targetDeptIds: body.targetDeptIds,
+        expiresAt: body.expiresAt ?? null,
+      },
+      { id: request.user!.id, name: request.user!.name },
+      request.ip,
+    );
+    ctx.ws.pushNotice(notice, accountIds);
+    return reply.status(201).send(notice);
+  });
+
+  app.post('/api/admin/notices/:id/recall', { preHandler: admin }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { notice, accountIds } = await ctx.notices.recall(
+      id,
+      { id: request.user!.id, name: request.user!.name },
+      request.ip,
+    );
+    ctx.ws.pushNoticeRecall(id, accountIds);
+    return reply.send(notice);
+  });
+
+  app.get('/api/admin/bugs', { preHandler: admin }, async (request, reply) => {
+    const q = request.query as { status?: string };
+    if (q.status && !STATUS_VALUES.includes(q.status as BugStatus)) {
+      throw badRequest('STATUS_INVALID', 'status 非法');
+    }
+    return reply.send(await ctx.bugs.list(q.status as BugStatus | undefined));
+  });
+
+  app.get('/api/admin/bugs/:fingerprint', { preHandler: admin }, async (request, reply) => {
+    const { fingerprint } = request.params as { fingerprint: string };
+    return reply.send(await ctx.bugs.detail(fingerprint));
+  });
+
+  app.patch('/api/admin/bugs/:fingerprint', { preHandler: admin }, async (request, reply) => {
+    const { fingerprint } = request.params as { fingerprint: string };
+    const body = parseWith(bugStatusSchema, request.body);
+    return reply.send(
+      await ctx.bugs.updateStatus(
+        fingerprint,
+        body.status,
+        { id: request.user!.id, name: request.user!.name },
+        request.ip,
+      ),
+    );
+  });
+
+  app.get('/api/admin/bugs/:fingerprint/export', { preHandler: admin }, async (request, reply) => {
+    const { fingerprint } = request.params as { fingerprint: string };
+    const { filename, bundle } = await ctx.bugs.exportBundle(fingerprint);
+    reply.header('content-type', 'application/json; charset=utf-8');
+    reply.header('content-disposition', `attachment; filename="${filename}"`);
+    return reply.send(JSON.stringify(bundle, null, 2));
+  });
+
+  app.get('/api/admin/assets/reviews', { preHandler: admin }, async (request, reply) => {
+    const q = request.query as { status?: string };
+    if (q.status && !['pending', 'approved', 'rejected'].includes(q.status)) {
+      throw badRequest('STATUS_INVALID', 'status 非法');
+    }
+    return reply.send(
+      await ctx.assets.listReviews(q.status as 'pending' | 'approved' | 'rejected' | undefined),
+    );
+  });
+
+  app.post('/api/admin/assets/reviews/:id/decide', { preHandler: admin }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = parseWith(reviewDecisionSchema, request.body);
+    return reply.send(
+      await ctx.assets.decideReview(
+        request.user!,
+        id,
+        { decision: body.decision, comment: body.comment },
+        request.ip,
+      ),
+    );
+  });
+
+  app.get('/api/admin/quotas', { preHandler: admin }, async (_request, reply) => {
+    return reply.send(await ctx.stats.quotas());
+  });
+
+  app.patch('/api/admin/quotas/:deptId', { preHandler: pa }, async (request, reply) => {
+    const { deptId } = request.params as { deptId: string };
+    const body = parseWith(quotaSchema, request.body);
+    return reply.send(await ctx.stats.updateQuota(deptId, body.monthlyBudgetCny, request.user!, request.ip));
+  });
+
+  app.get('/api/admin/audit', { preHandler: admin }, async (request, reply) => {
+    const q = request.query as Record<string, string | undefined>;
+    if (q.source && !['admin', 'session'].includes(q.source)) {
+      throw badRequest('SOURCE_INVALID', 'source 只能是 admin 或 session');
+    }
+    return reply.send(
+      await ctx.stats.audit({
+        source: q.source as 'admin' | 'session' | undefined,
+        action: q.action,
+        from: q.from,
+        to: q.to,
+        limit: numberParam(q.limit, 50),
+        offset: numberParam(q.offset, 0),
+      }),
+    );
+  });
+
+  app.get('/api/admin/connectors', { preHandler: admin }, async (_request, reply) => {
+    return reply.send(await ctx.stats.connectors());
+  });
+
+  app.get('/api/admin/accounts', { preHandler: admin }, async (request, reply) => {
+    return reply.send(await ctx.stats.listAccounts(request.user!));
+  });
+
+  app.post('/api/admin/accounts', { preHandler: pa }, async (request, reply) => {
+    const body = parseWith(accountCreateSchema, request.body);
+    const result = await ctx.stats.createAccount(
+      request.user!,
+      {
+        email: body.email,
+        name: body.name,
+        role: body.role,
+        departmentId: body.departmentId,
+        password: body.password,
+        employeeNo: body.employeeNo,
+      },
+      request.ip,
+    );
+    return reply.status(201).send(result);
+  });
+
+  app.get('/api/admin/accounts/:id', { preHandler: admin }, async (request) => {
+    const { id } = request.params as { id: string };
+    const accounts = await ctx.stats.listAccounts(request.user!);
+    const found = accounts.find((a) => a.id === id);
+    if (!found) throw notFound('账号不存在');
+    return found;
+  });
+}

@@ -1,0 +1,19 @@
+# Docker 构建上下文排除项（仓库根）
+**/node_modules
+**/dist
+**/dist-installer
+**/out
+**/.git
+**/.turbo
+**/*.log
+**/*.tsbuildinfo
+**/coverage
+
+# 本地/.env 与实际部署密钥绝不进镜像
+.env
+.env.local
+
+# 桌面端安装包与参考资料不参与服务端/网关镜像构建
+apps/desktop-client
+reference-demo
+reference-docs

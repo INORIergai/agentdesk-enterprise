@@ -1,0 +1,169 @@
+import type { RoiCheckResult } from '../lib/roi.js';
+import type { DuplicateResult } from './dify.js';
+import type { AppConfig } from '../config.js';
+
+export interface ReviewPromptInput {
+  employeeName: string;
+  personaIdentity: string;
+  communication: string;
+  mission: string;
+  prompt: string;
+  extractedText: string;
+  missingFiles: string[];
+  duplicate: DuplicateResult;
+  roi: RoiCheckResult;
+}
+
+export interface LlmReviewResult {
+  content: string;
+  mock: boolean;
+  model: string;
+  promptTokens: number;
+  completionTokens: number;
+  costCny: number;
+  note?: string;
+}
+
+function estimateTokens(text: string): number {
+  return Math.max(1, Math.ceil(text.length / 4));
+}
+
+function buildPrompt(input: ReviewPromptInput): string {
+  return [
+    `你是${input.personaIdentity}。沟通风格：${input.communication}`,
+    `岗位使命：${input.mission}`,
+    '',
+    '请基于以下材料生成结构化初审意见书（Markdown），必须包含：结论、材料完整性、ROI 合理性、历史重复度、需人工复核项。',
+    '',
+    `## 申报说明\n${input.prompt}`,
+    '',
+    `## 申报材料文本\n${input.extractedText.slice(0, 12000)}`,
+    '',
+    `## 缺失材料\n${input.missingFiles.join('、') || '无'}`,
+    '',
+    `## 查重结果\n${JSON.stringify(input.duplicate.matches)}`,
+    '',
+    `## ROI 校验\n${JSON.stringify(input.roi)}`,
+  ].join('\n');
+}
+
+function mockReview(input: ReviewPromptInput): string {
+  const roi = input.roi;
+  const dupLines =
+    input.duplicate.matches.length === 0
+      ? '- 未检索到相似历史课题。'
+      : input.duplicate.matches
+          .map(
+            (m) =>
+              `- ${m.projectCode}《${m.title}》（${m.department}/${m.year}）相似度 ${(
+                m.score * 100
+              ).toFixed(1)}%`,
+          )
+          .join('\n');
+  const roiLines =
+    roi.investmentWan === null
+      ? '- 未识别到投资金额，需补充预算表。'
+      : [
+          `- 投资额：${roi.investmentWan} 万元`,
+          `- 预期年收益：${roi.annualBenefitWan ?? '未识别'} 万元`,
+          `- ROI：${roi.roiPercent ?? '未计算'}%`,
+          `- 静态回收期：${roi.paybackMonths ?? '未计算'} 个月`,
+        ].join('\n');
+  const reviewItems = [
+    ...input.missingFiles.map((m) => `- 补交材料：${m}`),
+    ...roi.findings.filter((f) => f.severity !== 'info').map((f) => `- ROI：${f.message}`),
+    ...input.duplicate.matches
+      .filter((m) => m.score >= 0.35)
+      .map((m) => `- 与 ${m.projectCode} 重复度较高，需人工确认差异化价值`),
+  ];
+  return [
+    `# SF/DX 课题初审意见书`,
+    '',
+    `**结论：${roi.passed && input.missingFiles.length === 0 ? '建议进入立项评审' : '建议补充材料后复核'}**`,
+    '',
+    '## 一、材料完整性',
+    input.missingFiles.length === 0
+      ? '- 已读取全部申报材料。'
+      : input.missingFiles.map((f) => `- 缺失/未读取：${f}`).join('\n'),
+    '',
+    '## 二、ROI 合理性',
+    roiLines,
+    `- 校验结论：${roi.passed ? '通过' : '未通过'}`,
+    '',
+    '## 三、历史重复度与路线图匹配',
+    dupLines,
+    '',
+    '## 四、需人工复核项',
+    reviewItems.length ? reviewItems.join('\n') : '- 暂无强制复核项，请评审会确认业务口径。',
+    '',
+    '> 本意见书由确定性 Mock 模型生成（LLM_BASE_URL 未配置），仅用于演示流程。',
+  ].join('\n');
+}
+
+export async function generateReview(
+  config: AppConfig,
+  input: ReviewPromptInput,
+): Promise<LlmReviewResult> {
+  const prompt = buildPrompt(input);
+  if (config.llmBaseUrl) {
+    try {
+      const res = await fetch(`${config.llmBaseUrl.replace(/\/$/, '')}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(config.llmApiKey ? { authorization: `Bearer ${config.llmApiKey}` } : {}),
+        },
+        body: JSON.stringify({
+          model: config.llmModel,
+          temperature: 0,
+          messages: [
+            { role: 'system', content: '你是企业内网 SF/DX 课题初审员，输出严谨的 Markdown 意见书。' },
+            { role: 'user', content: prompt },
+          ],
+        }),
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!res.ok) throw new Error(`LLM gateway ${res.status}`);
+      const json = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+        usage?: { prompt_tokens?: number; completion_tokens?: number };
+      };
+      const content = json.choices?.[0]?.message?.content;
+      if (!content) throw new Error('LLM gateway returned empty content');
+      const promptTokens = json.usage?.prompt_tokens ?? estimateTokens(prompt);
+      const completionTokens = json.usage?.completion_tokens ?? estimateTokens(content);
+      const costCny =
+        (promptTokens / 1000) * config.llmCostPer1kPromptCny +
+        (completionTokens / 1000) * config.llmCostPer1kCompletionCny;
+      return {
+        content,
+        mock: false,
+        model: config.llmModel,
+        promptTokens,
+        completionTokens,
+        costCny: Math.round(costCny * 1_000_000) / 1_000_000,
+      };
+    } catch (err) {
+      const content = mockReview(input);
+      return {
+        content,
+        mock: true,
+        model: 'mock-deterministic-v1',
+        promptTokens: estimateTokens(prompt),
+        completionTokens: estimateTokens(content),
+        costCny: 0,
+        note: `LLM 调用失败，回退确定性 mock：${(err as Error).message}`,
+      };
+    }
+  }
+  const content = mockReview(input);
+  return {
+    content,
+    mock: true,
+    model: 'mock-deterministic-v1',
+    promptTokens: estimateTokens(prompt),
+    completionTokens: estimateTokens(content),
+    costCny: 0,
+    note: 'LLM_BASE_URL 未配置，使用确定性 mock 模型',
+  };
+}

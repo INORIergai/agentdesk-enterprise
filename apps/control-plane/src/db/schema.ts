@@ -1,0 +1,44 @@
+import { readFileSync } from 'node:fs';
+import type { AppConfig } from '../config.js';
+import type { DbPool } from './pool.js';
+
+/**
+ * Idempotent schema bootstrap. If `departments` is absent (local PG not yet
+ * initialised by docker-entrypoint), execute the canonical DDL from db/init.
+ * A docker-init'ed database already has the schema and only needs the
+ * append-only column migration below.
+ */
+export async function ensureSchema(pool: DbPool, config: AppConfig): Promise<{ created: boolean }> {
+  const exists = await pool.query("SELECT to_regclass('departments') AS reg");
+  const created = !exists.rows[0]?.reg;
+  if (created) {
+    const ddl = readFileSync(config.schemaSqlPath, 'utf8');
+    await pool.query(ddl);
+  }
+  await runAppendOnlyMigrations(pool);
+  return { created };
+}
+
+/**
+ * Additive, backwards-compatible columns. The task permits only appending
+ * fields/indexes to db/init; these ALTERs mirror that in live databases.
+ */
+export async function runAppendOnlyMigrations(pool: DbPool): Promise<void> {
+  await pool.query(`
+    ALTER TABLE asset_reviews
+      ADD COLUMN IF NOT EXISTS security_scan_status VARCHAR(16) NOT NULL DEFAULT 'pending',
+      ADD COLUMN IF NOT EXISTS security_scan_report JSONB NOT NULL DEFAULT '{}'::jsonb
+  `);
+  await pool.query(`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'asset_reviews_security_scan_status_check'
+      ) THEN
+        ALTER TABLE asset_reviews
+          ADD CONSTRAINT asset_reviews_security_scan_status_check
+          CHECK (security_scan_status IN ('pending', 'passed', 'failed'));
+      END IF;
+    END $$;
+  `);
+}
