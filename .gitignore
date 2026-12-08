@@ -11,3 +11,6 @@ data/
 tmp/
 *.tsbuildinfo
 coverage/
+
+# 本地打包产物（Release 素材，不入库）
+dist-release/
