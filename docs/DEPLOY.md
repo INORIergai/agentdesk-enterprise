@@ -8,8 +8,8 @@
 ## 一、5 分钟启动
 
 ```powershell
-git clone https://github.com/INORIergai/agentdesk-enterprise.git
-cd agentdesk-enterprise
+git clone https://github.com/INORIergai/bluejay.git
+cd bluejay
 powershell -File deploy/init-env.ps1     # 生成 .env（随机强密钥），并打印管理员初始密码
 docker compose up -d --build
 docker compose ps                        # 全部 healthy 后访问 http://localhost/

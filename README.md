@@ -32,8 +32,8 @@
 ## 快速部署（Docker，公司工作站）
 
 ```powershell
-git clone https://github.com/INORIergai/agentdesk-enterprise.git
-cd agentdesk-enterprise
+git clone https://github.com/INORIergai/bluejay.git
+cd bluejay
 powershell -File deploy/init-env.ps1     # 生成随机强密钥 .env，并打印管理员初始密码
 docker compose up -d --build             # postgres + redis + control-plane + gateway(Nginx)
 ```
