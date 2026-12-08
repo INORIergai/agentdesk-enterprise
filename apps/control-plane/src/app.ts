@@ -16,6 +16,7 @@ import { AssetService } from './services/assetService.js';
 import { OtaService } from './services/otaService.js';
 import { TaskEngine } from './services/taskEngine.js';
 import { StatsService } from './services/statsService.js';
+import { SettingsService } from './services/settingsService.js';
 import { WsGateway } from './services/wsGateway.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerAdminRoutes } from './routes/admin.js';
@@ -123,6 +124,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   const ota = new OtaService(pool, config);
   const tasks = new TaskEngine(pool, config, policies, app.log);
   const stats = new StatsService(pool, config);
+  const settings = new SettingsService(pool, config);
+  tasks.setSettings(settings);
   const ws = new WsGateway(config, pool, auth, policies, app.log);
 
   tasks.setHooks({
@@ -147,6 +150,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     ota,
     tasks,
     stats,
+    settings,
     ws,
   };
 

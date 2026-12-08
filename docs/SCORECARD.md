@@ -11,7 +11,7 @@
 | 2. 控制面 API 完整性与正确性 | 20 | 19.0 | 状态机/乐观锁/审计强；真实 OIDC/OBO 为简化 |
 | 3. Web 管理端 | 15 | 13.0 | 五大模块齐全；部分数据源为桩 |
 | 4. 桌面客户端 | 20 | 17.0 | 沙箱与工作台扎实；exe 已产出但未实机启动烟测 |
-| 5. 测试与工程质量 | 10 | 8.5 | 179 项测试全绿；渲染层缺组件级测试 |
+| 5. 测试与工程质量 | 10 | 8.5 | 183 项测试全绿；渲染层缺组件级测试 |
 | 6. 部署与文档 | 10 | 7.5 | compose/Dockerfile 仅静态核对，未实机 `up` |
 | **合计** | **100** | **88.0** | |
 
@@ -60,7 +60,7 @@
 
 ## 5. 测试与工程质量 — 8.5 / 10
 
-- 自动化测试 **179 项全绿**：control-plane 32、admin-web 42、manifest-ast 16、desktop 89（含路径/CLI/域名/脱敏/Guard/策略/回放）→ 3.5
+- 自动化测试 **183 项全绿**：control-plane 32、admin-web 46、manifest-ast 16、desktop 89（含路径/CLI/域名/脱敏/Guard/策略/回放）→ 3.5
 - 三端 `typecheck` 与 `build` 通过（desktop `electron-vite build`、admin `vite build`、control-plane `tsc`、shared-types/manifest-ast `tsc`）→ 3
 - 契约单一事实源、无硬编码密钥、`.env.example` 已清理为 `change-me-*` 纯占位 → 2
 - **扣分**：桌面渲染层无组件级/E2E 测试；未跑 lint → -1.5
@@ -101,5 +101,11 @@
 4. Studio 引入 Monaco + `ManifestForm` 全量同源（达成红线 #4 满分形态）。
 5. 接通真实 OIDC 与 OBO Token 透传，并补端到端鉴权测试。
 
+### Round 3 — 白屏修复 + 管理端能力补齐（本次已完成）
+- **用户端白屏修复（严重）**：打包后原用 `file://` 加载，配合严格 CSP `script-src 'self'` 与 ESM 模块导致渲染层空白。改为注册特权自定义协议 `app://`（`standard/secure/supportFetchAPI`）承载渲染资源，`loadURL('app://agentdesk/index.html')`；`will-navigate` 放行 `app://`。追加全局 `error`/`unhandledrejection` 兜底与 React `ErrorBoundary`，任何启动异常都会在页面展示可读堆栈而非白屏。版本升至 1.0.1。
+- **管理端缺失「用户与权限管理」**：新增 `/users` 页面，支持账号列表、按部门隔离（部门管理员仅见本部门、只读）、新增用户（角色/部门/工号/可选初始密码）、编辑角色与启用状态、重置密码（随机强密码一次性展示）、删除（软删除=禁用）。后端新增 `PATCH/DELETE /api/admin/accounts/:id`、`POST .../reset-password`、`GET /api/admin/departments`，含“最后一名平台管理员保护”“禁止自禁用/自降权”等约束与审计。
+- **管理端缺失模型 API Key 入口**：新增 `app_settings` 运行期配置表与 `SettingsService`；新增 `/model` 页面可在线配置网关地址、默认模型、**API Key**，并提供“测试连接”。API Key 以 **AES-256-GCM**（密钥由 `MANDATE_HMAC_SECRET` 派生）加密入库，接口仅返回“是否已配置 + 末四位”，**永不回传明文**；`generateReview` 优先读取数据库覆盖，保存即时生效、无需重启。
+- 上述两项均配套 admin-web 页面测试（新增 4 项），admin-web 测试 42 → 46。
+
 ## 结论
-平台三端 + 共享契约 + 部署编排已完整可交付，**179 项自动化测试全绿、四套构建通过、Windows 安装包已产出**；核心红线全部落地。主要残余风险集中在**未实机验证的 Docker 部署与桌面 exe 启动**两项，以及 Studio 的 Monaco 形态。综合评分 **88/100**，满足 ≥85 的交付门槛。
+平台三端 + 共享契约 + 部署编排已完整可交付，**183 项自动化测试全绿、四套构建通过、Windows 安装包已产出**；核心红线全部落地。主要残余风险集中在**未实机验证的 Docker 部署与桌面 exe 启动**两项，以及 Studio 的 Monaco 形态。综合评分 **88/100**，满足 ≥85 的交付门槛。

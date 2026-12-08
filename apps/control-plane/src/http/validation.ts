@@ -79,6 +79,27 @@ export const accountCreateSchema = z.object({
   employeeNo: z.string().max(64).optional(),
 });
 
+export const accountUpdateSchema = z
+  .object({
+    name: z.string().min(1).max(128).optional(),
+    role: z.enum(['employee', 'dept_admin', 'platform_admin']).optional(),
+    departmentId: z.string().uuid().optional(),
+    status: z.enum(['active', 'disabled']).optional(),
+    employeeNo: z.string().max(64).nullable().optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, { message: '至少提供一个待更新字段' });
+
+export const passwordResetSchema = z.object({
+  password: z.string().min(12).max(512).optional(),
+});
+
+export const llmSettingsSchema = z.object({
+  // 允许空串表示清空，使用环境变量兜底
+  baseUrl: z.string().max(500).optional().nullable(),
+  model: z.string().min(1).max(128).optional(),
+  apiKey: z.string().max(4096).optional().nullable(),
+});
+
 export const employeeSaveSchema = z
   .object({
     manifest: z.unknown().optional(),

@@ -10,7 +10,7 @@
 | 目录 | 说明 | 技术栈 |
 |---|---|---|
 | `apps/control-plane` | 内网控制面 API：SSO、三层策略、挂起/恢复审批机、OTA、通知、Bug 聚合、`session_events` 审计 | Fastify 5 · PostgreSQL · WebSocket · JWT |
-| `apps/admin-web` | Web 管理端（Nginx/Tomcat 托管）：概览、策略下发、OTA 灰度、全员通知、Bug 与审计、资产审核 | React 18 · Vite · Tailwind · TanStack Query |
+| `apps/admin-web` | Web 管理端（Nginx/Tomcat 托管）：概览、策略下发、OTA 灰度、全员通知、Bug 与审计、资产审核、**用户与权限管理（增删/角色/部门/重置密码）**、**模型网关配置（地址/模型/API Key）** | React 18 · Vite · Tailwind · TanStack Query |
 | `apps/desktop-client` | Windows x64 桌面客户端：三栏工作台、设置中心、Local MCP 沙箱、`electron-updater` 热更新 | Electron 33 · electron-vite · React · Tailwind |
 | `packages/shared-types` | 三端共享 TypeScript 契约（唯一事实源） | TypeScript |
 | `packages/manifest-ast` | Role Manifest 的 YAML ↔ 结构化表单 AST 与强类型校验 | Zod · ajv · yaml |
@@ -30,6 +30,8 @@ docker compose up -d --build             # postgres + redis + control-plane + ga
 - 初始密码均为 `.env` 中的 `SEED_ADMIN_PASSWORD`（`init-env` 会打印）。**POC 后请立即修改。**
 
 桌面端：从 GitHub Release（`desktop-v*`）下载 `AgentDesk-Setup-x.y.z-x64.exe` 安装，在登录页填写控制面地址（如 `http://<工作站IP>`）后用 `wangwu@agentdesk.local` 登录，即可体验「SF/DX 课题初审员」全链路。
+
+> 管理端内置两项运维能力：①「用户与权限管理」页可增删用户、分配角色/部门、重置密码（基于 RBAC 的权限分离）；②「模型网关配置」页可在线填写模型网关地址、默认模型与 **API Key**（服务端 AES-256-GCM 加密存储、永不回传明文），保存即时生效，无需改动 `.env` 或重启控制面。
 
 > 内网无外网时，先在可联网机器 `docker compose build` 后 `docker save` / `docker load` 导入镜像。详见 [`docs/DEPLOY.md`](./docs/DEPLOY.md)。
 
@@ -53,7 +55,7 @@ pnpm --filter @agentdesk/manifest-ast test    # 16 · Manifest AST/校验
 pnpm --filter @agentdesk/desktop-client test  # 89 · 安全沙箱/策略/脱敏/Guard
 ```
 
-合计 **179** 项自动化测试。（评测结论与得分见 [`docs/SCORECARD.md`](./docs/SCORECARD.md)。）
+合计 **183** 项自动化测试。（评测结论与得分见 [`docs/SCORECARD.md`](./docs/SCORECARD.md)。）
 
 ## 安全与合规要点
 

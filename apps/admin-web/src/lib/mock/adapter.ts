@@ -16,6 +16,7 @@ import {
   createMockState,
   nextId,
   MOCK_LOGIN_EMAIL,
+  type MockAccount,
   type MockState,
 } from './data';
 
@@ -602,6 +603,168 @@ export function createMockTransport(): Transport {
     if (path === '/api/admin/connectors' && method === 'GET') {
       await delay(150);
       return ok(state.connectors);
+    }
+
+    // ---------- 部门 ----------
+    if (path === '/api/admin/departments' && method === 'GET') {
+      await delay(80);
+      return ok(state.quotas.map((q) => ({ id: q.id, code: q.code, name: q.name })));
+    }
+
+    // ---------- 用户与权限 ----------
+    if (path === '/api/admin/accounts' && method === 'GET') {
+      await delay(160);
+      return ok(state.accounts);
+    }
+
+    if (path === '/api/admin/accounts' && method === 'POST') {
+      await delay(280);
+      const payload = bodyOf<{
+        email?: string;
+        name?: string;
+        role?: MockAccount['role'];
+        departmentId?: string;
+        employeeNo?: string;
+        password?: string;
+      }>(req);
+      if (!payload.email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(payload.email)) {
+        return fail(400, 'EMAIL_INVALID', '邮箱格式非法');
+      }
+      if (!payload.name?.trim()) return fail(400, 'INVALID_INPUT', '姓名不能为空');
+      if (!payload.departmentId) return fail(400, 'INVALID_INPUT', '请选择部门');
+      if (state.accounts.some((a) => a.email.toLowerCase() === payload.email!.toLowerCase())) {
+        return fail(409, 'EMAIL_EXISTS', '该邮箱账号已存在');
+      }
+      const dept = state.quotas.find((q) => q.id === payload.departmentId);
+      const account: MockAccount = {
+        id: nextId(state, 'usr'),
+        email: payload.email.trim().toLowerCase(),
+        name: payload.name.trim(),
+        role: payload.role ?? 'employee',
+        status: 'active',
+        employeeNo: payload.employeeNo?.trim() || null,
+        departmentId: payload.departmentId,
+        departmentName: dept?.name ?? payload.departmentId,
+        createdAt: new Date().toISOString(),
+      };
+      state.accounts.push(account);
+      audit(state, {
+        source: 'admin',
+        actorName: state.user.email,
+        action: '账号创建',
+        targetType: 'account',
+        targetId: account.id,
+        riskLevel: account.role === 'platform_admin' ? 'high' : 'medium',
+        detail: { email: account.email, role: account.role },
+      });
+      return ok({ account, initialPassword: payload.password ? undefined : 'MockInit@' + Date.now().toString(36) });
+    }
+
+    const accountMatch = /^\/api\/admin\/accounts\/([^/]+)$/.exec(path);
+    if (accountMatch && method === 'PATCH') {
+      await delay(240);
+      const id = decodeURIComponent(accountMatch[1]!);
+      const account = state.accounts.find((a) => a.id === id);
+      if (!account) return fail(404, 'NOT_FOUND', '账号不存在');
+      const payload = bodyOf<Partial<MockAccount>>(req);
+      if (payload.name !== undefined) account.name = payload.name;
+      if (payload.role !== undefined) account.role = payload.role;
+      if (payload.status !== undefined) account.status = payload.status;
+      if (payload.employeeNo !== undefined) account.employeeNo = payload.employeeNo ?? null;
+      if (payload.departmentId !== undefined) {
+        account.departmentId = payload.departmentId;
+        account.departmentName =
+          state.quotas.find((q) => q.id === payload.departmentId)?.name ?? payload.departmentId;
+      }
+      audit(state, {
+        source: 'admin',
+        actorName: state.user.email,
+        action: '账号更新',
+        targetType: 'account',
+        targetId: id,
+        riskLevel: 'medium',
+        detail: { role: account.role, status: account.status },
+      });
+      return ok(account);
+    }
+
+    const resetMatch = /^\/api\/admin\/accounts\/([^/]+)\/reset-password$/.exec(path);
+    if (resetMatch && method === 'POST') {
+      await delay(220);
+      const id = decodeURIComponent(resetMatch[1]!);
+      const account = state.accounts.find((a) => a.id === id);
+      if (!account) return fail(404, 'NOT_FOUND', '账号不存在');
+      const payload = bodyOf<{ password?: string }>(req);
+      audit(state, {
+        source: 'admin',
+        actorName: state.user.email,
+        action: '账号重置密码',
+        targetType: 'account',
+        targetId: id,
+        riskLevel: 'high',
+        detail: { generated: !payload.password },
+      });
+      return ok({ id, initialPassword: payload.password ?? 'MockInit@' + Date.now().toString(36) });
+    }
+
+    if (accountMatch && method === 'DELETE') {
+      await delay(240);
+      const id = decodeURIComponent(accountMatch[1]!);
+      const account = state.accounts.find((a) => a.id === id);
+      if (!account) return fail(404, 'NOT_FOUND', '账号不存在');
+      if (account.role === 'platform_admin' && state.accounts.filter((a) => a.role === 'platform_admin' && a.status === 'active').length <= 1) {
+        return fail(400, 'LAST_PLATFORM_ADMIN', '系统必须保留至少一个启用的平台管理员');
+      }
+      account.status = 'disabled';
+      audit(state, {
+        source: 'admin',
+        actorName: state.user.email,
+        action: '账号删除',
+        targetType: 'account',
+        targetId: id,
+        riskLevel: 'high',
+        detail: { mode: 'soft_delete' },
+      });
+      return ok({ id, status: 'disabled' });
+    }
+
+    // ---------- 模型网关配置 ----------
+    if (path === '/api/admin/settings/llm' && method === 'GET') {
+      await delay(120);
+      return ok(state.llm);
+    }
+
+    if (path === '/api/admin/settings/llm' && method === 'PUT') {
+      await delay(260);
+      const payload = bodyOf<{ baseUrl?: string | null; model?: string; apiKey?: string | null }>(req);
+      if (payload.baseUrl !== undefined) state.llm.baseUrl = (payload.baseUrl ?? '').trim() || null;
+      if (payload.model !== undefined && payload.model.trim()) state.llm.model = payload.model.trim();
+      if (payload.apiKey !== undefined) {
+        const hasKey = Boolean((payload.apiKey ?? '').trim());
+        state.llm.apiKeyConfigured = hasKey;
+        state.llm.apiKeyHint = hasKey ? '••••' + (payload.apiKey ?? '').slice(-4) : null;
+      }
+      state.llm.source = 'database';
+      audit(state, {
+        source: 'admin',
+        actorName: state.user.email,
+        action: '模型网关配置',
+        targetType: 'settings',
+        targetId: 'llm',
+        riskLevel: 'high',
+        detail: { baseUrl: state.llm.baseUrl, model: state.llm.model, apiKey: payload.apiKey !== undefined ? (payload.apiKey ? 'set' : 'cleared') : 'unchanged' },
+      });
+      return ok(state.llm);
+    }
+
+    if (path === '/api/admin/settings/llm/test' && method === 'POST') {
+      await delay(500);
+      return ok({
+        ok: Boolean(state.llm.baseUrl),
+        status: state.llm.baseUrl ? 200 : null,
+        message: state.llm.baseUrl ? '模型网关连通正常（mock）' : '尚未配置模型网关地址',
+        latencyMs: 42,
+      });
     }
 
     await delay(80);

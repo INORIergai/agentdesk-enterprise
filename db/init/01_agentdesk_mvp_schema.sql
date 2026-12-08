@@ -448,4 +448,15 @@ CREATE TABLE eval_samples (
 
 CREATE INDEX idx_eval_samples_dataset ON eval_samples(dataset_id, ai_employee_key);
 
+-- 运行期可配置项（键值对）。用于管理端写入模型网关地址/模型/API Key 等。
+-- API Key 以 AES-256-GCM 加密后存储（value 形如 v1:iv:tag:cipher），接口永不回传明文。
+CREATE TABLE app_settings (
+    key                 TEXT PRIMARY KEY,
+    value               TEXT NOT NULL,
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TRIGGER trg_app_settings_updated_at BEFORE UPDATE ON app_settings
+    FOR EACH ROW EXECUTE FUNCTION trigger_set_updated_at();
+
 COMMIT;

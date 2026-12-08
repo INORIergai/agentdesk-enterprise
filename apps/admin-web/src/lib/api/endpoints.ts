@@ -60,6 +60,69 @@ export interface AuditQuery {
   offset?: number;
 }
 
+export type AccountRole = 'employee' | 'dept_admin' | 'platform_admin';
+
+export interface AccountRecord {
+  id: string;
+  email: string;
+  name: string;
+  role: AccountRole;
+  status: 'active' | 'disabled';
+  employeeNo: string | null;
+  departmentId: string;
+  departmentName: string;
+  createdAt: string;
+}
+
+export interface DepartmentRecord {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface CreateAccountInput {
+  email: string;
+  name: string;
+  role: AccountRole;
+  departmentId: string;
+  password?: string;
+  employeeNo?: string;
+}
+
+export interface CreateAccountResult {
+  account: AccountRecord;
+  initialPassword?: string;
+}
+
+export interface UpdateAccountInput {
+  name?: string;
+  role?: AccountRole;
+  departmentId?: string;
+  status?: 'active' | 'disabled';
+  employeeNo?: string | null;
+}
+
+export interface LlmSettingsView {
+  baseUrl: string | null;
+  model: string;
+  apiKeyConfigured: boolean;
+  apiKeyHint: string | null;
+  source: 'database' | 'env' | 'none';
+}
+
+export interface UpdateLlmSettingsInput {
+  baseUrl?: string | null;
+  model?: string;
+  apiKey?: string | null;
+}
+
+export interface LlmTestResult {
+  ok: boolean;
+  status: number | null;
+  message: string;
+  latencyMs: number;
+}
+
 export const adminApi = {
   login(email: string, password: string): Promise<LoginResponse> {
     return apiRequest<LoginResponse>({
@@ -235,5 +298,65 @@ export const adminApi = {
 
   connectors(): Promise<McpToolRecord[]> {
     return apiRequest<McpToolRecord[]>({ method: 'GET', path: '/api/admin/connectors' });
+  },
+
+  // ---- 用户与权限管理 ----
+  accounts(): Promise<AccountRecord[]> {
+    return apiRequest<AccountRecord[]>({ method: 'GET', path: '/api/admin/accounts' });
+  },
+
+  departments(): Promise<DepartmentRecord[]> {
+    return apiRequest<DepartmentRecord[]>({ method: 'GET', path: '/api/admin/departments' });
+  },
+
+  createAccount(input: CreateAccountInput): Promise<CreateAccountResult> {
+    return apiRequest<CreateAccountResult>({
+      method: 'POST',
+      path: '/api/admin/accounts',
+      body: input,
+    });
+  },
+
+  updateAccount(id: string, input: UpdateAccountInput): Promise<AccountRecord> {
+    return apiRequest<AccountRecord>({
+      method: 'PATCH',
+      path: `/api/admin/accounts/${encodeURIComponent(id)}`,
+      body: input,
+    });
+  },
+
+  resetAccountPassword(
+    id: string,
+    password?: string,
+  ): Promise<{ id: string; initialPassword?: string }> {
+    return apiRequest<{ id: string; initialPassword?: string }>({
+      method: 'POST',
+      path: `/api/admin/accounts/${encodeURIComponent(id)}/reset-password`,
+      body: password ? { password } : {},
+    });
+  },
+
+  deleteAccount(id: string): Promise<{ id: string; status: 'disabled' }> {
+    return apiRequest<{ id: string; status: 'disabled' }>({
+      method: 'DELETE',
+      path: `/api/admin/accounts/${encodeURIComponent(id)}`,
+    });
+  },
+
+  // ---- 模型网关配置 ----
+  llmSettings(): Promise<LlmSettingsView> {
+    return apiRequest<LlmSettingsView>({ method: 'GET', path: '/api/admin/settings/llm' });
+  },
+
+  updateLlmSettings(input: UpdateLlmSettingsInput): Promise<LlmSettingsView> {
+    return apiRequest<LlmSettingsView>({
+      method: 'PUT',
+      path: '/api/admin/settings/llm',
+      body: input,
+    });
+  },
+
+  testLlm(): Promise<LlmTestResult> {
+    return apiRequest<LlmTestResult>({ method: 'POST', path: '/api/admin/settings/llm/test' });
   },
 };

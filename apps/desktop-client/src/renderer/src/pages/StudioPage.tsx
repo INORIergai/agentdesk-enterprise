@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { RoleManifest, Visibility } from '@agentdesk/shared-types';
-import { manifestToYaml, parseYaml, type ManifestIssue } from '@agentdesk/manifest-ast';
+import type { ManifestIssue } from '@agentdesk/manifest-ast';
 import { Beaker, Bug, FileCode2, Plus, Save, Trash2, X } from 'lucide-react';
 import { Button, Tabs } from '../components/ui';
 import { StepCard, type StepState } from '../components/workbench-parts';
@@ -50,24 +50,29 @@ export function StudioPage() {
   }
 
   /** 表单与 YAML 共用同一份强类型 Manifest；YAML 存在语法错误时禁止切回表单视图。 */
-  function switchView(next: 'form' | 'yaml') {
+  async function switchView(next: 'form' | 'yaml') {
     if (next === view) return;
-    if (next === 'yaml') {
-      setYamlText(manifestToYaml(m));
-      setYamlErrors([]);
-      setView('yaml');
-      return;
-    }
-    const result = parseYaml(yamlText);
-    if (!result.syntaxOk) {
+    try {
+      const ast = await import('@agentdesk/manifest-ast');
+      if (next === 'yaml') {
+        setYamlText(ast.manifestToYaml(m));
+        setYamlErrors([]);
+        setView('yaml');
+        return;
+      }
+      const result = ast.parseYaml(yamlText);
+      if (!result.syntaxOk) {
+        setYamlErrors(result.errors);
+        showToast('YAML 存在语法错误，已禁止切回表单视图');
+        return;
+      }
+      if (result.data) setM(normalizeManifest(result.data));
       setYamlErrors(result.errors);
-      showToast('YAML 存在语法错误，已禁止切回表单视图');
-      return;
+      if (!result.valid) showToast('已切回表单，部分字段未通过 Schema 校验，请补全');
+      setView('form');
+    } catch (err) {
+      showToast((err as Error).message || 'YAML 解析器加载失败');
     }
-    if (result.data) setM(normalizeManifest(result.data));
-    setYamlErrors(result.errors);
-    if (!result.valid) showToast('已切回表单，部分字段未通过 Schema 校验，请补全');
-    setView('form');
   }
 
   async function runDebug() {
@@ -131,8 +136,9 @@ export function StudioPage() {
                 onChange={(e) => {
                   const text = e.target.value;
                   setYamlText(text);
-                  const r = parseYaml(text);
-                  setYamlErrors(r.errors);
+                  void import('@agentdesk/manifest-ast')
+                    .then((ast) => setYamlErrors(ast.parseYaml(text).errors))
+                    .catch(() => setYamlErrors([]));
                 }}
                 aria-label="Role Manifest YAML"
               />

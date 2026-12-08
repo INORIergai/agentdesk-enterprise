@@ -4,9 +4,12 @@ import { badRequest, notFound } from '../lib/errors.js';
 import { makeAuthGuard, requireRole } from '../http/authGuard.js';
 import {
   accountCreateSchema,
+  accountUpdateSchema,
   bugStatusSchema,
+  llmSettingsSchema,
   noticeSchema,
   parseWith,
+  passwordResetSchema,
   publishPolicySchema,
   quotaSchema,
   reviewDecisionSchema,
@@ -273,5 +276,42 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: AppContext)
     const found = accounts.find((a) => a.id === id);
     if (!found) throw notFound('账号不存在');
     return found;
+  });
+
+  app.get('/api/admin/departments', { preHandler: admin }, async (request, reply) => {
+    return reply.send(await ctx.stats.listDepartments(request.user!));
+  });
+
+  app.patch('/api/admin/accounts/:id', { preHandler: pa }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = parseWith(accountUpdateSchema, request.body);
+    const account = await ctx.stats.updateAccount(request.user!, id, body, request.ip);
+    return reply.send(account);
+  });
+
+  app.post('/api/admin/accounts/:id/reset-password', { preHandler: pa }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = parseWith(passwordResetSchema, request.body);
+    const result = await ctx.stats.resetAccountPassword(request.user!, id, body.password, request.ip);
+    return reply.send(result);
+  });
+
+  app.delete('/api/admin/accounts/:id', { preHandler: pa }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    return reply.send(await ctx.stats.deleteAccount(request.user!, id, request.ip));
+  });
+
+  // ---- 模型网关运行期配置（地址 / 模型 / API Key）----
+  app.get('/api/admin/settings/llm', { preHandler: admin }, async (_request, reply) => {
+    return reply.send(await ctx.settings.publicLlm());
+  });
+
+  app.put('/api/admin/settings/llm', { preHandler: pa }, async (request, reply) => {
+    const body = parseWith(llmSettingsSchema, request.body);
+    return reply.send(await ctx.settings.updateLlm(request.user!, body, request.ip));
+  });
+
+  app.post('/api/admin/settings/llm/test', { preHandler: pa }, async (_request, reply) => {
+    return reply.send(await ctx.settings.testLlm());
   });
 }

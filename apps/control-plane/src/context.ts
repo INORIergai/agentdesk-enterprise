@@ -9,6 +9,7 @@ import type { AssetService } from './services/assetService.js';
 import type { OtaService } from './services/otaService.js';
 import type { TaskEngine } from './services/taskEngine.js';
 import type { StatsService } from './services/statsService.js';
+import type { SettingsService } from './services/settingsService.js';
 import type { WsGateway } from './services/wsGateway.js';
 
 export interface AppContext {
@@ -23,5 +24,6 @@ export interface AppContext {
   ota: OtaService;
   tasks: TaskEngine;
   stats: StatsService;
+  settings: SettingsService;
   ws: WsGateway;
 }

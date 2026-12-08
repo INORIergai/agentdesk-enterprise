@@ -13,6 +13,9 @@ export const qk = {
   quotas: ['quotas'] as const,
   audit: (params: Record<string, unknown>) => ['audit', params] as const,
   connectors: ['connectors'] as const,
+  accounts: ['accounts'] as const,
+  departments: ['departments'] as const,
+  llmSettings: ['settings', 'llm'] as const,
 };
 
 export function invalidateAdminData(queryClient: QueryClient): void {

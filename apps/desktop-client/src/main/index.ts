@@ -1,6 +1,7 @@
-import { app, BrowserWindow, Menu, Notification, Tray, nativeImage, session, shell } from 'electron';
+import { app, BrowserWindow, Menu, Notification, Tray, nativeImage, net, protocol, session, shell } from 'electron';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { BroadcastNotice } from '@agentdesk/shared-types';
 import {
   IS_MOCK,
@@ -34,7 +35,27 @@ import {
 import { resolveInsideAnyRoot } from './security/path-sandbox';
 
 const PROTOCOL = 'agentdesk';
+const APP_SCHEME = 'app';
 const isDev = !app.isPackaged && Boolean(process.env.ELECTRON_RENDERER_URL);
+
+// 打包后通过自定义 app:// 安全协议加载渲染层（而非 file://）：
+// 使 CSP 的 'self' 能正确匹配脚本源、ESM module 正常加载，规避 file:// 白屏。
+protocol.registerSchemesAsPrivileged([
+  { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }
+]);
+
+function registerAppProtocol(): void {
+  const rendererRoot = path.resolve(__dirname, '../renderer');
+  protocol.handle(APP_SCHEME, (request) => {
+    let pathname = decodeURIComponent(new URL(request.url).pathname);
+    if (!pathname || pathname === '/') pathname = '/index.html';
+    const filePath = path.resolve(rendererRoot, `.${pathname}`);
+    if (filePath !== rendererRoot && !filePath.startsWith(rendererRoot + path.sep)) {
+      return new Response('Not found', { status: 404 });
+    }
+    return net.fetch(pathToFileURL(filePath).toString());
+  });
+}
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
@@ -132,7 +153,9 @@ function createWindow(): BrowserWindow {
     return { action: 'deny' };
   });
   window.webContents.on('will-navigate', (event, url) => {
-    const allowed = isDev ? url.startsWith(process.env.ELECTRON_RENDERER_URL as string) : url.startsWith('file://');
+    const allowed = isDev
+      ? url.startsWith(process.env.ELECTRON_RENDERER_URL as string)
+      : url.startsWith(`${APP_SCHEME}://`);
     if (!allowed) event.preventDefault();
   });
   window.webContents.on('render-process-gone', (_event, details) => {
@@ -145,7 +168,7 @@ function createWindow(): BrowserWindow {
   if (isDev) {
     void window.loadURL(process.env.ELECTRON_RENDERER_URL as string);
   } else {
-    void window.loadFile(path.join(__dirname, '../renderer/index.html'));
+    void window.loadURL(`${APP_SCHEME}://agentdesk/index.html`);
   }
   return window;
 }
@@ -301,6 +324,8 @@ async function bootstrap(): Promise<void> {
 
   bugs.installGlobalHandlers();
   updater.configure(getUpdateUrl());
+
+  registerAppProtocol();
 
   mainWindow = createWindow();
   try {

@@ -168,6 +168,13 @@ export class TaskEngine {
     private readonly log: { info: (o: unknown, m?: string) => void; warn: (o: unknown, m?: string) => void; error: (o: unknown, m?: string) => void },
   ) {}
 
+  private settings?: { resolveLlm: () => Promise<{ baseUrl: string | null; apiKey: string | null; model: string }> };
+
+  /** 由 app 装配层注入运行期设置服务（管理端在线配置的模型网关优先于 .env）。 */
+  setSettings(settings: { resolveLlm: () => Promise<{ baseUrl: string | null; apiKey: string | null; model: string }> }): void {
+    this.settings = settings;
+  }
+
   setHooks(hooks: TaskEngineHooks): void {
     this.hooks = hooks;
   }
@@ -645,6 +652,7 @@ export class TaskEngine {
             },
           });
         } else if (skillKey === 'sfdx-review-report-gen') {
+          const llmOverride = this.settings ? await this.settings.resolveLlm() : undefined;
           const llm = await generateReview(this.config, {
             employeeName: manifest.name,
             personaIdentity: manifest.persona?.identity ?? manifest.name,
@@ -655,7 +663,7 @@ export class TaskEngine {
             missingFiles: ctx.missingFiles,
             duplicate: duplicateResult,
             roi: roiResult,
-          });
+          }, llmOverride);
           ctx.totalTokens += llm.promptTokens + llm.completionTokens;
           ctx.totalCostCny = Math.round((ctx.totalCostCny + llm.costCny) * 1_000_000) / 1_000_000;
           const deliverable: Deliverable = {

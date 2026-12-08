@@ -41,4 +41,12 @@ export async function runAppendOnlyMigrations(pool: DbPool): Promise<void> {
       END IF;
     END $$;
   `);
+  // 运行期可配置项（模型网关地址/模型/加密后的 API Key）。IF NOT EXISTS 保证已初始化库平滑升级。
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key         TEXT PRIMARY KEY,
+      value       TEXT NOT NULL,
+      updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
 }

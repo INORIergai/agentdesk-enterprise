@@ -103,18 +103,22 @@ function mockReview(input: ReviewPromptInput): string {
 export async function generateReview(
   config: AppConfig,
   input: ReviewPromptInput,
+  override?: { baseUrl: string | null; apiKey: string | null; model: string },
 ): Promise<LlmReviewResult> {
   const prompt = buildPrompt(input);
-  if (config.llmBaseUrl) {
+  const baseUrl = override ? override.baseUrl : config.llmBaseUrl;
+  const apiKey = override ? override.apiKey : config.llmApiKey;
+  const model = override?.model ?? config.llmModel;
+  if (baseUrl) {
     try {
-      const res = await fetch(`${config.llmBaseUrl.replace(/\/$/, '')}/chat/completions`, {
+      const res = await fetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          ...(config.llmApiKey ? { authorization: `Bearer ${config.llmApiKey}` } : {}),
+          ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
         },
         body: JSON.stringify({
-          model: config.llmModel,
+          model,
           temperature: 0,
           messages: [
             { role: 'system', content: '你是企业内网 SF/DX 课题初审员，输出严谨的 Markdown 意见书。' },
@@ -138,7 +142,7 @@ export async function generateReview(
       return {
         content,
         mock: false,
-        model: config.llmModel,
+        model,
         promptTokens,
         completionTokens,
         costCny: Math.round(costCny * 1_000_000) / 1_000_000,
@@ -164,6 +168,6 @@ export async function generateReview(
     promptTokens: estimateTokens(prompt),
     completionTokens: estimateTokens(content),
     costCny: 0,
-    note: 'LLM_BASE_URL 未配置，使用确定性 mock 模型',
+    note: 'LLM 网关未配置，使用确定性 mock 模型（可在管理端「模型网关」在线配置）',
   };
 }

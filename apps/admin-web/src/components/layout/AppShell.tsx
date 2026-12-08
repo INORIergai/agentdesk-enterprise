@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Bug,
+  Cpu,
   FileCheck2,
   LayoutDashboard,
   LogOut,
@@ -14,6 +15,7 @@ import {
   ScrollText,
   ShieldCheck,
   Sun,
+  Users,
 } from 'lucide-react';
 import { adminApi } from '../../lib/api/endpoints';
 import { isMockEnabled } from '../../lib/runtime';
@@ -31,6 +33,8 @@ const NAV_ITEMS = [
   { id: 'notices', path: '/notices', label: '全员通知中心', icon: Megaphone },
   { id: 'bugs', path: '/bugs', label: '故障与 Bug 上报', icon: Bug },
   { id: 'assets', path: '/assets', label: '资产审核与配额', icon: FileCheck2 },
+  { id: 'users', path: '/users', label: '用户与权限管理', icon: Users },
+  { id: 'model', path: '/model', label: '模型网关配置', icon: Cpu },
   { id: 'audit', path: '/audit', label: '全局审计日志', icon: ScrollText },
   { id: 'connectors', path: '/connectors', label: '连接器状态', icon: PlugZap },
 ] as const;

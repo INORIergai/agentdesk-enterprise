@@ -418,4 +418,173 @@ export class StatsService {
       initialPassword: generated ?? undefined,
     };
   }
+
+  /** 部门列表（用于账号管理下拉）。平台管理员可见全部；部门管理员仅本部门。 */
+  async listDepartments(user: UserProfile): Promise<Array<{ id: string; code: string; name: string }>> {
+    const res =
+      user.role === 'dept_admin'
+        ? await this.pool.query('SELECT id, code, name FROM departments WHERE id=$1 ORDER BY code', [user.departmentId])
+        : await this.pool.query('SELECT id, code, name FROM departments ORDER BY code');
+    return res.rows.map((r) => ({ id: r.id, code: r.code, name: r.name }));
+  }
+
+  private async fetchAccount(id: string): Promise<Record<string, unknown>> {
+    const res = await this.pool.query(
+      `SELECT a.id, a.email, a.name, a.role, a.status, a.employee_no,
+              a.department_id, d.name AS department_name, a.created_at
+       FROM accounts a JOIN departments d ON d.id=a.department_id WHERE a.id=$1`,
+      [id],
+    );
+    const row = res.rows[0];
+    if (!row) throw notFound('账号不存在');
+    return {
+      id: row.id,
+      email: row.email,
+      name: row.name,
+      role: row.role,
+      status: row.status,
+      employeeNo: row.employee_no,
+      departmentId: row.department_id,
+      departmentName: row.department_name,
+      createdAt: new Date(row.created_at).toISOString(),
+    };
+  }
+
+  private async countActivePlatformAdmins(): Promise<number> {
+    const res = await this.pool.query<{ c: number }>(
+      "SELECT COUNT(*)::int AS c FROM accounts WHERE role='platform_admin' AND status='active'",
+    );
+    return Number(res.rows[0]?.c ?? 0);
+  }
+
+  /** 更新账号属性（角色 / 部门 / 状态 / 姓名 / 工号）。平台管理员操作。 */
+  async updateAccount(
+    actor: UserProfile,
+    id: string,
+    input: {
+      name?: string;
+      role?: Role;
+      departmentId?: string;
+      status?: 'active' | 'disabled';
+      employeeNo?: string | null;
+    },
+    ip?: string,
+  ): Promise<Record<string, unknown>> {
+    const target = await this.pool.query<{ role: Role; status: string }>(
+      'SELECT role, status FROM accounts WHERE id=$1',
+      [id],
+    );
+    const current = target.rows[0];
+    if (!current) throw notFound('账号不存在');
+
+    if (id === actor.id && input.status === 'disabled') {
+      throw badRequest('SELF_DISABLE', '不能禁用自己的账号');
+    }
+    if (id === actor.id && input.role && input.role !== 'platform_admin') {
+      throw badRequest('SELF_DEMOTE', '不能降低自己的平台管理员权限');
+    }
+    const removingAdmin =
+      current.role === 'platform_admin' &&
+      current.status === 'active' &&
+      ((input.role !== undefined && input.role !== 'platform_admin') || input.status === 'disabled');
+    if (removingAdmin && (await this.countActivePlatformAdmins()) <= 1) {
+      throw badRequest('LAST_PLATFORM_ADMIN', '系统必须保留至少一个启用的平台管理员');
+    }
+    if (input.departmentId) {
+      const dept = await this.pool.query('SELECT 1 FROM departments WHERE id=$1', [input.departmentId]);
+      if (!dept.rows[0]) throw notFound('部门不存在');
+    }
+
+    const sets: string[] = [];
+    const params: unknown[] = [];
+    const push = (col: string, value: unknown) => {
+      params.push(value);
+      sets.push(`${col}=$${params.length}`);
+    };
+    if (input.name !== undefined) push('name', input.name);
+    if (input.role !== undefined) push('role', input.role);
+    if (input.departmentId !== undefined) push('department_id', input.departmentId);
+    if (input.status !== undefined) push('status', input.status);
+    if (input.employeeNo !== undefined) push('employee_no', input.employeeNo);
+    if (sets.length === 0) return this.fetchAccount(id);
+    params.push(id);
+    await this.pool.query(`UPDATE accounts SET ${sets.join(', ')} WHERE id=$${params.length}`, params);
+
+    await writeAudit(this.pool, {
+      actorId: actor.id,
+      actorName: actor.name,
+      action: 'account.update',
+      targetType: 'account',
+      targetId: id,
+      riskLevel: input.role !== undefined || input.status !== undefined ? 'high' : 'medium',
+      detail: {
+        name: input.name,
+        role: input.role,
+        departmentId: input.departmentId,
+        status: input.status,
+        employeeNo: input.employeeNo,
+      },
+      ipAddress: ip,
+    });
+    return this.fetchAccount(id);
+  }
+
+  /** 重置账号密码：未提供密码时生成随机初始密码并在响应中一次性返回。 */
+  async resetAccountPassword(
+    actor: UserProfile,
+    id: string,
+    password?: string,
+    ip?: string,
+  ): Promise<{ id: string; initialPassword?: string }> {
+    const target = await this.pool.query('SELECT 1 FROM accounts WHERE id=$1', [id]);
+    if (!target.rows[0]) throw notFound('账号不存在');
+    const generated = password ? null : generatePassword();
+    const pwd = password ?? generated!;
+    await this.pool.query('UPDATE accounts SET password_hash=$1 WHERE id=$2', [hashPassword(pwd), id]);
+    await writeAudit(this.pool, {
+      actorId: actor.id,
+      actorName: actor.name,
+      action: 'account.reset_password',
+      targetType: 'account',
+      targetId: id,
+      riskLevel: 'high',
+      detail: { generated: generated !== null },
+      ipAddress: ip,
+    });
+    return { id, initialPassword: generated ?? undefined };
+  }
+
+  /** 删除（软删除：置为 disabled）。审计与引用完整性优先，不做物理删除。 */
+  async deleteAccount(
+    actor: UserProfile,
+    id: string,
+    ip?: string,
+  ): Promise<{ id: string; status: 'disabled' }> {
+    if (id === actor.id) throw badRequest('SELF_DELETE', '不能删除自己的账号');
+    const target = await this.pool.query<{ role: Role; status: string }>(
+      'SELECT role, status FROM accounts WHERE id=$1',
+      [id],
+    );
+    const current = target.rows[0];
+    if (!current) throw notFound('账号不存在');
+    if (
+      current.role === 'platform_admin' &&
+      current.status === 'active' &&
+      (await this.countActivePlatformAdmins()) <= 1
+    ) {
+      throw badRequest('LAST_PLATFORM_ADMIN', '系统必须保留至少一个启用的平台管理员');
+    }
+    await this.pool.query("UPDATE accounts SET status='disabled' WHERE id=$1", [id]);
+    await writeAudit(this.pool, {
+      actorId: actor.id,
+      actorName: actor.name,
+      action: 'account.delete',
+      targetType: 'account',
+      targetId: id,
+      riskLevel: 'high',
+      detail: { mode: 'soft_delete' },
+      ipAddress: ip,
+    });
+    return { id, status: 'disabled' };
+  }
 }

@@ -908,6 +908,18 @@ export const initialAudit: AuditLogEntry[] = auditSeeds
     createdAt: iso(seed.ago),
   }));
 
+export interface MockAccount {
+  id: string;
+  email: string;
+  name: string;
+  role: 'employee' | 'dept_admin' | 'platform_admin';
+  status: 'active' | 'disabled';
+  employeeNo: string | null;
+  departmentId: string;
+  departmentName: string;
+  createdAt: string;
+}
+
 export interface MockState {
   user: UserProfile;
   overview: OverviewStats;
@@ -919,6 +931,8 @@ export interface MockState {
   quotas: DepartmentQuota[];
   audit: AuditLogEntry[];
   connectors: McpToolRecord[];
+  accounts: MockAccount[];
+  llm: { baseUrl: string | null; model: string; apiKeyConfigured: boolean; apiKeyHint: string | null; source: 'database' | 'env' | 'none' };
   seq: number;
 }
 
@@ -934,6 +948,8 @@ export function createMockState(): MockState {
     quotas: structuredClone(initialQuotas),
     audit: structuredClone(initialAudit),
     connectors: structuredClone(initialConnectors),
+    accounts: structuredClone(initialAccounts),
+    llm: { baseUrl: 'http://litellm.internal:4000/v1', model: 'internal-fast', apiKeyConfigured: true, apiKeyHint: '••••8f3a', source: 'database' },
     seq: 100,
   };
 }
@@ -942,3 +958,50 @@ export function nextId(state: MockState, prefix: string): string {
   state.seq += 1;
   return `${prefix}-${state.seq}`;
 }
+
+export const initialAccounts: MockAccount[] = [
+  {
+    id: 'usr-admin-001',
+    email: MOCK_LOGIN_EMAIL,
+    name: '张启明',
+    role: 'platform_admin',
+    status: 'active',
+    employeeNo: 'A0001',
+    departmentId: 'dept-digital',
+    departmentName: '数字化推进部',
+    createdAt: iso(days(320)),
+  },
+  {
+    id: 'usr-dept-002',
+    email: 'liuwei@corp.local',
+    name: '刘伟',
+    role: 'dept_admin',
+    status: 'active',
+    employeeNo: 'A0032',
+    departmentId: 'dept-supply',
+    departmentName: '供应链中心',
+    createdAt: iso(days(210)),
+  },
+  {
+    id: 'usr-emp-003',
+    email: 'chenyu@corp.local',
+    name: '陈宇',
+    role: 'employee',
+    status: 'active',
+    employeeNo: 'A0117',
+    departmentId: 'dept-supply',
+    departmentName: '供应链中心',
+    createdAt: iso(days(120)),
+  },
+  {
+    id: 'usr-emp-004',
+    email: 'zhaomin@corp.local',
+    name: '赵敏',
+    role: 'employee',
+    status: 'disabled',
+    employeeNo: 'A0145',
+    departmentId: 'dept-digital',
+    departmentName: '数字化推进部',
+    createdAt: iso(days(64)),
+  },
+];
