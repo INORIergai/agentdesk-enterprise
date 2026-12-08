@@ -1,7 +1,9 @@
 # 网关镜像：构建 Admin Web 静态包 + Nginx 反代（构建上下文为仓库根）
 FROM node:20-alpine AS build
 WORKDIR /repo
-RUN npm i -g pnpm@9.15.9
+# 内网/国内构建默认走镜像源，可用 --build-arg NPM_REGISTRY=https://registry.npmjs.org 覆盖
+ARG NPM_REGISTRY=https://registry.npmmirror.com
+RUN npm config set registry "$NPM_REGISTRY" && npm i -g pnpm@9.15.9 && pnpm config set registry "$NPM_REGISTRY"
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* ./
 COPY packages ./packages
 COPY apps/admin-web ./apps/admin-web

@@ -11,6 +11,7 @@ import {
   Workflow,
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
+import { BluejayMark } from '../components/brand/BluejayMark';
 import { FieldShell } from '../components/ui/Field';
 import { useAuthStore } from '../store/auth';
 import { validateLogin } from '../lib/validation';
@@ -79,16 +80,10 @@ export function LoginPage() {
         />
 
         <div className="relative flex items-center gap-2.5">
-          <div
-            className="w-9 h-9 rounded-[10px] flex items-center justify-center text-white"
-            style={{ background: 'linear-gradient(135deg,#2563EB,#4F46E5)' }}
-            aria-hidden="true"
-          >
-            <ShieldCheck size={19} />
-          </div>
+          <BluejayMark size={36} />
           <div>
-            <div className="font-bold text-[15px] leading-tight">AgentDesk Enterprise</div>
-            <div className="mono text-[11px] text-faint">Admin Console · 内网治理控制台</div>
+            <div className="font-bold text-[15px] leading-tight">Bluejay Enterprise</div>
+            <div className="mono text-[11px] text-faint">Admin Console · 智能体治理控制台</div>
           </div>
         </div>
 
@@ -165,14 +160,8 @@ export function LoginPage() {
       <section className="flex-1 flex items-center justify-center px-5 py-10">
         <div className="w-full max-w-[378px]">
           <div className="lg:hidden flex items-center gap-2.5 mb-6">
-            <div
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-white"
-              style={{ background: 'linear-gradient(135deg,#2563EB,#4F46E5)' }}
-              aria-hidden="true"
-            >
-              <ShieldCheck size={17} />
-            </div>
-            <div className="font-bold text-[14px]">AgentDesk Admin</div>
+            <BluejayMark size={32} />
+            <div className="font-bold text-[14px]">Bluejay Admin</div>
           </div>
 
           <div className="mb-5">

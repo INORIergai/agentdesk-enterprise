@@ -55,14 +55,31 @@ Teams 审批卡片需要企业 Bot 注册，POC 阶段为桩，桌面端/管理�
 - 默认已由 `gateway`（Nginx）同时托管 Admin Web 静态包并反代 `/api`、`/ws`、`/ota` 到 `control-plane:3001`，无需额外配置。
 - 如需改用 Tomcat 托管管理端：构建 `apps/admin-web` 得到 `dist/` 静态目录，放入 Tomcat 的 `webapps/`，并在 Tomcat 侧把 `/api`、`/ws`、`/ota` 反代到 `control-plane:3001`（本仓库不预置 `.war` 包，可自行用 `vite build` 产物打包）。
 
-## 六、运维
+## 六、GitHub Release → 内网 OTA 自动更新
+
+管理端「客户端发包与 OTA」→「从 GitHub 同步」：控制面读取仓库中**带安装包的最新 Release**，下载 `.exe/.msi`、`.blockmap`、`latest.yml`，校验 SHA512 后写入内网 OTA 源。可选「同步即全量发布」。
+
+无人值守轮询（`.env` 后重启控制面）：
+
+```ini
+OTA_GITHUB_REPO=owner/bluejay
+GITHUB_TOKEN=                 # 私有仓库填只读 token；公开仓库留空即可
+OTA_GITHUB_AUTO_SYNC=true     # 每 OTA_GITHUB_SYNC_HOURS 小时检查一次
+OTA_GITHUB_AUTO_PUBLISH=false # true = 新版本自动 100% 发布
+```
+
+链路：GitHub Release → 控制面 OTA 存储 → `api/ota` → 桌面端 `electron-updater`（启动 15 秒后及每 4 小时检查，静默下载、退出时安装）。仅放行 `api.github.com` 的内网也能工作（资产通过 API 端点下载并跟随跳转）。
+
+> 管理端静态包本身仍由 gateway 镜像托管；若需管理端也免重装更新，可将 `apps/admin-web/dist` 挂载为卷并由控制面解包发布（当前未启用，POC 阶段重建 gateway 即可）。
+
+## 七、运维
 ```powershell
 docker compose logs -f control-plane     # 日志（已脱敏 token/密码）
 docker compose exec postgres pg_dump -U agentdesk agentdesk > backup.sql
 docker compose down                      # 停止（数据卷保留）
 ```
 
-## 七、故障排查
+## 八、故障排查
 - `gateway` 起不来：`docker compose logs gateway`，多为 80 端口占用，改 `.env` 中 `GATEWAY_PORT`。
 - 桌面端连不上：确认控制面地址可从该机访问，且 WebSocket 未被代理拦截。
 - 忘记管理员密码：修改 `.env` 中的 `SEED_ADMIN_PASSWORD` 后，删除 `pg_data` 数据卷并 `docker compose up -d` 重新初始化（会清空全部数据）；POC 环境可接受，生产请改为用 `control-plane` 的 scrypt 逻辑离线生成哈希后 `UPDATE accounts SET password_hash=...`。

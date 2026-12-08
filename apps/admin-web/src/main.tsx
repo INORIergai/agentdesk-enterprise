@@ -11,7 +11,7 @@ async function bootstrap(): Promise<void> {
     const { createMockTransport } = await import('./lib/mock/adapter');
     configureTransport(createMockTransport());
     // eslint-disable-next-line no-console
-    console.info('[AgentDesk] 当前运行于内置 mock 演示模式（?mock=1 / VITE_MOCK=1）。');
+    console.info('[Bluejay] 当前运行于内置 mock 演示模式（?mock=1 / VITE_MOCK=1）。');
   }
 
   const root = document.getElementById('root');

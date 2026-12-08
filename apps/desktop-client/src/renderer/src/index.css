@@ -3,19 +3,21 @@
 @tailwind utilities;
 
 :root {
-  --bg-canvas: #f3f5f9;
+  --bg-canvas: #f4f7fb;
   --bg-surface: #ffffff;
   --bg-elevated: #ffffff;
-  --bg-subtle: #f7f9fc;
-  --bg-muted: #eceff5;
+  --bg-subtle: #f1f5f9;
+  --bg-muted: #e8eef6;
   --border: #e2e8f0;
   --border-strong: #cbd5e1;
   --text-primary: #0f172a;
   --text-secondary: #475569;
   --text-muted: #94a3b8;
-  --accent: #4f46e5;
-  --accent-hover: #4338ca;
-  --accent-soft: #eef2ff;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: #eaf2ff;
+  --mica-a: rgba(56, 189, 248, 0.1);
+  --mica-b: rgba(37, 99, 235, 0.08);
   --success: #10b981;
   --success-soft: #ecfdf5;
   --warning: #d97706;
@@ -28,19 +30,21 @@
 }
 
 [data-theme='dark'] {
-  --bg-canvas: #0b1120;
-  --bg-surface: #111827;
-  --bg-elevated: #1e293b;
-  --bg-subtle: #0f172a;
+  --bg-canvas: #070b14;
+  --bg-surface: #0f172a;
+  --bg-elevated: #131c2e;
+  --bg-subtle: #0b1222;
   --bg-muted: #1e293b;
-  --border: #1f2a3c;
-  --border-strong: #334155;
+  --border: rgba(148, 163, 184, 0.16);
+  --border-strong: rgba(148, 163, 184, 0.3);
   --text-primary: #f1f5f9;
   --text-secondary: #cbd5e1;
-  --text-muted: #64748b;
-  --accent: #818cf8;
-  --accent-hover: #a5b4fc;
-  --accent-soft: #1e1b4b;
+  --text-muted: #93a1b5;
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --accent-soft: rgba(59, 130, 246, 0.16);
+  --mica-a: rgba(56, 189, 248, 0.09);
+  --mica-b: rgba(29, 78, 216, 0.18);
   --success-soft: #052e26;
   --warning-soft: #2b1f05;
   --danger-soft: #2b0d16;
@@ -60,7 +64,12 @@ body,
 }
 
 body {
-  background: var(--bg-canvas);
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(1200px 620px at 10% -12%, var(--mica-a), transparent 62%),
+    radial-gradient(900px 520px at 100% -4%, var(--mica-b), transparent 58%);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
   color: var(--text-primary);
   font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
   font-size: 13px;
@@ -69,7 +78,7 @@ body {
 
 @layer components {
   .card {
-    @apply rounded-[12px] border;
+    @apply rounded-[16px] border;
     background: var(--bg-surface);
     border-color: var(--border);
     box-shadow: var(--shadow-sm);

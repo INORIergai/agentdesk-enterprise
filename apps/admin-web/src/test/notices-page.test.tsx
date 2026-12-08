@@ -25,7 +25,7 @@ describe('全员通知页', () => {
 
     await user.selectOptions(select, 'tray');
     expect(screen.getByText('Windows 11 桌面右下角系统托盘区域')).toBeInTheDocument();
-    expect(screen.getByText('AgentDesk Enterprise · 刚刚')).toBeInTheDocument();
+    expect(screen.getByText('Bluejay Enterprise · 刚刚')).toBeInTheDocument();
   });
 
   it('空标题提交展示校验错误且不调用接口', async () => {
@@ -43,7 +43,7 @@ describe('全员通知页', () => {
     const user = userEvent.setup();
     renderWithProviders(<NoticesPage />);
 
-    expect(await screen.findByText('AgentDesk v1.3.0-rc.1 灰度试点开启')).toBeInTheDocument();
+    expect(await screen.findByText('Bluejay v1.3.0-rc.1 灰度试点开启')).toBeInTheDocument();
     expect(screen.getByText(/已送达 28\/28/)).toBeInTheDocument();
 
     const recallButtons = screen.getAllByRole('button', { name: '撤回' });

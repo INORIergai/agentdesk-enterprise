@@ -1,0 +1,53 @@
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Bluejay 蓝松鸦">
+  <defs>
+    <linearGradient id="bj-bg" x1="24" y1="20" x2="232" y2="236" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="52%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#0B1222"/>
+    </linearGradient>
+    <linearGradient id="bj-cobalt" x1="80" y1="60" x2="188" y2="184" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="bj-sky" x1="90" y1="68" x2="168" y2="152" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7DD3FC"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="bj-chest" x1="116" y1="112" x2="158" y2="178" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#CBD5E1"/>
+    </linearGradient>
+  </defs>
+  <g id="bg-badge">
+    <rect x="16" y="16" width="224" height="224" rx="52" fill="url(#bj-bg)"/>
+    <rect x="17.5" y="17.5" width="221" height="221" rx="50.5" stroke="#38BDF8" stroke-opacity="0.24" stroke-width="1.5"/>
+  </g>
+  <g id="tail-group">
+    <polygon points="104,148 48,194 68,202 114,162" fill="#0F172A"/>
+    <polygon points="104,148 56,184 74,186 112,158" fill="#2563EB"/>
+    <polygon points="82,166 56,184 68,186 92,168" fill="#38BDF8"/>
+  </g>
+  <g id="body-wing-group">
+    <polygon points="154,112 164,140 144,174 114,178 96,158 122,124" fill="url(#bj-chest)"/>
+    <polygon points="144,174 114,178 96,158 124,158" fill="#E2E8F0"/>
+    <polygon points="142,108 106,122 86,154 128,148" fill="url(#bj-cobalt)"/>
+    <polygon points="134,118 96,136 86,154 120,148" fill="url(#bj-sky)"/>
+    <polygon points="128,148 86,154 74,174 116,166" fill="#0F172A"/>
+    <polygon points="118,144 92,152 84,162 112,156" fill="#F8FAFC" opacity="0.92"/>
+  </g>
+  <g id="head-group">
+    <g id="crest-group">
+      <polygon points="142,74 102,46 122,78" fill="#1D4ED8"/>
+      <polygon points="148,72 118,40 132,76" fill="#2563EB"/>
+      <polygon points="154,74 134,46 144,78" fill="#38BDF8"/>
+    </g>
+    <polygon points="126,82 152,70 176,84 172,108 148,118 122,108" fill="#2563EB"/>
+    <polygon points="152,70 176,84 156,88 138,78" fill="#38BDF8"/>
+    <polygon points="172,94 156,92 142,104 152,116 170,108" fill="#F8FAFC"/>
+    <polygon points="142,104 132,108 146,124 162,118 152,114" fill="#0F172A"/>
+    <polygon points="174,85 208,97 173,99" fill="#0F172A"/>
+    <polygon points="173,99 200,99 172,106" fill="#334155"/>
+    <circle cx="158" cy="92" r="4.6" fill="#0F172A"/>
+    <circle cx="159.6" cy="90.4" r="1.6" fill="#F8FAFC"/>
+  </g>
+</svg>

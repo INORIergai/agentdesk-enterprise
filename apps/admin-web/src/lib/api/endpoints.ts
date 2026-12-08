@@ -41,6 +41,19 @@ export interface CreateReleaseInput {
   latestYml?: File | null;
 }
 
+export interface GithubSyncInput {
+  repo?: string;
+  tag?: string;
+  channel: 'stable' | 'beta';
+  autoPublish: boolean;
+}
+
+export interface GithubSyncResult {
+  created: boolean;
+  release: OtaRelease;
+  reason?: string;
+}
+
 export interface CreateNoticeInput {
   title: string;
   content: string;
@@ -181,6 +194,14 @@ export const adminApi = {
       path: '/api/admin/releases',
       formData: form,
       onProgress,
+    });
+  },
+
+  syncReleaseFromGithub(input: GithubSyncInput): Promise<GithubSyncResult> {
+    return apiRequest<GithubSyncResult>({
+      method: 'POST',
+      path: '/api/admin/releases/sync-github',
+      body: input,
     });
   },
 

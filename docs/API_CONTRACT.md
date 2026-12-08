@@ -17,6 +17,7 @@
 | GET `/policies/effective?departmentId=` | `EffectivePolicy` |
 | GET `/releases` | `OtaRelease[]` |
 | POST `/releases` (PA) | multipart：`installer`、`blockmap?`、`latestYml?`、字段 `version,channel,releaseNotes`；服务端计算 SHA512 并与 latest.yml 校验 |
+| POST `/releases/sync-github` (PA) | `{repo?,tag?,channel?,autoPublish?}`：拉取 GitHub latest Release 的 exe/msi、blockmap、latest.yml，写入内网 OTA；版本已存在则跳过 |
 | PATCH `/releases/:id/rollout` (PA) | `{rolloutPercentage,rolloutDeptIds,isForceUpdate}`；>0 → `rolling_out`，100 → `published` |
 | POST `/releases/:id/rollback` (PA) | 状态置 `rolled_back`，指针回稳定版 |
 | GET `/notices` | `BroadcastNotice[]`（含送达/已读统计） |

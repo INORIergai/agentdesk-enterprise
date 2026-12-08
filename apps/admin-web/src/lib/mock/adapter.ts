@@ -272,6 +272,62 @@ export function createMockTransport(): Transport {
       return ok(release);
     }
 
+    if (path === '/api/admin/releases/sync-github' && method === 'POST') {
+      await delay(900);
+      const payload = bodyOf<{
+        repo?: string;
+        tag?: string;
+        channel?: string;
+        autoPublish?: boolean;
+      }>(req);
+      const repo = String(payload.repo ?? '').trim();
+      if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
+        return fail(400, 'GITHUB_REPO_INVALID', 'GitHub 仓库格式必须为 owner/name');
+      }
+      const latest = state.releases[0];
+      let version = 'v1.4.0';
+      if (latest && /^v?\d+\.\d+\.\d+$/.test(latest.version)) {
+        const [maj, min, patch] = latest.version.replace(/^v/, '').split('.').map(Number);
+        version = `v${maj}.${min}.${patch + 1}`;
+      }
+      if (state.releases.some((r) => r.version === version)) {
+        return ok({
+          created: false,
+          release: state.releases.find((r) => r.version === version)!,
+          reason: `版本 ${version} 已存在，跳过同步`,
+        });
+      }
+      const autoPublish = Boolean(payload.autoPublish);
+      const release: OtaRelease = {
+        id: nextId(state, 'rel'),
+        version,
+        platform: 'win32-x64',
+        channel: payload.channel === 'beta' ? 'beta' : 'stable',
+        releaseNotes: `GitHub ${repo} 自动同步（${payload.tag ?? 'latest'}）`,
+        sha512: `${version}.github.mock.sha512`,
+        fileSizeBytes: 96 * 1024 * 1024,
+        isForceUpdate: false,
+        rolloutPercentage: autoPublish ? 100 : 0,
+        rolloutDeptIds: [],
+        status: autoPublish ? 'published' : 'draft',
+        publishedAt: autoPublish ? new Date().toISOString() : null,
+        createdAt: new Date().toISOString(),
+        installerName: `Bluejay-Setup-${version.replace(/^v/, '')}.exe`,
+        blockmapName: `Bluejay-Setup-${version.replace(/^v/, '')}.exe.blockmap`,
+      };
+      state.releases.unshift(release);
+      audit(state, {
+        source: 'admin',
+        actorName: state.user.email,
+        action: 'OTA GitHub 同步',
+        targetType: 'release',
+        targetId: release.version,
+        riskLevel: autoPublish ? 'high' : 'medium',
+        detail: { repo, tag: payload.tag ?? 'latest', autoPublish },
+      });
+      return ok({ created: true, release });
+    }
+
     const rolloutMatch = /^\/api\/admin\/releases\/([^/]+)\/rollout$/.exec(path);
     if (rolloutMatch && method === 'PATCH') {
       await delay(380);

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ShieldCheck, LogIn } from 'lucide-react';
 import { Button, Field } from '../components/ui';
+import { BluejayMark } from '../components/BluejayMark';
 import { useAppStore } from '../store';
 import { refreshBackend } from '../lib/backend';
 
@@ -58,12 +59,10 @@ export function LoginPage() {
     <div className="h-full flex items-center justify-center" style={{ background: 'var(--bg-canvas)' }}>
       <form onSubmit={submit} className="card w-[380px] p-6">
         <div className="flex items-center gap-2 mb-1">
-          <div className="h-8 w-8 rounded-[8px] flex items-center justify-center text-white font-bold" style={{ background: 'var(--accent)' }}>
-            A
-          </div>
+          <BluejayMark size={32} />
           <div>
-            <div className="text-[15px] font-semibold">AgentDesk Enterprise</div>
-            <div className="text-[11px] muted">企业工作 Agent 平台 · 内网客户端</div>
+            <div className="text-[15px] font-semibold">Bluejay Enterprise</div>
+            <div className="text-[11px] muted">企业智能体工作台 · 内网客户端</div>
           </div>
         </div>
         <div className="my-4 flex items-center gap-1.5 text-[11.5px]" style={{ color: 'var(--success)' }}>

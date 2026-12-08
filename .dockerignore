@@ -15,5 +15,7 @@
 
 # 桌面端安装包与参考资料不参与服务端/网关镜像构建
 apps/desktop-client
+dist-release
+data
 reference-demo
 reference-docs

@@ -43,6 +43,11 @@ export interface AppConfig {
   mandateHmacSecret: string;
   seedAdminPassword: string | null;
   otaStorageDir: string;
+  otaGithubRepo: string | null;
+  githubToken: string | null;
+  otaGithubAutoSync: boolean;
+  otaGithubAutoPublish: boolean;
+  otaGithubSyncHours: number;
   corsOrigins: string[];
   bodyLimitBytes: number;
   loginRateLimitMax: number;
@@ -121,6 +126,11 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     mandateHmacSecret,
     seedAdminPassword: env.SEED_ADMIN_PASSWORD?.trim() || null,
     otaStorageDir: path.resolve(env.OTA_STORAGE_DIR ?? path.join(repoRoot, 'data', 'ota')),
+    otaGithubRepo: env.OTA_GITHUB_REPO?.trim() || null,
+    githubToken: env.GITHUB_TOKEN?.trim() || null,
+    otaGithubAutoSync: bool(env.OTA_GITHUB_AUTO_SYNC),
+    otaGithubAutoPublish: bool(env.OTA_GITHUB_AUTO_PUBLISH),
+    otaGithubSyncHours: num(env.OTA_GITHUB_SYNC_HOURS, 6),
     corsOrigins,
     bodyLimitBytes: num(env.BODY_LIMIT_BYTES, 2 * 1024 * 1024),
     loginRateLimitMax: num(env.LOGIN_RATE_LIMIT_MAX, 10),

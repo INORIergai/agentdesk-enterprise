@@ -1,7 +1,21 @@
-# AgentDesk Enterprise — 企业工作 Agent 平台
+# Bluejay Enterprise — 企业智能体工作台
+
+> **Bluejay（蓝松鸦）**：机敏、善用工具、成群协作——这正是企业 AI 员工团队应有的样子。
 
 全内网私有化部署的「AI 员工」平台：控制面 + Web 管理端 + Windows 桌面客户端三端一体。
 面向企业数字化团队，把重复性的 SOP（如课题初审、合同比对、报销稽核）沉淀为**受控、可审计、可审批**的 AI 员工。
+
+## 内置 AI 员工（Manifest 驱动，放入 YAML 即上线）
+
+| Agent | 能力闭环 | 参考设计 |
+|---|---|---|
+| `sfdx-project-reviewer` | 课题初审：材料解析 → 规则核对 → 结论与交付物 | 审批型 SOP |
+| `code-agent` | 代码工程：计划 → 小步修改 → 跑测试 → 失败自愈循环 | Claude Code Loop |
+| `office-agent` | 通用办公：需求拆解 → 检索 → 起草 → 自检 → 修订 | WorkBuddy Loop |
+| `research-analyst` | 资料研究：多源检索 → 交叉验证 → 带引用的研究简报 | 证据链 Loop |
+
+新增员工只需在 `specs/ai-employees/` 放入 `*.manifest.yaml`，控制面启动时自动 seed 入库；
+循环上限、预算与高风险审批边界都在 Manifest 的 `boundaries` 中声明。
 
 > 架构红线与安全边界见 [`AGENTS.md`](./AGENTS.md)；接口契约见 [`docs/API_CONTRACT.md`](./docs/API_CONTRACT.md)；部署与 POC 清单见 [`docs/DEPLOY.md`](./docs/DEPLOY.md)。
 
@@ -24,12 +38,28 @@ powershell -File deploy/init-env.ps1     # 生成随机强密钥 .env，并打�
 docker compose up -d --build             # postgres + redis + control-plane + gateway(Nginx)
 ```
 
-启动后访问 `http://localhost/` 进入管理端。登录账号：
+启动后访问 `http://localhost/` 进入管理端（若 80 端口被占用，例如 Kiri 自身占用 80，请在 `.env` 设置 `GATEWAY_PORT=8080` 后访问 `http://localhost:8080/`）。登录账号：
 
 - `admin@agentdesk.local`（平台管理员）、`dept@agentdesk.local`（部门管理员）、`wangwu@agentdesk.local`（员工）
 - 初始密码均为 `.env` 中的 `SEED_ADMIN_PASSWORD`（`init-env` 会打印）。**POC 后请立即修改。**
 
-桌面端：从 GitHub Release（`desktop-v*`）下载 `AgentDesk-Setup-x.y.z-x64.exe` 安装，在登录页填写控制面地址（如 `http://<工作站IP>`）后用 `wangwu@agentdesk.local` 登录，即可体验「SF/DX 课题初审员」全链路。
+桌面端：从 GitHub Release（`desktop-v*`）下载 `Bluejay-Setup-x.y.z-x64.exe` 安装，在登录页填写控制面地址（如 `http://<工作站IP>`）后用 `wangwu@agentdesk.local` 登录，即可体验「SF/DX 课题初审员」全链路。
+
+### GitHub → 内网 OTA → 桌面端自更新
+
+管理端「客户端发包与 OTA」页新增 **从 GitHub 同步**：
+控制面直接读取仓库 latest Release，下载 `.exe` / `.msi`、`.blockmap` 与 `latest.yml`，校验 SHA512 后写入内网 OTA 源；
+可选择「同步即全量发布」，员工桌面端会在下一次检查（启动 15 秒后、此后每 4 小时）自动下载并静默安装。
+
+也可在 `.env` 开启无人值守轮询：
+
+```ini
+OTA_GITHUB_REPO=owner/bluejay            # 你的仓库
+GITHUB_TOKEN=                             # 公开仓库可留空；私有仓库填只读 token
+OTA_GITHUB_AUTO_SYNC=true                 # 每 N 小时检查一次新 Release
+OTA_GITHUB_AUTO_PUBLISH=false             # true = 同步后自动 100% 发布（谨慎）
+OTA_GITHUB_SYNC_HOURS=6
+```
 
 > 管理端内置两项运维能力：①「用户与权限管理」页可增删用户、分配角色/部门、重置密码（基于 RBAC 的权限分离）；②「模型网关配置」页可在线填写模型网关地址、默认模型与 **API Key**（服务端 AES-256-GCM 加密存储、永不回传明文），保存即时生效，无需改动 `.env` 或重启控制面。
 

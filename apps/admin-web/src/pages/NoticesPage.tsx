@@ -77,7 +77,7 @@ function NoticePreview({
   return (
     <div className="win-mockup">
       <div className="win-titlebar">
-        <span>AgentDesk Enterprise · Windows 11</span>
+        <span>Bluejay Enterprise · Windows 11</span>
         <span className="mono" aria-hidden="true">
           ─　□　✕
         </span>
@@ -149,7 +149,7 @@ function NoticePreview({
             }}
           >
             <div className="text-[10.5px] text-faint mb-0.5">
-              AgentDesk Enterprise · 刚刚
+              Bluejay Enterprise · 刚刚
             </div>
             <div className="font-bold text-[12px] mb-0.5 truncate">{t}</div>
             <div

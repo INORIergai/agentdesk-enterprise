@@ -8,6 +8,7 @@ import {
   bugStatusSchema,
   llmSettingsSchema,
   noticeSchema,
+  otaGithubSyncSchema,
   parseWith,
   passwordResetSchema,
   publishPolicySchema,
@@ -102,6 +103,16 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: AppContext)
       request.ip,
     );
     return reply.status(201).send(release);
+  });
+
+  app.post('/api/admin/releases/sync-github', { preHandler: pa }, async (request, reply) => {
+    const body = parseWith(otaGithubSyncSchema, request.body ?? {});
+    const result = await ctx.ota.syncFromGitHub(
+      body,
+      { id: request.user!.id, name: request.user!.name },
+      request.ip,
+    );
+    return reply.status(result.created ? 201 : 200).send(result);
   });
 
   app.patch('/api/admin/releases/:id/rollout', { preHandler: pa }, async (request, reply) => {

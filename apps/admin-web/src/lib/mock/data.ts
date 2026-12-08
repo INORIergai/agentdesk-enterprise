@@ -124,8 +124,8 @@ export const initialReleases: OtaRelease[] = [
     status: 'rolling_out',
     publishedAt: null,
     createdAt: iso(days(2)),
-    installerName: 'AgentDesk-Setup-1.3.0-rc.1.exe',
-    blockmapName: 'AgentDesk-Setup-1.3.0-rc.1.exe.blockmap',
+    installerName: 'Bluejay-Setup-1.3.0-rc.1.exe',
+    blockmapName: 'Bluejay-Setup-1.3.0-rc.1.exe.blockmap',
   },
   {
     id: 'rel-120',
@@ -141,8 +141,8 @@ export const initialReleases: OtaRelease[] = [
     status: 'published',
     publishedAt: iso(days(18)),
     createdAt: iso(days(20)),
-    installerName: 'AgentDesk-Setup-1.2.0.exe',
-    blockmapName: 'AgentDesk-Setup-1.2.0.exe.blockmap',
+    installerName: 'Bluejay-Setup-1.2.0.exe',
+    blockmapName: 'Bluejay-Setup-1.2.0.exe.blockmap',
   },
   {
     id: 'rel-115',
@@ -158,7 +158,7 @@ export const initialReleases: OtaRelease[] = [
     status: 'rolled_back',
     publishedAt: iso(days(54)),
     createdAt: iso(days(55)),
-    installerName: 'AgentDesk-Setup-1.1.5.exe',
+    installerName: 'Bluejay-Setup-1.1.5.exe',
     blockmapName: null,
   },
 ];
@@ -166,7 +166,7 @@ export const initialReleases: OtaRelease[] = [
 export const initialNotices: BroadcastNotice[] = [
   {
     id: 'notice-1',
-    title: 'AgentDesk v1.3.0-rc.1 灰度试点开启',
+    title: 'Bluejay v1.3.0-rc.1 灰度试点开启',
     content:
       '数字化推进部本周进入 v1.3.0-rc.1 灰度，更新通过内网差分通道推送，如遇异常请从托盘菜单提交脱敏诊断。',
     displayType: 'banner',
@@ -185,7 +185,7 @@ export const initialNotices: BroadcastNotice[] = [
     id: 'notice-2',
     title: '安全提醒：严禁将涉密合同上传至外部公有云工具',
     content:
-      '近期发现个别员工使用外部在线工具处理合同文本。所有涉密与内部资料仅允许在 AgentDesk 内网沙箱中处理，违规行为将进入安全审计。',
+      '近期发现个别员工使用外部在线工具处理合同文本。所有涉密与内部资料仅允许在 Bluejay 内网沙箱中处理，违规行为将进入安全审计。',
     displayType: 'tray',
     severity: 'critical',
     targetScope: 'all',
@@ -649,7 +649,7 @@ const auditSeeds: Array<{
     targetType: 'notice',
     targetId: 'notice-1',
     risk: 'low',
-    detail: { title: 'AgentDesk v1.3.0-rc.1 灰度试点开启', delivered: 28, total: 28 },
+    detail: { title: 'Bluejay v1.3.0-rc.1 灰度试点开启', delivered: 28, total: 28 },
     ago: days(2) + hours(1),
   },
   {
@@ -729,7 +729,7 @@ const auditSeeds: Array<{
     targetType: 'release',
     targetId: 'v1.3.0-rc.1',
     risk: 'high',
-    detail: { installer: 'AgentDesk-Setup-1.3.0-rc.1.exe', sha512Verified: true },
+    detail: { installer: 'Bluejay-Setup-1.3.0-rc.1.exe', sha512Verified: true },
     ago: days(2) + hours(2),
   },
   {
@@ -869,7 +869,7 @@ const auditSeeds: Array<{
     targetType: 'release',
     targetId: 'v1.2.0',
     risk: 'high',
-    detail: { installer: 'AgentDesk-Setup-1.2.0.exe', rollout: 100 },
+    detail: { installer: 'Bluejay-Setup-1.2.0.exe', rollout: 100 },
     ago: days(18),
   },
   {

@@ -210,6 +210,39 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   await registerClientRoutes(app, ctx);
   await registerOtaRoutes(app, ctx);
 
+  // Optional: poll GitHub Releases and push new desktop builds into OTA automatically.
+  // Requires OTA_GITHUB_REPO (+ optional GITHUB_TOKEN); publishing stays opt-in.
+  if (config.otaGithubAutoSync && config.otaGithubRepo) {
+    const syncOnce = async () => {
+      try {
+        const admin = await pool.query<{ id: string; name: string }>(
+          `SELECT id, name FROM accounts
+           WHERE role = 'platform_admin' AND is_active = TRUE
+           ORDER BY created_at LIMIT 1`,
+        );
+        const actor = admin.rows[0];
+        if (!actor) {
+          app.log.warn('ota github auto sync skipped: no active platform admin');
+          return;
+        }
+        const result = await ota.syncFromGitHub(
+          { autoPublish: config.otaGithubAutoPublish },
+          actor,
+        );
+        app.log.info(
+          { created: result.created, version: result.release.version, reason: result.reason },
+          'ota github auto sync finished',
+        );
+      } catch (err) {
+        app.log.warn({ error: (err as Error).message }, 'ota github auto sync failed');
+      }
+    };
+    void syncOnce();
+    const timer = setInterval(() => void syncOnce(), Math.max(1, config.otaGithubSyncHours) * 3_600_000);
+    timer.unref?.();
+    app.addHook('onClose', async () => clearInterval(timer));
+  }
+
   app.addHook('onClose', async () => {
     tasks.close();
     ws.close();

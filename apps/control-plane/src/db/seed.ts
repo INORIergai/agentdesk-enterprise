@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { generatePassword, hashPassword } from '../lib/password.js';
@@ -188,45 +188,54 @@ export async function seedDemoData(
     );
   }
 
-  // AI employee loaded from the canonical spec YAML (single source of truth).
-  const manifestPath = path.join(config.specsDir, 'ai-employees', 'sfdx-project-reviewer.manifest.yaml');
-  const manifestYaml = readFileSync(manifestPath, 'utf8');
-  const manifest = parseYaml(manifestYaml) as {
-    id: string;
-    name: string;
-    version: string;
-    visibility: 'private' | 'department' | 'company';
-    status: 'draft' | 'reviewing' | 'certified' | 'retired';
-    eval?: { accept_mode?: 'off' | 'observe' | 'auto'; golden_dataset_id?: string };
-  };
-  await pool.query(
-    `INSERT INTO ai_employees (
-       employee_key, version, name, visibility, status, accept_mode, owner_id,
-       department_id, manifest_yaml, manifest_json, golden_dataset_id, is_active_release
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,TRUE)
-     ON CONFLICT (employee_key, version) DO NOTHING`,
-    [
-      manifest.id,
-      manifest.version,
-      manifest.name,
-      manifest.visibility,
-      manifest.status,
-      manifest.eval?.accept_mode ?? 'observe',
-      wangwuId,
-      dxDeptId,
-      manifestYaml,
-      JSON.stringify(manifest),
-      manifest.eval?.golden_dataset_id ?? null,
-    ],
-  );
-  await pool.query(
-    `UPDATE ai_employees e SET is_active_release = TRUE
-     WHERE e.employee_key = $1 AND e.version = $2
-       AND NOT EXISTS (
-         SELECT 1 FROM ai_employees a WHERE a.employee_key = $1 AND a.is_active_release = TRUE
-       )`,
-    [manifest.id, manifest.version],
-  );
+  // AI employees loaded from every canonical spec YAML (single source of truth).
+  // Adding a new default agent = dropping a *.manifest.yaml into specs/ai-employees/.
+  const employeesDir = path.join(config.specsDir, 'ai-employees');
+  const manifestFiles = readdirSync(employeesDir)
+    .filter((file) => file.endsWith('.manifest.yaml'))
+    .sort();
+
+  for (const file of manifestFiles) {
+    const manifestYaml = readFileSync(path.join(employeesDir, file), 'utf8');
+    const manifest = parseYaml(manifestYaml) as {
+      id: string;
+      name: string;
+      version: string;
+      visibility: 'private' | 'department' | 'company';
+      status: 'draft' | 'reviewing' | 'certified' | 'retired';
+      eval?: { accept_mode?: 'off' | 'observe' | 'auto'; golden_dataset_id?: string };
+    };
+    if (!manifest?.id || !manifest.version) continue;
+
+    await pool.query(
+      `INSERT INTO ai_employees (
+         employee_key, version, name, visibility, status, accept_mode, owner_id,
+         department_id, manifest_yaml, manifest_json, golden_dataset_id, is_active_release
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,TRUE)
+       ON CONFLICT (employee_key, version) DO NOTHING`,
+      [
+        manifest.id,
+        manifest.version,
+        manifest.name,
+        manifest.visibility,
+        manifest.status,
+        manifest.eval?.accept_mode ?? 'observe',
+        wangwuId,
+        dxDeptId,
+        manifestYaml,
+        JSON.stringify(manifest),
+        manifest.eval?.golden_dataset_id ?? null,
+      ],
+    );
+    await pool.query(
+      `UPDATE ai_employees e SET is_active_release = TRUE
+       WHERE e.employee_key = $1 AND e.version = $2
+         AND NOT EXISTS (
+           SELECT 1 FROM ai_employees a WHERE a.employee_key = $1 AND a.is_active_release = TRUE
+         )`,
+      [manifest.id, manifest.version],
+    );
+  }
 
   // Default company managed policy (only when none has ever been published).
   const companyPolicy = await pool.query(

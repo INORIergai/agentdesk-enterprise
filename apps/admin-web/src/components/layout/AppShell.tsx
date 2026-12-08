@@ -25,6 +25,7 @@ import { useAuthStore } from '../../store/auth';
 import { usePresenceStore } from '../../store/presence';
 import { useUiStore } from '../../store/ui';
 import { cn } from '../../lib/cn';
+import { BluejayMark } from '../brand/BluejayMark';
 
 const NAV_ITEMS = [
   { id: 'overview', path: '/overview', label: '总览大盘', icon: LayoutDashboard },
@@ -74,7 +75,7 @@ export function AppShell() {
 
   const current = NAV_ITEMS.find((n) => location.pathname.startsWith(n.path)) ?? NAV_ITEMS[0];
   useEffect(() => {
-    document.title = `${current.label} · AgentDesk Admin`;
+    document.title = `${current.label} · Bluejay Admin`;
   }, [current.label]);
 
   const openBugs = (bugsQuery.data ?? []).filter((b) => b.status !== 'resolved' && b.status !== 'ignored').length;
@@ -102,28 +103,9 @@ export function AppShell() {
       <aside className="sidebar">
         <div>
           <div className="h-14 px-4 border-b border-line flex items-center gap-2.5">
-            <div
-              className="w-[30px] h-[30px] rounded-lg flex items-center justify-center text-white shrink-0"
-              style={{ background: 'linear-gradient(135deg,#2563EB,#4F46E5)' }}
-              aria-hidden="true"
-            >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M12 2L2 7l10 5 10-5-10-5z" />
-                <path d="M2 17l10 5 10-5" />
-                <path d="M2 12l10 5 10-5" />
-              </svg>
-            </div>
+            <BluejayMark size={30} className="shrink-0" />
             <div className="brand-text min-w-0">
-              <div className="font-bold text-[14px] leading-tight">AgentDesk Admin</div>
+              <div className="font-bold text-[14px] leading-tight">Bluejay Admin</div>
               <div className="mono text-[10.5px] text-faint">内网托管版 v1.3</div>
             </div>
           </div>

@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   FileCheck2,
   PackageOpen,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
   UploadCloud,
@@ -426,6 +427,7 @@ export function OtaPage() {
   });
 
   const [open, setOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
 
   return (
     <>
@@ -436,9 +438,14 @@ export function OtaPage() {
             支持 .blockmap 差分增量更新、SHA512 校验与 latest.yml 指针回滚
           </div>
         </div>
-        <Button variant="primary" onClick={() => setOpen(true)} icon={<UploadCloud size={13} />}>
-          发布新版本
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="surface" onClick={() => setSyncOpen(true)} icon={<RefreshCw size={13} />}>
+            从 GitHub 同步
+          </Button>
+          <Button variant="primary" onClick={() => setOpen(true)} icon={<UploadCloud size={13} />}>
+            发布新版本
+          </Button>
+        </div>
       </div>
 
       {releasesQuery.isLoading ? (
@@ -506,6 +513,18 @@ export function OtaPage() {
             `${release.version} 已发布至内网更新源（${rolloutLabel(release.rolloutPercentage)}）`,
             'success',
           );
+          void queryClient.invalidateQueries({ queryKey: qk.releases });
+          void queryClient.invalidateQueries({ queryKey: qk.overview });
+          void queryClient.invalidateQueries({ queryKey: ['audit'] });
+        }}
+      />
+
+      <GithubSyncDialog
+        open={syncOpen}
+        onClose={() => setSyncOpen(false)}
+        onSynced={(message) => {
+          setSyncOpen(false);
+          toast(message, 'success');
           void queryClient.invalidateQueries({ queryKey: qk.releases });
           void queryClient.invalidateQueries({ queryKey: qk.overview });
           void queryClient.invalidateQueries({ queryKey: ['audit'] });
@@ -758,7 +777,7 @@ function ReleaseDialog({
       <div className="flex flex-col gap-2.5">
         <FilePicker
           label="安装包 installer"
-          hint="AgentDesk-Setup-x64.exe / .msi，最大 500 MB"
+          hint="Bluejay-Setup-x64.exe / .msi，最大 500 MB"
           accept=".exe,.msi"
           file={installer}
           error={errors.installer}
@@ -851,6 +870,135 @@ function ReleaseDialog({
           <ProgressBar value={progress} label="OTA 上传进度" height={6} />
         </div>
       ) : null}
+    </Overlay>
+  );
+}
+
+function GithubSyncDialog({
+  open,
+  onClose,
+  onSynced,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSynced: (message: string) => void;
+}) {
+  const [repo, setRepo] = useState('');
+  const [tag, setTag] = useState('');
+  const [autoPublish, setAutoPublish] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setRepo('');
+      setTag('');
+      setAutoPublish(false);
+      setError(null);
+      setBusy(false);
+    }
+  }, [open]);
+
+  async function submit() {
+    const value = repo.trim();
+    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(value)) {
+      setError('仓库格式必须为 owner/name，例如 libracoder/bluejay');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await adminApi.syncReleaseFromGithub({
+        repo: value,
+        tag: tag.trim() || undefined,
+        channel: 'stable',
+        autoPublish,
+      });
+      if (result.created) {
+        onSynced(
+          `${result.release.version} 已从 GitHub 同步${
+            autoPublish ? '并发布至内网更新源' : '为草稿，可在列表中调整灰度'
+          }`,
+        );
+      } else {
+        onSynced(result.reason ?? 'GitHub 版本已存在，无需重复同步');
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '同步失败，请检查网络与仓库权限');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Overlay
+      open={open}
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      title="从 GitHub Release 同步客户端版本"
+      subtitle="控制面直接拉取安装包并写入内网 OTA 源，员工端随后自动更新"
+      maxWidth={520}
+      footer={
+        <div className="flex justify-end gap-2 ml-auto">
+          <Button variant="surface" onClick={onClose} disabled={busy}>
+            取消
+          </Button>
+          <Button variant="primary" onClick={() => void submit()} loading={busy}>
+            开始同步
+          </Button>
+        </div>
+      }
+    >
+      {error ? <InlineError message={error} /> : null}
+
+      <div className="grid gap-3">
+        <div>
+          <label className="field-label" htmlFor="gh-repo">
+            GitHub 仓库 <span style={{ color: 'var(--danger)' }}>*</span>
+          </label>
+          <input
+            id="gh-repo"
+            className="input mono"
+            placeholder="owner/name，例如 libracoder/bluejay"
+            value={repo}
+            onChange={(e) => setRepo(e.target.value)}
+            disabled={busy}
+            autoComplete="off"
+          />
+          <div className="text-[10.5px] text-faint mt-1">
+            读取该仓库的 latest Release，选取 .exe / .msi、.blockmap 与 latest.yml。
+          </div>
+        </div>
+
+        <div>
+          <label className="field-label" htmlFor="gh-tag">
+            Release Tag（可选）
+          </label>
+          <input
+            id="gh-tag"
+            className="input mono"
+            placeholder="留空则同步最新 Release"
+            value={tag}
+            onChange={(e) => setTag(e.target.value)}
+            disabled={busy}
+            autoComplete="off"
+          />
+        </div>
+
+        <div
+          className="rounded-lg px-3 py-2.5 text-[11.5px] leading-relaxed"
+          style={{ background: 'var(--bg-subtle)' }}
+        >
+          <Checkbox
+            checked={autoPublish}
+            onChange={setAutoPublish}
+            label="同步后立即全量发布（100% 灰度）"
+          />
+          <div className="text-[10.5px] text-faint mt-1">
+            关闭时仅创建草稿，需在版本列表手动调整灰度；桌面端每 4 小时检查一次更新。
+          </div>
+        </div>
+      </div>
     </Overlay>
   );
 }

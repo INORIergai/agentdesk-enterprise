@@ -1,6 +1,6 @@
 appId: com.agentdesk.enterprise.desktop
-productName: AgentDesk Enterprise
-copyright: Copyright © 2026 AgentDesk Enterprise
+productName: Bluejay Enterprise
+copyright: Copyright © 2026 Bluejay Enterprise
 directories:
   output: dist-installer
   buildResources: build
@@ -17,7 +17,7 @@ win:
       arch:
         - x64
   icon: build/icon.ico
-  artifactName: AgentDesk-Setup-${version}-${arch}.${ext}
+  artifactName: Bluejay-Setup-${version}-${arch}.${ext}
 nsis:
   oneClick: false
   perMachine: false
@@ -25,7 +25,7 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: AgentDesk Enterprise
+  shortcutName: Bluejay Enterprise
 publish:
   provider: generic
   url: http://localhost:3001/api/ota/

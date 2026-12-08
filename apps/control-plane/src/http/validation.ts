@@ -33,6 +33,17 @@ export const rolloutSchema = z.object({
   isForceUpdate: z.boolean().default(false),
 });
 
+export const otaGithubSyncSchema = z.object({
+  repo: z
+    .string()
+    .regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/)
+    .optional()
+    .nullable(),
+  tag: z.string().max(200).optional().nullable(),
+  channel: z.enum(['stable', 'beta']).default('stable'),
+  autoPublish: z.boolean().default(false),
+});
+
 export const noticeSchema = z.object({
   title: z.string().min(1).max(200),
   content: z.string().min(1),

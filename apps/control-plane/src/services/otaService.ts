@@ -186,6 +186,189 @@ export class OtaService {
     return mapRelease(res.rows[0]!);
   }
 
+  /**
+   * Pull the latest GitHub Release of a repo and register the Windows installer
+   * as an OTA release. This lets the company workstation fetch new builds from
+   * GitHub without manually re-uploading files into the admin console.
+   */
+  async syncFromGitHub(
+    input: { repo?: string | null; tag?: string | null; channel?: 'stable' | 'beta'; autoPublish?: boolean },
+    actor: { id: string; name: string },
+    ip?: string,
+  ): Promise<{ created: boolean; release: OtaRelease; reason?: string }> {
+    const repo = (input.repo ?? this.config.otaGithubRepo ?? '').trim();
+    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
+      throw badRequest('GITHUB_REPO_INVALID', 'GitHub 仓库格式必须为 owner/name');
+    }
+    const tag = (input.tag ?? '').trim();
+    if (tag && !/^[A-Za-z0-9._/-]+$/.test(tag)) {
+      throw badRequest('GITHUB_TAG_INVALID', 'GitHub tag 含非法字符');
+    }
+
+    const headers: Record<string, string> = {
+      accept: 'application/vnd.github+json',
+      'user-agent': 'bluejay-control-plane',
+      'x-github-api-version': '2022-11-28',
+    };
+    if (this.config.githubToken) headers.authorization = `Bearer ${this.config.githubToken}`;
+
+    type GithubRelease = {
+      tag_name?: string;
+      body?: string;
+      assets?: Array<{
+        id?: number;
+        name?: string;
+        browser_download_url?: string;
+        size?: number;
+      }>;
+    };
+    const listUrl = tag
+      ? `https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`
+      : `https://api.github.com/repos/${repo}/releases?per_page=15`;
+    const metaRes = await fetch(listUrl, { headers, signal: AbortSignal.timeout(20_000) });
+    if (!metaRes.ok) {
+      throw badRequest('GITHUB_SYNC_FAILED', `GitHub Release 读取失败（HTTP ${metaRes.status}）`);
+    }
+    const payload = (await metaRes.json()) as GithubRelease | GithubRelease[];
+    // Without an explicit tag, pick the newest release that actually carries an
+    // installer (admin-only or docs-only releases are skipped).
+    const candidates = Array.isArray(payload) ? payload : [payload];
+    const meta =
+      candidates.find((r) =>
+        (r.assets ?? []).some(
+          (a) => /\.(exe|msi)$/i.test(a.name ?? '') && !/\.blockmap$/i.test(a.name ?? ''),
+        ),
+      ) ?? candidates[0];
+    if (!meta) {
+      throw badRequest('GITHUB_NO_RELEASE', '该仓库没有可同步的 Release');
+    }
+    const assets = (meta.assets ?? []).filter(
+      (a): a is { id?: number; name: string; browser_download_url: string; size?: number } =>
+        Boolean(a.name && a.browser_download_url),
+    );
+    if (assets.length === 0) {
+      throw badRequest('GITHUB_NO_ASSETS', '该 GitHub Release 不含可下载资产');
+    }
+
+    const ymlAsset = assets.find((a) => /^latest.*\.ya?ml$/i.test(a.name));
+    const installerAsset = assets.find(
+      (a) => /\.(exe|msi)$/i.test(a.name) && !/\.blockmap$/i.test(a.name),
+    );
+    if (!installerAsset) {
+      throw badRequest('GITHUB_NO_INSTALLER', 'Release 中未找到 .exe / .msi 安装包');
+    }
+    if ((installerAsset.size ?? 0) > 500 * 1024 * 1024) {
+      throw badRequest('INSTALLER_TOO_LARGE', '安装包超过 500 MB 上限');
+    }
+    const blockmapAsset = assets.find((a) => a.name === `${installerAsset.name}.blockmap`);
+
+    const download = async (asset: {
+      id?: number;
+      name: string;
+      browser_download_url: string;
+    }) => {
+      // Prefer the API asset endpoint: it works on networks where only
+      // api.github.com is reachable (github.com itself may be blocked).
+      const url = asset.id
+        ? `https://api.github.com/repos/${repo}/releases/assets/${asset.id}`
+        : asset.browser_download_url;
+      const res = await fetch(url, {
+        headers: {
+          accept: 'application/octet-stream',
+          'user-agent': 'bluejay-control-plane',
+          ...(this.config.githubToken ? { authorization: `Bearer ${this.config.githubToken}` } : {}),
+        },
+        signal: AbortSignal.timeout(180_000),
+      });
+      if (!res.ok) {
+        throw badRequest('GITHUB_DOWNLOAD_FAILED', `下载 ${asset.name} 失败（HTTP ${res.status}）`);
+      }
+      return Buffer.from(await res.arrayBuffer());
+    };
+
+    let latestYml: UploadPart | undefined;
+    let version = (meta.tag_name ?? '').trim().replace(/^v/i, '');
+    if (ymlAsset) {
+      latestYml = { filename: ymlAsset.name, buffer: await download(ymlAsset) };
+      try {
+        const parsed = YAML.parse(latestYml.buffer.toString('utf8')) as { version?: unknown };
+        if (typeof parsed?.version === 'string' && parsed.version.trim()) {
+          version = parsed.version.trim();
+        }
+      } catch {
+        throw badRequest('LATEST_YML_INVALID', 'GitHub Release 中的 latest.yml 不是合法 YAML');
+      }
+    }
+    if (!VERSION_RE.test(version)) {
+      throw badRequest('VERSION_INVALID', `无法从 Release 解析合法版本号（得到 ${version || '空'}）`);
+    }
+
+    const existing = await this.pool.query<ReleaseRow>(
+      'SELECT * FROM ota_releases WHERE version=$1',
+      [version],
+    );
+    if (existing.rows[0]) {
+      return {
+        created: false,
+        release: mapRelease(existing.rows[0]),
+        reason: `版本 ${version} 已存在，跳过同步`,
+      };
+    }
+
+    const installer: UploadPart = {
+      filename: installerAsset.name,
+      buffer: await download(installerAsset),
+    };
+    const blockmap: UploadPart | undefined = blockmapAsset
+      ? { filename: blockmapAsset.name, buffer: await download(blockmapAsset) }
+      : undefined;
+
+    const release = await this.create(
+      {
+        version,
+        channel: input.channel === 'beta' ? 'beta' : 'stable',
+        releaseNotes: (meta.body ?? '').slice(0, 4000),
+        installer,
+        blockmap,
+        latestYml,
+      },
+      actor,
+      ip,
+    );
+
+    if (input.autoPublish) {
+      const published = await this.updateRollout(
+        release.id,
+        { rolloutPercentage: 100, rolloutDeptIds: [], isForceUpdate: false },
+        actor,
+        ip,
+      );
+      await writeAudit(this.pool, {
+        actorId: actor.id,
+        actorName: actor.name,
+        action: 'ota.github_sync',
+        targetType: 'ota_release',
+        targetId: release.id,
+        riskLevel: 'high',
+        detail: { repo, tag: meta.tag_name ?? tag, version, autoPublish: true },
+        ipAddress: ip,
+      });
+      return { created: true, release: published };
+    }
+
+    await writeAudit(this.pool, {
+      actorId: actor.id,
+      actorName: actor.name,
+      action: 'ota.github_sync',
+      targetType: 'ota_release',
+      targetId: release.id,
+      riskLevel: 'medium',
+      detail: { repo, tag: meta.tag_name ?? tag, version, autoPublish: false },
+      ipAddress: ip,
+    });
+    return { created: true, release };
+  }
+
   async list(): Promise<OtaRelease[]> {
     const res = await this.pool.query<ReleaseRow>('SELECT * FROM ota_releases ORDER BY created_at DESC');
     return res.rows.map(mapRelease);

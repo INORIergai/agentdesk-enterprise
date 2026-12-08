@@ -1,5 +1,6 @@
 import { Moon, Sun, Minus, Square, X } from 'lucide-react';
 import { useAppStore, applyTheme } from '../store';
+import { BluejayMark } from './BluejayMark';
 
 export function TitleBar({ subtitle }: { subtitle?: string }) {
   const theme = useAppStore((s) => s.theme);
@@ -18,13 +19,8 @@ export function TitleBar({ subtitle }: { subtitle?: string }) {
       style={{ background: 'var(--bg-surface)', borderBottom: '1px solid var(--border)', WebkitAppRegion: 'drag' } as React.CSSProperties}
     >
       <div className="flex items-center gap-2">
-        <div
-          className="h-5 w-5 rounded-[6px] flex items-center justify-center text-[11px] font-bold text-white"
-          style={{ background: 'var(--accent)' }}
-        >
-          A
-        </div>
-        <span className="text-[12.5px] font-semibold">AgentDesk Enterprise</span>
+        <BluejayMark size={20} />
+        <span className="text-[12.5px] font-semibold">Bluejay Enterprise</span>
         {subtitle ? <span className="text-[11.5px] muted">{subtitle}</span> : null}
         {mock ? (
           <span className="pill" style={{ background: 'var(--warning-soft)', color: 'var(--warning)' }}>

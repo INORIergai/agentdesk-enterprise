@@ -79,8 +79,16 @@ services:
       SSO_OIDC_ISSUER: ${SSO_OIDC_ISSUER:-}
       SSO_CLIENT_ID: ${SSO_CLIENT_ID:-}
       SSO_CLIENT_SECRET: ${SSO_CLIENT_SECRET:-}
+      # GitHub Release → 内网 OTA 自动同步（管理端也可手动触发）
+      OTA_GITHUB_REPO: ${OTA_GITHUB_REPO:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      OTA_GITHUB_AUTO_SYNC: ${OTA_GITHUB_AUTO_SYNC:-false}
+      OTA_GITHUB_AUTO_PUBLISH: ${OTA_GITHUB_AUTO_PUBLISH:-false}
+      OTA_GITHUB_SYNC_HOURS: ${OTA_GITHUB_SYNC_HOURS:-6}
     volumes:
       - ota_data:/data/ota
+      # 新增 AI 员工只需放入 YAML 后重启控制面，无需重建镜像
+      - ./specs:/repo/specs:ro
     expose:
       - "3001"
     healthcheck:

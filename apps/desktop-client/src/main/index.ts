@@ -125,7 +125,7 @@ function createWindow(): BrowserWindow {
     show: false,
     frame: false,
     backgroundColor: '#F3F5F9',
-    title: 'AgentDesk Enterprise',
+    title: 'Bluejay Enterprise',
     icon: nativeImage.createFromPath(iconPath()),
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
@@ -186,10 +186,10 @@ function showWindow(): void {
 function createTray(): void {
   const image = nativeImage.createFromPath(iconPath()).resize({ width: 16, height: 16 });
   tray = new Tray(image);
-  tray.setToolTip('AgentDesk Enterprise');
+  tray.setToolTip('Bluejay Enterprise');
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: '打开 AgentDesk', click: () => showWindow() },
+      { label: '打开 Bluejay', click: () => showWindow() },
       { type: 'separator' },
       {
         label: '退出',
@@ -375,7 +375,7 @@ if (gotLock) {
     app.setAppUserModelId('com.agentdesk.enterprise.desktop');
     try {
       await bootstrap();
-      log.info(`AgentDesk started (mock=${IS_MOCK}, version=${app.getVersion()})`);
+      log.info(`Bluejay started (mock=${IS_MOCK}, version=${app.getVersion()})`);
     } catch (error) {
       log.error('bootstrap failed', error);
       void bugs.capture(error, 'main');
