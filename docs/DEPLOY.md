@@ -62,7 +62,7 @@ Teams 审批卡片需要企业 Bot 注册，POC 阶段为桩，桌面端/管理�
 无人值守轮询（`.env` 后重启控制面）：
 
 ```ini
-OTA_GITHUB_REPO=owner/bluejay
+OTA_GITHUB_REPO=INORIergai/bluejay
 GITHUB_TOKEN=                 # 私有仓库填只读 token；公开仓库留空即可
 OTA_GITHUB_AUTO_SYNC=true     # 每 OTA_GITHUB_SYNC_HOURS 小时检查一次
 OTA_GITHUB_AUTO_PUBLISH=false # true = 新版本自动 100% 发布

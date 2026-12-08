@@ -54,7 +54,7 @@ docker compose up -d --build             # postgres + redis + control-plane + ga
 也可在 `.env` 开启无人值守轮询：
 
 ```ini
-OTA_GITHUB_REPO=owner/bluejay            # 你的仓库
+OTA_GITHUB_REPO=INORIergai/bluejay            # 你的仓库
 GITHUB_TOKEN=                             # 公开仓库可留空；私有仓库填只读 token
 OTA_GITHUB_AUTO_SYNC=true                 # 每 N 小时检查一次新 Release
 OTA_GITHUB_AUTO_PUBLISH=false             # true = 同步后自动 100% 发布（谨慎）
