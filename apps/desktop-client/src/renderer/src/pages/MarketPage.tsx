@@ -40,10 +40,10 @@ export function MarketPage({ onUse }: { onUse: (employeeKey: string) => void }) 
   return (
     <div className="flex-1 flex min-h-0">
       <div className="flex-1 flex flex-col min-w-0">
-        <div className="px-5 py-3 border-b flex items-center justify-between gap-3" style={{ borderColor: 'var(--border)', background: 'var(--bg-surface)' }}>
+        <div className="px-5 py-3 border-b flex items-center justify-between gap-3" style={{ borderColor: 'var(--border)', background: 'var(--bg-panel)' }}>
           <div>
-            <div className="text-[15px] font-semibold">AI 员工市场</div>
-            <div className="text-[11.5px] muted">公司级 / 部门级 / 个人级三层可见性，按需雇用即可使用</div>
+            <div className="text-[16px] font-semibold">AI 员工市场</div>
+            <div className="text-[12.5px] muted">公司级 / 部门级 / 个人级三层可见性，按需雇用即可使用</div>
           </div>
           <div className="flex items-center gap-2">
             <div className="relative">
@@ -71,7 +71,7 @@ export function MarketPage({ onUse }: { onUse: (employeeKey: string) => void }) 
         <div className="flex-1 overflow-auto p-5">
           {listQ.isLoading ? <Spinner /> : null}
           {!listQ.isLoading && employees.length === 0 ? (
-            <div className="text-[12px] muted text-center py-10">没有匹配的 AI 员工</div>
+            <div className="text-[13px] muted text-center py-10">没有匹配的 AI 员工</div>
           ) : null}
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
             {employees.map((e) => (
@@ -88,9 +88,9 @@ export function MarketPage({ onUse }: { onUse: (employeeKey: string) => void }) 
       </div>
 
       {/* 详情栏 */}
-      <aside className="w-[400px] shrink-0 border-l overflow-auto" style={{ borderColor: 'var(--border)', background: 'var(--bg-surface)' }}>
+      <aside className="w-[400px] shrink-0 border-l overflow-auto" style={{ borderColor: 'var(--border)', background: 'var(--bg-panel)' }}>
         {!selectedKey ? (
-          <div className="h-full flex items-center justify-center text-[12px] muted text-center px-8">
+          <div className="h-full flex items-center justify-center text-[13px] muted text-center px-8">
             选择左侧任一 AI 员工查看完整 Role Manifest、流程、工具边界与评测配置
           </div>
         ) : detailQ.isLoading ? (
@@ -99,14 +99,14 @@ export function MarketPage({ onUse }: { onUse: (employeeKey: string) => void }) 
           <div className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <div className="text-[14px] font-semibold">{active.name}</div>
-                <div className="text-[11px] muted mono">{active.employeeKey} · v{active.version}</div>
+                <div className="text-[15px] font-semibold">{active.name}</div>
+                <div className="text-[12px] muted mono">{active.employeeKey} · v{active.version}</div>
               </div>
               <Pill tone={active.status === 'certified' ? 'success' : active.status === 'reviewing' ? 'warning' : 'muted'}>
                 {STATUS_LABEL[active.status] ?? active.status}
               </Pill>
             </div>
-            <p className="text-[12px] secondary mt-2 leading-relaxed">{active.mission}</p>
+            <p className="text-[13px] secondary mt-2 leading-relaxed">{active.mission}</p>
             <div className="mt-3 flex gap-2">
               <Button variant="primary" className="flex-1" onClick={() => onUse(active.employeeKey)}>
                 <Rocket size={13} /> 在工作台使用
@@ -122,7 +122,7 @@ export function MarketPage({ onUse }: { onUse: (employeeKey: string) => void }) 
             <Section title="执行流程">
               <ol className="flex flex-col gap-1.5">
                 {active.manifest.process.map((p, i) => (
-                  <li key={i} className="text-[11.5px] flex gap-2">
+                  <li key={i} className="text-[12.5px] flex gap-2">
                     <span className="mono shrink-0" style={{ color: 'var(--accent)' }}>{i + 1}.</span>
                     <span>
                       {p.step}
@@ -136,12 +136,12 @@ export function MarketPage({ onUse }: { onUse: (employeeKey: string) => void }) 
             <Section title="工具边界">
               <div className="flex flex-col gap-1">
                 {active.manifest.tools.allow.map((t) => (
-                  <div key={t} className="text-[11px] inline-flex items-center gap-1" style={{ color: 'var(--success)' }}>
+                  <div key={t} className="text-[12px] inline-flex items-center gap-1" style={{ color: 'var(--success)' }}>
                     <ShieldCheck size={11} /> {t}
                   </div>
                 ))}
                 {active.manifest.tools.deny.map((t) => (
-                  <div key={t} className="text-[11px] inline-flex items-center gap-1" style={{ color: 'var(--danger)' }}>
+                  <div key={t} className="text-[12px] inline-flex items-center gap-1" style={{ color: 'var(--danger)' }}>
                     <Lock size={11} /> {t}
                   </div>
                 ))}
@@ -149,7 +149,7 @@ export function MarketPage({ onUse }: { onUse: (employeeKey: string) => void }) 
             </Section>
 
             <Section title="边界约束">
-              <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <div className="grid grid-cols-2 gap-2 text-[12px]">
                 <Meta label="最大循环" value={String(active.manifest.boundaries.max_loops)} />
                 <Meta label="单任务预算" value={`¥${active.manifest.boundaries.budget_per_task_cny}`} />
                 <Meta label="写权限" value={active.manifest.boundaries.write_policy} />
@@ -159,7 +159,7 @@ export function MarketPage({ onUse }: { onUse: (employeeKey: string) => void }) 
 
             {active.manifest.boundaries.approval?.high_risk?.length ? (
               <Section title="高风险审批项">
-                <ul className="list-disc pl-4 text-[11px] secondary">
+                <ul className="list-disc pl-4 text-[12px] secondary">
                   {active.manifest.boundaries.approval.high_risk.map((h) => (
                     <li key={h}>{h}</li>
                   ))}
@@ -168,7 +168,7 @@ export function MarketPage({ onUse }: { onUse: (employeeKey: string) => void }) 
             ) : null}
 
             <Section title="交付物">
-              <ul className="list-disc pl-4 text-[11px] secondary">
+              <ul className="list-disc pl-4 text-[12px] secondary">
                 {active.manifest.deliverables.map((d) => (
                   <li key={d}>{d}</li>
                 ))}
@@ -176,7 +176,7 @@ export function MarketPage({ onUse }: { onUse: (employeeKey: string) => void }) 
             </Section>
 
             <Section title="Role Manifest (YAML)">
-              <pre className="text-[10.5px] leading-relaxed p-2 rounded-[8px] overflow-auto max-h-64 mono" style={{ background: 'var(--bg-muted)' }}>
+              <pre className="text-[12px] leading-relaxed p-2 rounded-[8px] overflow-auto max-h-64 mono" style={{ background: 'var(--bg-muted)' }}>
                 {active.manifestYaml}
               </pre>
             </Section>
@@ -207,20 +207,20 @@ function EmployeeCard({
     >
       <div className="flex items-start justify-between">
         <div className="min-w-0">
-          <div className="text-[13px] font-semibold truncate">{emp.name}</div>
-          <div className="text-[10.5px] muted mono">{emp.employeeKey} · v{emp.version}</div>
+          <div className="text-[14px] font-semibold truncate">{emp.name}</div>
+          <div className="text-[12px] muted mono">{emp.employeeKey} · v{emp.version}</div>
         </div>
         <Pill tone={emp.visibility === 'company' ? 'info' : emp.visibility === 'department' ? 'accent' : 'muted'}>
           <span className="inline-flex items-center gap-1">{visIcon}{emp.visibility === 'company' ? '公司' : emp.visibility === 'department' ? '部门' : '个人'}</span>
         </Pill>
       </div>
-      <p className="text-[11.5px] secondary mt-2 line-clamp-2 h-9">{emp.mission}</p>
+      <p className="text-[12.5px] secondary mt-2 line-clamp-2 h-9">{emp.mission}</p>
       <div className="mt-2 flex items-center justify-between">
         <div className="flex items-center gap-1.5">
           <Pill tone={emp.status === 'certified' ? 'success' : emp.status === 'reviewing' ? 'warning' : 'muted'}>
             {STATUS_LABEL[emp.status] ?? emp.status}
           </Pill>
-          <span className="text-[10.5px] muted">{emp.departmentName}</span>
+          <span className="text-[12px] muted">{emp.departmentName}</span>
         </div>
         <Button
           onClick={(ev) => {
@@ -238,7 +238,7 @@ function EmployeeCard({
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="mt-4">
-      <div className="text-[11px] font-semibold muted uppercase tracking-wide mb-1.5">{title}</div>
+      <div className="text-[12px] font-semibold muted uppercase tracking-wide mb-1.5">{title}</div>
       {children}
     </div>
   );

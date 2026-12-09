@@ -55,60 +55,116 @@ export function LoginPage() {
     }
   }
 
-  return (
-    <div className="h-full flex items-center justify-center" style={{ background: 'var(--bg-canvas)' }}>
-      <form onSubmit={submit} className="card w-[380px] p-6">
-        <div className="flex items-center gap-2 mb-1">
-          <BluejayMark size={32} />
-          <div>
-            <div className="text-[15px] font-semibold">Bluejay Enterprise</div>
-            <div className="text-[11px] muted">企业智能体工作台 · 内网客户端</div>
-          </div>
-        </div>
-        <div className="my-4 flex items-center gap-1.5 text-[11.5px]" style={{ color: 'var(--success)' }}>
-          <ShieldCheck size={13} /> 全内网私有化 · 数据不出企业
-        </div>
+  const badgeStyle = {
+    background: 'var(--bg-surface)',
+    border: '1px solid var(--border)',
+    boxShadow: 'var(--shadow-sm)',
+    color: 'var(--text-secondary)'
+  } as React.CSSProperties;
 
-        <div className="flex flex-col gap-3">
-          <Field label="控制面地址" htmlFor="control-url" hint={info?.mock ? '演示模式忽略此项' : '例如 http://192.168.1.10（网关 :80）或 http://localhost:3001'}>
-            <input
-              id="control-url"
-              className="input mono"
-              value={controlUrl}
-              onChange={(e) => setControlUrl(e.target.value)}
-              placeholder="http://<工作站IP>"
-              autoComplete="off"
-            />
-          </Field>
-          <Field label="企业邮箱" htmlFor="email">
-            <input id="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
-          </Field>
-          <Field label="密码" htmlFor="password">
-            <input
-              id="password"
-              type="password"
-              className="input"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-            />
-          </Field>
-          {error ? <div className="text-[11.5px]" style={{ color: 'var(--danger)' }}>{error}</div> : null}
-          <Button type="submit" variant="primary" disabled={busy || !email || !password}>
-            <LogIn size={14} /> {busy ? '登录中…' : '登录'}
-          </Button>
-          <Button type="button" onClick={sso} disabled={busy}>
-            使用企业 SSO 登录（OIDC）
-          </Button>
+  return (
+    <div className="h-full grid" style={{ gridTemplateColumns: '1.05fr 0.95fr' }}>
+      {/* 品牌区 */}
+      <div
+        className="relative overflow-hidden flex flex-col justify-center gap-4 px-14"
+        style={{
+          borderRight: '1px solid var(--border)',
+          background:
+            'radial-gradient(720px 420px at 20% 12%, var(--mica-a), transparent 60%), radial-gradient(620px 380px at 88% 92%, var(--mica-b), transparent 58%), var(--bg-panel)'
+        }}
+      >
+        <BluejayMark size={440} withBadge={false} className="absolute -right-16 -bottom-20 opacity-[0.08] pointer-events-none" />
+        <div className="text-[12.5px] font-bold tracking-[0.14em] uppercase" style={{ color: 'var(--accent)' }}>
+          Bluejay Enterprise
         </div>
-        {info?.mock ? (
-          <div className="mt-3 text-[10.5px] muted leading-relaxed">
-            演示模式：任意 ≥6 位密码即可登录。控制面地址 {info.controlPlaneUrl || '（模拟）'}。
+        <h1 className="text-[34px] leading-[1.18] font-bold m-0 tracking-tight">
+          企业智能体
+          <br />
+          指挥台
+        </h1>
+        <p className="text-[14.5px] secondary leading-relaxed m-0" style={{ maxWidth: 400 }}>
+          让 AI 员工像团队一样协作：单兵可靠、群体协同、全程可控。
+          <br />
+          全内网私有化部署，数据不出企业。
+        </p>
+        <div className="flex gap-2.5 flex-wrap mt-1">
+          <span className="inline-flex items-center gap-2 text-[12.5px] font-semibold px-3 py-1.5 rounded-full" style={badgeStyle}>
+            🔒 全内网私有化
+          </span>
+          <span className="inline-flex items-center gap-2 text-[12.5px] font-semibold px-3 py-1.5 rounded-full" style={badgeStyle}>
+            🧩 Manifest 驱动
+          </span>
+          <span className="inline-flex items-center gap-2 text-[12.5px] font-semibold px-3 py-1.5 rounded-full" style={badgeStyle}>
+            🛡️ 三层策略管控
+          </span>
+        </div>
+      </div>
+
+      {/* 登录表单 */}
+      <div className="flex items-center justify-center p-10" style={{ background: 'var(--bg-canvas)' }}>
+        <form onSubmit={submit} className="card w-[400px] p-6" style={{ boxShadow: 'var(--shadow-md)' }}>
+          <div className="flex items-center gap-3 mb-4">
+            <div className="avatar av-0" style={{ width: 40, height: 40, fontSize: 13 }}>
+              BJ
+            </div>
+            <div>
+              <div className="text-[16px] font-bold">Bluejay Enterprise</div>
+              <div className="text-[12px] muted">企业智能体工作台 · 内网客户端</div>
+            </div>
           </div>
-        ) : (
-          <div className="mt-3 text-[10.5px] muted">控制面：{info?.controlPlaneUrl}</div>
-        )}
-      </form>
+          <div className="flex items-center gap-1.5 text-[12.5px] font-semibold mb-4" style={{ color: 'var(--success)' }}>
+            <ShieldCheck size={14} /> 全内网私有化 · 数据不出企业
+          </div>
+
+          <div className="flex flex-col gap-3.5">
+            <Field
+              label="控制面地址"
+              htmlFor="control-url"
+              hint={
+                info?.mock
+                  ? '演示模式忽略此项'
+                  : '例如 http://192.168.1.10（网关 :80）或 http://localhost:3001'
+              }
+            >
+              <input
+                id="control-url"
+                className="input mono"
+                value={controlUrl}
+                onChange={(e) => setControlUrl(e.target.value)}
+                placeholder="http://<工作站IP>"
+                autoComplete="off"
+              />
+            </Field>
+            <Field label="企业邮箱" htmlFor="email">
+              <input id="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
+            </Field>
+            <Field label="密码" htmlFor="password">
+              <input
+                id="password"
+                type="password"
+                className="input"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+              />
+            </Field>
+            {error ? <div className="text-[12px]" style={{ color: 'var(--danger)' }}>{error}</div> : null}
+            <Button type="submit" variant="primary" className="w-full mt-1" disabled={busy || !email || !password}>
+              <LogIn size={15} /> {busy ? '登录中…' : '登录'}
+            </Button>
+            <Button type="button" className="w-full" onClick={sso} disabled={busy}>
+              使用企业 SSO 登录（OIDC）
+            </Button>
+          </div>
+          {info?.mock ? (
+            <div className="mt-3.5 text-[11.5px] muted leading-relaxed">
+              演示模式：任意 ≥6 位密码即可登录。控制面地址 {info.controlPlaneUrl || '（模拟）'}。
+            </div>
+          ) : (
+            <div className="mt-3.5 text-[11.5px] muted">控制面：{info?.controlPlaneUrl}</div>
+          )}
+        </form>
+      </div>
     </div>
   );
 }

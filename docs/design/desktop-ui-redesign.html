@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Bluejay Console · UI 重设计预览</title>
+<style>
+  :root,[data-theme='light']{
+    --bg-canvas:#eef2f9;
+    --mica-a:rgba(56,189,248,.14);
+    --mica-b:rgba(37,99,235,.11);
+    --bg-rail:rgba(248,250,253,.82);
+    --bg-panel:#f7f9fd;
+    --bg-surface:#ffffff;
+    --bg-subtle:#eef2f8;
+    --bg-hover:rgba(15,23,42,.045);
+    --border:#e1e8f2;
+    --border-strong:#cbd6e6;
+    --text-primary:#0e1a2f;
+    --text-secondary:#465a73;
+    --text-muted:#657790;
+    --accent:#2563eb; --accent-hover:#1d4ed8;
+    --accent-soft:rgba(37,99,235,.10); --accent-border:rgba(37,99,235,.26);
+    --success:#047857; --success-soft:rgba(4,120,87,.10);
+    --warning:#b45309; --warning-soft:rgba(180,83,9,.12);
+    --danger:#dc2626; --danger-soft:rgba(220,38,38,.10);
+    --code-bg:#0f172a; --code-text:#e2e8f0;
+    --shadow-sm:0 2px 8px -2px rgba(15,23,42,.07),0 1px 2px rgba(15,23,42,.05);
+    --shadow-md:0 12px 30px -8px rgba(15,23,42,.16),0 4px 10px -4px rgba(15,23,42,.06);
+    --shadow-xl:0 28px 70px -18px rgba(15,23,42,.30);
+    color-scheme:light;
+  }
+  [data-theme='dark']{
+    --bg-canvas:#070b14;
+    --mica-a:rgba(56,189,248,.10);
+    --mica-b:rgba(29,78,216,.20);
+    --bg-rail:rgba(13,21,37,.76);
+    --bg-panel:#0c1424;
+    --bg-surface:#111c31;
+    --bg-subtle:#16223a;
+    --bg-hover:rgba(255,255,255,.05);
+    --border:rgba(148,163,184,.14);
+    --border-strong:rgba(148,163,184,.30);
+    --text-primary:#f4f7fb;
+    --text-secondary:#aeb9c9;
+    --text-muted:#8593a8;
+    --accent:#3b82f6; --accent-hover:#60a5fa;
+    --accent-soft:rgba(59,130,246,.16); --accent-border:rgba(96,165,250,.34);
+    --success:#10b981; --success-soft:rgba(16,185,129,.15);
+    --warning:#f59e0b; --warning-soft:rgba(245,158,11,.15);
+    --danger:#ef4444; --danger-soft:rgba(239,68,68,.16);
+    --code-bg:#070b14; --code-text:#e2e8f0;
+    --shadow-sm:0 4px 14px rgba(0,0,0,.38);
+    --shadow-md:0 16px 40px rgba(0,0,0,.52);
+    --shadow-xl:0 30px 80px rgba(0,0,0,.66);
+    color-scheme:dark;
+  }
+
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    font-family:'Segoe UI Variable','Segoe UI',system-ui,-apple-system,sans-serif;
+    font-size:14px;line-height:1.55;
+    color:var(--text-primary);
+    background-color:var(--bg-canvas);
+    background-image:
+      radial-gradient(1200px 640px at 8% -14%,var(--mica-a),transparent 60%),
+      radial-gradient(980px 560px at 102% -6%,var(--mica-b),transparent 56%);
+    background-attachment:fixed;background-repeat:no-repeat;
+    -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+    transition:background-color .25s ease,color .25s ease;
+  }
+  button{font-family:inherit;color:inherit;cursor:pointer;border:none;background:none}
+  ::selection{background:var(--accent);color:#fff}
+  ::-webkit-scrollbar{width:8px;height:8px}
+  ::-webkit-scrollbar-thumb{background:rgba(148,163,184,.4);border-radius:999px;border:2px solid transparent;background-clip:padding-box}
+
+  /* ---------- 预览外壳 ---------- */
+  .stage{min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:18px;padding:24px 18px 40px}
+  .toolbar{
+    display:flex;align-items:center;gap:14px;width:min(1320px,100%);
+    color:var(--text-secondary);font-size:12.5px;
+  }
+  .toolbar .seg{display:inline-flex;gap:2px;padding:3px;background:var(--bg-surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-sm)}
+  .toolbar .seg button{padding:6px 14px;border-radius:7px;font-size:12.5px;font-weight:600;color:var(--text-secondary)}
+  .toolbar .seg button[aria-pressed='true']{background:var(--accent-soft);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent-border)}
+  .toolbar .spacer{flex:1}
+  .toolbar .hint{font-size:12px;color:var(--text-muted)}
+  .tbtn{display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:10px;background:var(--bg-surface);border:1px solid var(--border);box-shadow:var(--shadow-sm);font-size:12.5px;font-weight:600;color:var(--text-primary)}
+
+  .window{
+    width:min(1320px,100%);height:min(860px,calc(100vh - 130px));min-height:640px;
+    display:flex;flex-direction:column;overflow:hidden;
+    border-radius:16px;border:1px solid var(--border-strong);
+    background:var(--bg-canvas);box-shadow:var(--shadow-xl);
+  }
+
+  /* ---------- 标题栏 ---------- */
+  .titlebar{
+    height:44px;flex-shrink:0;display:flex;align-items:center;gap:10px;
+    padding:0 12px 0 14px;background:var(--bg-rail);
+    -webkit-backdrop-filter:blur(20px) saturate(140%);backdrop-filter:blur(20px) saturate(140%);
+    border-bottom:1px solid var(--border);
+  }
+  .brand{display:flex;align-items:center;gap:9px}
+  .brand .name{font-size:13.5px;font-weight:650;letter-spacing:.1px}
+  .crumb{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text-muted);padding-left:6px;margin-left:4px;border-left:1px solid var(--border)}
+  .crumb b{color:var(--text-secondary);font-weight:600}
+  .presence{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--success)}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--success);box-shadow:0 0 0 3px var(--success-soft)}
+  .tb-actions{margin-left:auto;display:flex;align-items:center;gap:2px}
+  .tb-actions button{width:34px;height:28px;display:grid;place-items:center;border-radius:8px;color:var(--text-secondary)}
+  .tb-actions button:hover{background:var(--bg-hover);color:var(--text-primary)}
+  .tb-actions .close:hover{background:var(--danger-soft);color:var(--danger)}
+
+  /* ---------- 主体三栏 ---------- */
+  .body{flex:1;display:flex;min-height:0}
+  .rail{width:264px;flex-shrink:0;display:flex;flex-direction:column;min-height:0;
+    background:var(--bg-rail);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
+    border-right:1px solid var(--border)}
+  .rail-section{padding:12px}
+  .rail-section + .rail-section{border-top:1px solid var(--border);flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+  .sec-head{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;letter-spacing:.04em;
+    text-transform:uppercase;color:var(--text-muted);margin-bottom:8px;padding:0 2px}
+  .sec-head .count{margin-left:auto;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--danger);color:#fff;letter-spacing:0}
+
+  .emp{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:8px 9px;border-radius:10px;
+    position:relative;transition:background .15s ease;margin-bottom:2px}
+  .emp:hover{background:var(--bg-hover)}
+  .emp.active{background:var(--accent-soft)}
+  .emp.active::before{content:"";position:absolute;left:-12px;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:var(--accent)}
+  .avatar{width:34px;height:34px;border-radius:10px;flex-shrink:0;display:grid;place-items:center;
+    font-size:12px;font-weight:700;color:#fff;letter-spacing:.5px;box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 2px 6px rgba(15,23,42,.18)}
+  .av-code{background:linear-gradient(135deg,#3b82f6,#1d4ed8)}
+  .av-office{background:linear-gradient(135deg,#38bdf8,#0284c7)}
+  .av-research{background:linear-gradient(135deg,#8b5cf6,#6d28d9)}
+  .av-sfdx{background:linear-gradient(135deg,#06b6d4,#0e7490)}
+  .emp .txt{min-width:0;flex:1}
+  .emp .nm{display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .emp .meta{font-size:11.5px;color:var(--text-muted);display:flex;align-items:center;gap:6px;margin-top:1px}
+  .emp .meta .mono{font-family:'Cascadia Code',Consolas,monospace;font-size:11px}
+
+  .tasklist{flex:1;min-height:0;overflow:auto;padding-right:2px}
+  .task{width:100%;text-align:left;padding:9px;border-radius:10px;margin-bottom:4px;transition:background .15s ease}
+  .task:hover{background:var(--bg-hover)}
+  .task .row1{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .task .nm{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .task .row2{display:flex;align-items:center;justify-content:space-between;margin-top:3px}
+  .task .time{font-size:11px;color:var(--text-muted)}
+
+  /* ---------- 中栏 ---------- */
+  .center{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg-panel)}
+  .taskhead{height:60px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:0 20px;border-bottom:1px solid var(--border);background:var(--bg-rail);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+  .taskhead .t1{font-size:15px;font-weight:650;display:flex;align-items:center;gap:9px}
+  .taskhead .t2{font-size:12px;color:var(--text-muted);margin-top:1px;max-width:560px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .taskhead .right{display:flex;align-items:center;gap:10px}
+  .linkish{font-size:12px;color:var(--text-muted);display:inline-flex;align-items:center;gap:5px}
+  .linkish:hover{color:var(--accent)}
+
+  .stream{flex:1;overflow:auto;padding:20px 24px;display:flex;flex-direction:column;align-items:center}
+  .stream-inner{width:min(860px,100%);display:flex;flex-direction:column}
+  .stream-label{font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted);margin:0 0 12px 34px}
+
+  /* 时间线 */
+  .steps{position:relative;padding-left:34px}
+  .steps::before{content:"";position:absolute;left:11px;top:8px;bottom:8px;width:2px;border-radius:2px;
+    background:linear-gradient(var(--border-strong),var(--border) 70%,transparent)}
+  .step{position:relative;margin-bottom:12px}
+  .step:last-child{margin-bottom:0}
+  .step .node{position:absolute;left:-32px;top:14px;width:20px;height:20px;border-radius:50%;
+    display:grid;place-items:center;background:var(--bg-surface);border:2px solid var(--border-strong);z-index:1}
+  .step.done .node{border-color:var(--success);background:var(--success);color:#fff}
+  .step.active .node{border-color:var(--accent);color:var(--accent)}
+  .step.active .node::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--accent);animation:pulse 1.8s ease-out infinite}
+  .step.guard .node{border-color:var(--warning);background:var(--warning-soft);color:var(--warning)}
+  .step .cardx{background:var(--bg-surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow-sm);
+    padding:13px 15px;transition:box-shadow .16s ease,transform .16s ease}
+  .step .cardx:hover{box-shadow:var(--shadow-md);transform:translateY(-1px)}
+  .step.active .cardx{border-color:var(--accent-border);box-shadow:0 0 0 3px var(--accent-soft),var(--shadow-sm)}
+  .step.active .cardx::before{content:"";display:block;height:2px;border-radius:2px;margin:-13px -15px 11px;
+    background:linear-gradient(90deg,var(--accent),transparent);animation:progress 1.6s ease infinite}
+  .s-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .s-title{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px}
+  .s-meta{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--text-muted);margin-top:5px}
+  .s-meta .mono{font-family:'Cascadia Code',Consolas,monospace;font-size:11.5px}
+  .s-detail{font-size:12.5px;color:var(--text-secondary);margin-top:8px;line-height:1.6;padding-left:1px}
+
+  /* 审批卡 */
+  .approval{position:relative;margin-top:16px;background:var(--bg-surface);border:1px solid var(--border);
+    border-left:3px solid var(--warning);border-radius:14px;box-shadow:var(--shadow-md);padding:15px 16px}
+  .approval .a-head{display:flex;align-items:center;gap:9px;margin-bottom:8px}
+  .approval .a-title{font-size:14.5px;font-weight:650}
+  .approval .a-body{font-size:13px;color:var(--text-secondary);line-height:1.6}
+  .approval .a-actions{display:flex;gap:9px;margin-top:13px}
+  .approval .impact{display:flex;gap:16px;margin-top:10px;font-size:12px;color:var(--text-muted)}
+  .approval .impact b{color:var(--text-secondary);font-weight:600}
+
+  /* Composer */
+  .composer{flex-shrink:0;padding:14px 20px 18px;border-top:1px solid var(--border);background:var(--bg-panel)}
+  .composer-inner{width:min(860px,100%);margin:0 auto}
+  .attach{display:flex;gap:7px;margin-bottom:9px;flex-wrap:wrap}
+  .composer-box{background:var(--bg-surface);border:1px solid var(--accent-border);border-radius:12px;
+    box-shadow:var(--shadow-md);padding:11px 12px 9px;display:flex;flex-direction:column;gap:8px;transition:border-color .16s ease,box-shadow .16s ease}
+  .composer-box:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft),var(--shadow-md)}
+  .composer-box textarea{border:none;outline:none;resize:none;background:transparent;color:var(--text-primary);
+    font-family:inherit;font-size:14px;line-height:1.55;min-height:56px;max-height:140px}
+  .composer-box textarea::placeholder{color:var(--text-muted)}
+  .composer-bar{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .composer-bar .l{display:flex;align-items:center;gap:6px}
+  .composer-bar .hint{font-size:11.5px;color:var(--text-muted);margin-left:4px}
+
+  /* ---------- 右栏 ---------- */
+  .artifact{width:360px;flex-shrink:0;display:flex;flex-direction:column;min-height:0;
+    background:var(--bg-panel);border-left:1px solid var(--border)}
+  .art-head{height:60px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 18px;border-bottom:1px solid var(--border)}
+  .art-head .t{font-size:14px;font-weight:650;display:flex;align-items:center;gap:8px}
+  .art-body{flex:1;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+  .art-card{background:var(--bg-surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow-sm);overflow:hidden}
+  .art-card .ah{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border-bottom:1px solid var(--border)}
+  .art-card .ah .nm{font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px}
+  .art-card .prev{padding:13px 14px;font-size:12.5px;line-height:1.65;color:var(--text-secondary);max-height:176px;overflow:hidden;
+    background:linear-gradient(180deg,transparent,var(--bg-subtle))}
+  .art-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--text-muted);text-align:center;padding:30px}
+  .watermark{opacity:.16;filter:saturate(.6)}
+  .art-empty .m{font-size:14.5px;font-weight:600;color:var(--text-secondary)}
+
+  /* ---------- 通用 ---------- */
+  .pill{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap;border:1px solid transparent}
+  .pill-accent{background:var(--accent-soft);color:var(--accent);border-color:var(--accent-border)}
+  .pill-success{background:var(--success-soft);color:var(--success);border-color:rgba(4,120,87,.25)}
+  .pill-warning{background:var(--warning-soft);color:var(--warning);border-color:rgba(180,83,9,.3)}
+  .pill-danger{background:var(--danger-soft);color:var(--danger);border-color:rgba(220,38,38,.28)}
+  .pill-muted{background:var(--bg-subtle);color:var(--text-secondary);border-color:var(--border)}
+  .pill .pd{width:6px;height:6px;border-radius:50%;background:currentColor}
+
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:10px;font-size:13px;font-weight:600;
+    padding:8px 14px;transition:transform .12s ease,background .16s ease,box-shadow .16s ease,border-color .16s ease;border:1px solid transparent;white-space:nowrap}
+  .btn:active{transform:scale(.975)}
+  .btn-primary{background:linear-gradient(180deg,#3b82f6,#2563eb);color:#fff;border-color:rgba(29,78,216,.5);box-shadow:0 1px 2px rgba(15,23,42,.2),inset 0 1px 0 rgba(255,255,255,.18)}
+  .btn-primary:hover{background:linear-gradient(180deg,#2563eb,#1d4ed8)}
+  .btn-surface{background:var(--bg-surface);color:var(--text-primary);border-color:var(--border);box-shadow:var(--shadow-sm)}
+  .btn-surface:hover{border-color:var(--border-strong);background:var(--bg-subtle)}
+  .btn-success{background:linear-gradient(180deg,#10b981,#059669);color:#fff;border-color:rgba(5,150,105,.5);box-shadow:0 1px 2px rgba(15,23,42,.18)}
+  .btn-danger-soft{background:var(--danger-soft);color:var(--danger);border-color:rgba(220,38,38,.3)}
+  .btn-sm{font-size:12px;padding:5px 10px;border-radius:8px}
+  .mono{font-family:'Cascadia Code',Consolas,monospace}
+  .muted{color:var(--text-muted)}
+
+  /* ---------- 登录视图 ---------- */
+  .login-wrap{flex:1;display:grid;grid-template-columns:1.05fr .95fr;min-height:0}
+  .login-brand{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:18px;
+    padding:56px 60px;border-right:1px solid var(--border);
+    background:
+      radial-gradient(720px 420px at 20% 12%,var(--mica-a),transparent 60%),
+      radial-gradient(620px 380px at 88% 92%,var(--mica-b),transparent 58%),
+      var(--bg-panel)}
+  .login-brand .wm{position:absolute;right:-60px;bottom:-70px;opacity:.1;pointer-events:none}
+  .login-brand .eyebrow{font-size:12.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+  .login-brand h1{font-size:34px;line-height:1.2;font-weight:700;margin:0;letter-spacing:-.5px}
+  .login-brand p{font-size:14.5px;color:var(--text-secondary);max-width:400px;margin:0;line-height:1.7}
+  .badges{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+  .badge{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;padding:7px 12px;border-radius:999px;
+    background:var(--bg-surface);border:1px solid var(--border);box-shadow:var(--shadow-sm);color:var(--text-secondary)}
+  .login-form-side{display:flex;align-items:center;justify-content:center;padding:40px;background:var(--bg-canvas)}
+  .login-card{width:400px;background:var(--bg-surface);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow-md);padding:26px 26px 24px}
+  .login-card .lh{display:flex;align-items:center;gap:11px;margin-bottom:18px}
+  .login-card .lh .nm{font-size:16px;font-weight:700}
+  .login-card .lh .sb{font-size:12px;color:var(--text-muted)}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:12.5px;font-weight:600;margin-bottom:6px}
+  .field .hint{font-size:11.5px;color:var(--text-muted);margin-top:5px}
+  .inp{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg-surface);
+    color:var(--text-primary);font-size:13.5px;outline:none;transition:border-color .16s ease,box-shadow .16s ease}
+  .inp::placeholder{color:var(--text-muted)}
+  .inp:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .login-card .safe{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--success);margin-bottom:18px}
+
+  @keyframes pulse{0%{transform:scale(.7);opacity:.9}100%{transform:scale(1.9);opacity:0}}
+  @keyframes progress{0%{background-position:0 0}100%{background-position:220px 0}}
+  @media (prefers-reduced-motion:reduce){*{animation-duration:.001ms!important;transition-duration:.001ms!important}}
+  .view{display:none;flex:1;min-height:0}
+  .view.on{display:flex}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="toolbar">
+    <div class="seg" role="tablist">
+      <button id="tab-work" aria-pressed="true">工作台</button>
+      <button id="tab-login" aria-pressed="false">登录页</button>
+    </div>
+    <span class="hint">Bluejay Console · 设计预览（非最终实现）</span>
+    <span class="spacer"></span>
+    <button class="tbtn" id="themeBtn">🌙 切换深色</button>
+  </div>
+
+  <div class="window">
+    <!-- 标题栏 -->
+    <div class="titlebar">
+      <div class="brand">
+        <svg width="24" height="24" viewBox="0 0 256 256" fill="none" aria-label="Bluejay">
+          <defs>
+            <linearGradient id="bg1" x1="24" y1="20" x2="232" y2="236" gradientUnits="userSpaceOnUse"><stop stop-color="#1E293B"/><stop offset=".52" stop-color="#0F172A"/><stop offset="1" stop-color="#0B1222"/></linearGradient>
+            <linearGradient id="co1" x1="80" y1="60" x2="188" y2="184" gradientUnits="userSpaceOnUse"><stop stop-color="#3B82F6"/><stop offset="1" stop-color="#1D4ED8"/></linearGradient>
+            <linearGradient id="sk1" x1="90" y1="68" x2="168" y2="152" gradientUnits="userSpaceOnUse"><stop stop-color="#7DD3FC"/><stop offset="1" stop-color="#38BDF8"/></linearGradient>
+            <linearGradient id="ch1" x1="116" y1="112" x2="158" y2="178" gradientUnits="userSpaceOnUse"><stop stop-color="#F8FAFC"/><stop offset="1" stop-color="#CBD5E1"/></linearGradient>
+          </defs>
+          <rect x="16" y="16" width="224" height="224" rx="52" fill="url(#bg1)"/>
+          <rect x="17.5" y="17.5" width="221" height="221" rx="50.5" stroke="#38BDF8" stroke-opacity=".24" stroke-width="1.5"/>
+          <polygon points="104,148 48,194 68,202 114,162" fill="#0F172A"/><polygon points="104,148 56,184 74,186 112,158" fill="#2563EB"/><polygon points="82,166 56,184 68,186 92,168" fill="#38BDF8"/>
+          <polygon points="154,112 164,140 144,174 114,178 96,158 122,124" fill="url(#ch1)"/><polygon points="144,174 114,178 96,158 124,158" fill="#E2E8F0"/>
+          <polygon points="142,108 106,122 86,154 128,148" fill="url(#co1)"/><polygon points="134,118 96,136 86,154 120,148" fill="url(#sk1)"/>
+          <polygon points="128,148 86,154 74,174 116,166" fill="#0F172A"/><polygon points="118,144 92,152 84,162 112,156" fill="#F8FAFC" opacity=".92"/>
+          <polygon points="142,74 102,46 122,78" fill="#1D4ED8"/><polygon points="148,72 118,40 132,76" fill="#2563EB"/><polygon points="154,74 134,46 144,78" fill="#38BDF8"/>
+          <polygon points="126,82 152,70 176,84 172,108 148,118 122,108" fill="#2563EB"/><polygon points="152,70 176,84 156,88 138,78" fill="#38BDF8"/>
+          <polygon points="172,94 156,92 142,104 152,116 170,108" fill="#F8FAFC"/><polygon points="142,104 132,108 146,124 162,118 152,114" fill="#0F172A"/>
+          <polygon points="174,85 208,97 173,99" fill="#0F172A"/><polygon points="173,99 200,99 172,106" fill="#334155"/>
+          <circle cx="158" cy="92" r="4.6" fill="#0F172A"/><circle cx="159.6" cy="90.4" r="1.6" fill="#F8FAFC"/>
+        </svg>
+        <span class="name">Bluejay Enterprise</span>
+      </div>
+      <div class="crumb"><b>工作台</b> · 智能体指挥台</div>
+      <div class="tb-actions">
+        <span class="presence" style="margin-right:6px"><span class="dot"></span>已连接</span>
+        <button title="切换主题">🌙</button>
+        <button title="最小化">—</button>
+        <button title="最大化">▢</button>
+        <button class="close" title="关闭">✕</button>
+      </div>
+    </div>
+
+    <!-- ================= 工作台视图 ================= -->
+    <div class="view on" id="view-work">
+      <div class="body">
+        <!-- 左栏 -->
+        <aside class="rail">
+          <div class="rail-section">
+            <div class="sec-head">我的 AI 员工</div>
+            <button class="emp active">
+              <div class="avatar av-code">CO</div>
+              <div class="txt">
+                <div class="nm">代码工程师 <span class="pill pill-muted" style="font-size:10px;padding:1px 6px">公司</span></div>
+                <div class="meta"><span class="mono">v1.1.0</span> · 运行中</div>
+              </div>
+            </button>
+            <button class="emp">
+              <div class="avatar av-office">OF</div>
+              <div class="txt">
+                <div class="nm">办公助理 <span class="pill pill-muted" style="font-size:10px;padding:1px 6px">公司</span></div>
+                <div class="meta"><span class="mono">v1.1.0</span> · 空闲</div>
+              </div>
+            </button>
+            <button class="emp">
+              <div class="avatar av-research">RE</div>
+              <div class="txt">
+                <div class="nm">研究分析师 <span class="pill pill-muted" style="font-size:10px;padding:1px 6px">公司</span></div>
+                <div class="meta"><span class="mono">v1.1.0</span> · 空闲</div>
+              </div>
+            </button>
+            <button class="emp">
+              <div class="avatar av-sfdx">SF</div>
+              <div class="txt">
+                <div class="nm">SF/DX 初审员 <span class="pill pill-muted" style="font-size:10px;padding:1px 6px">部门</span></div>
+                <div class="meta"><span class="mono">v1.0.0</span> · 空闲</div>
+              </div>
+            </button>
+          </div>
+          <div class="rail-section">
+            <div class="sec-head">后台任务收件箱 <span class="count">2 待审批</span></div>
+            <div class="tasklist">
+              <button class="task" style="background:var(--bg-hover)">
+                <div class="row1"><span class="nm">代码工程师</span><span class="pill pill-warning"><span class="pd"></span>待审批</span></div>
+                <div class="row2"><span class="time">刚刚 · 高风险回写</span></div>
+              </button>
+              <button class="task">
+                <div class="row1"><span class="nm">SF/DX 初审员</span><span class="pill pill-accent"><span class="pd"></span>执行中</span></div>
+                <div class="row2"><span class="time">2 分钟前</span></div>
+              </button>
+              <button class="task">
+                <div class="row1"><span class="nm">研究分析师</span><span class="pill pill-success"><span class="pd"></span>已完成</span></div>
+                <div class="row2"><span class="time">今天 09:12</span></div>
+              </button>
+              <button class="task">
+                <div class="row1"><span class="nm">办公助理</span><span class="pill pill-muted"><span class="pd"></span>已取消</span></div>
+                <div class="row2"><span class="time">昨天 17:40</span></div>
+              </button>
+            </div>
+          </div>
+        </aside>
+
+        <!-- 中栏 -->
+        <main class="center">
+          <div class="taskhead">
+            <div>
+              <div class="t1">代码工程师 <span class="pill pill-accent"><span class="pd"></span>执行中</span></div>
+              <div class="t2">为 monorepo 增加一键发布脚本，并修复 CI 的 pnpm 版本冲突</div>
+            </div>
+            <div class="right">
+              <button class="linkish">收起交付物 ›</button>
+            </div>
+          </div>
+
+          <div class="stream">
+            <div class="stream-inner">
+              <div class="stream-label">执行时间线</div>
+              <div class="steps">
+                <div class="step done">
+                  <div class="node">✓</div>
+                  <div class="cardx">
+                    <div class="s-head">
+                      <div class="s-title">repo-index-and-plan</div>
+                      <span class="pill pill-success"><span class="pd"></span>完成</span>
+                    </div>
+                    <div class="s-meta"><span class="mono">1.2s</span><span>·</span><span class="mono">¥0.03</span><span>·</span><span>索引 1,284 个文件，生成 6 步计划</span></div>
+                  </div>
+                </div>
+                <div class="step active">
+                  <div class="node"></div>
+                  <div class="cardx">
+                    <div class="s-head">
+                      <div class="s-title">workspace-patch</div>
+                      <span class="pill pill-accent"><span class="pd"></span>执行中</span>
+                    </div>
+                    <div class="s-meta"><span class="mono">8.6s</span><span>·</span><span class="mono">¥0.11</span><span>·</span><span>修改 3 个文件</span></div>
+                    <div class="s-detail">· .github/workflows/release-dual.yml<br>· scripts/release.sh<br>· package.json</div>
+                  </div>
+                </div>
+                <div class="step">
+                  <div class="node"></div>
+                  <div class="cardx">
+                    <div class="s-head">
+                      <div class="s-title">cli-run-tests</div>
+                      <span class="pill pill-muted"><span class="pd"></span>等待</span>
+                    </div>
+                    <div class="s-meta"><span class="muted">待执行 · 将运行 pnpm -r test</span></div>
+                  </div>
+                </div>
+                <div class="step">
+                  <div class="node"></div>
+                  <div class="cardx">
+                    <div class="s-head">
+                      <div class="s-title">self-heal-loop</div>
+                      <span class="pill pill-muted"><span class="pd"></span>等待</span>
+                    </div>
+                    <div class="s-meta"><span class="muted">最多 10 轮自愈</span></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="approval">
+                <div class="a-head">
+                  <span class="pill pill-warning"><span class="pd"></span>等待人工审批</span>
+                  <span class="muted" style="font-size:12px">高风险操作 · 回写代码仓库</span>
+                </div>
+                <div class="a-title">批准 workspace-patch 写入？</div>
+                <div class="a-body">将对 3 个文件执行写入并提交到工作区分支 <span class="mono">feat/release-script</span>。此操作会影响构建流水线。</div>
+                <div class="impact"><span>影响文件 <b>3</b></span><span>风险等级 <b style="color:var(--warning)">高</b></span><span>回滚 <b>可回滚</b></span></div>
+                <div class="a-actions">
+                  <button class="btn btn-success">✓ 批准并继续</button>
+                  <button class="btn btn-danger-soft">驳回</button>
+                  <button class="btn btn-surface btn-sm" style="margin-left:auto">查看变更详情</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="composer">
+            <div class="composer-inner">
+              <div class="attach">
+                <span class="pill pill-accent">📎 需求说明.md <span style="opacity:.6">×</span></span>
+                <span class="pill pill-accent">📎 release-spec.yaml <span style="opacity:.6">×</span></span>
+              </div>
+              <div class="composer-box">
+                <textarea placeholder="描述任务目标，或从资源管理器拖入授权目录内的文件…"></textarea>
+                <div class="composer-bar">
+                  <div class="l">
+                    <button class="btn btn-surface btn-sm">📎 附件</button>
+                    <span class="hint">Enter 执行 · Shift+Enter 换行</span>
+                  </div>
+                  <button class="btn btn-primary">▶ 执行</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </main>
+
+        <!-- 右栏 -->
+        <aside class="artifact">
+          <div class="art-head">
+            <div class="t">交付物</div>
+            <span class="pill pill-muted">1</span>
+          </div>
+          <div class="art-body">
+            <div class="art-card">
+              <div class="ah">
+                <div class="nm">变更报告.md</div>
+                <button class="btn btn-surface btn-sm">导出</button>
+              </div>
+              <div class="prev"># 发布脚本变更报告<br><br>本次共调整 3 个文件，新增一键发布脚本，修复 CI 中 pnpm 版本冲突。所有测试通过，可进入灰度发布…</div>
+            </div>
+            <div class="art-empty">
+              <svg class="watermark" width="120" height="120" viewBox="0 0 256 256" fill="none">
+                <polygon points="142,108 106,122 86,154 128,148" fill="#2563EB"/><polygon points="154,112 164,140 144,174 114,178 96,158 122,124" fill="#CBD5E1"/>
+                <polygon points="126,82 152,70 176,84 172,108 148,118 122,108" fill="#2563EB"/><polygon points="174,85 208,97 173,99" fill="#0F172A"/>
+              </svg>
+              <div class="m">任务完成后交付物将出现在这里</div>
+              <div style="font-size:12.5px">支持 Markdown 预览与一键导出到授权目录</div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <!-- ================= 登录视图 ================= -->
+    <div class="view" id="view-login">
+      <div class="login-wrap">
+        <div class="login-brand">
+          <svg class="wm" width="440" height="440" viewBox="0 0 256 256" fill="none">
+            <polygon points="104,148 48,194 68,202 114,162" fill="#0F172A"/><polygon points="104,148 56,184 74,186 112,158" fill="#2563EB"/>
+            <polygon points="154,112 164,140 144,174 114,178 96,158 122,124" fill="#CBD5E1"/><polygon points="142,108 106,122 86,154 128,148" fill="#2563EB"/>
+            <polygon points="134,118 96,136 86,154 120,148" fill="#38BDF8"/><polygon points="126,82 152,70 176,84 172,108 148,118 122,108" fill="#2563EB"/>
+            <polygon points="152,70 176,84 156,88 138,78" fill="#38BDF8"/><polygon points="174,85 208,97 173,99" fill="#0F172A"/>
+          </svg>
+          <div class="eyebrow">Bluejay Enterprise</div>
+          <h1>企业智能体<br>指挥台</h1>
+          <p>让 AI 员工像团队一样协作：单兵可靠、群体协同、全程可控。<br>全内网私有化部署，数据不出企业。</p>
+          <div class="badges">
+            <span class="badge">🔒 全内网私有化</span>
+            <span class="badge">🧩 Manifest 驱动</span>
+            <span class="badge">🛡️ 三层策略管控</span>
+          </div>
+        </div>
+        <div class="login-form-side">
+          <form class="login-card" onsubmit="return false">
+            <div class="lh">
+              <div class="avatar av-code" style="width:40px;height:40px;font-size:13px">BJ</div>
+              <div>
+                <div class="nm">Bluejay Enterprise</div>
+                <div class="sb">企业智能体工作台 · 内网客户端</div>
+              </div>
+            </div>
+            <div class="safe">✓ 全内网私有化 · 数据不出企业</div>
+            <div class="field">
+              <label>控制面地址</label>
+              <input class="inp mono" value="http://WME-L102304:8080" />
+              <div class="hint">例如 http://192.168.1.10（网关 :80）或 http://localhost:3001</div>
+            </div>
+            <div class="field">
+              <label>企业邮箱</label>
+              <input class="inp" value="wangwu@agentdesk.local" />
+            </div>
+            <div class="field">
+              <label>密码</label>
+              <input class="inp" type="password" value="demo-pass" />
+            </div>
+            <button class="btn btn-primary" style="width:100%;margin-top:4px">→ 登录</button>
+            <button class="btn btn-surface" style="width:100%;margin-top:9px">使用企业 SSO 登录（OIDC）</button>
+            <div class="hint" style="margin-top:14px;font-size:11.5px;color:var(--text-muted)">控制面：http://WME-L102304:8080</div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const root = document.documentElement;
+  const btn = document.getElementById('themeBtn');
+  btn.addEventListener('click', () => {
+    const dark = root.getAttribute('data-theme') === 'dark';
+    root.setAttribute('data-theme', dark ? 'light' : 'dark');
+    btn.textContent = dark ? '🌙 切换深色' : '☀️ 切换浅色';
+  });
+  const tw = document.getElementById('tab-work'), tl = document.getElementById('tab-login');
+  const vw = document.getElementById('view-work'), vl = document.getElementById('view-login');
+  function show(work){
+    tw.setAttribute('aria-pressed', work); tl.setAttribute('aria-pressed', !work);
+    vw.classList.toggle('on', work); vl.classList.toggle('on', !work);
+    const crumb = document.querySelector('.crumb');
+    if(crumb) crumb.innerHTML = work ? '<b>工作台</b> · 智能体指挥台' : '<b>登录</b> · 企业智能体工作台';
+  }
+  tw.addEventListener('click', () => show(true));
+  tl.addEventListener('click', () => show(false));
+</script>
+</body>
+</html>

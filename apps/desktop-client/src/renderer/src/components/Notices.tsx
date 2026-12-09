@@ -17,7 +17,7 @@ export function NoticeLayer() {
       {banners.map((n) => (
         <div
           key={n.id}
-          className="flex items-start gap-2 px-3 py-2 text-[12px]"
+          className="flex items-start gap-2 px-3 py-2 text-[13px]"
           style={{
             background: n.severity === 'critical' ? 'var(--danger-soft)' : n.severity === 'warning' ? 'var(--warning-soft)' : 'var(--accent-soft)',
             color: n.severity === 'critical' ? 'var(--danger)' : n.severity === 'warning' ? 'var(--warning)' : 'var(--accent)',
@@ -41,9 +41,9 @@ export function NoticeLayer() {
           <div className="card w-[460px] p-5" role="dialog" aria-modal="true">
             <div className="flex items-center gap-2 mb-2">
               <AlertTriangle size={16} style={{ color: 'var(--warning)' }} />
-              <h2 className="text-[14px] font-semibold">{modal.title}</h2>
+              <h2 className="text-[15px] font-semibold">{modal.title}</h2>
             </div>
-            <p className="text-[12.5px] secondary leading-relaxed">{modal.content}</p>
+            <p className="text-[13.5px] secondary leading-relaxed">{modal.content}</p>
             <div className="mt-4 flex justify-end">
               <Button variant="primary" onClick={() => openModal(null)}>
                 我知道了

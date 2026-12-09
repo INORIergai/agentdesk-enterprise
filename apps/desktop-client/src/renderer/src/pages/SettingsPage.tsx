@@ -22,15 +22,15 @@ export function SettingsPage() {
   const [section, setSection] = useState<Section>('connectors');
   return (
     <div className="flex-1 flex min-h-0">
-      <aside className="w-[200px] shrink-0 border-r p-2" style={{ borderColor: 'var(--border)', background: 'var(--bg-surface)' }}>
-        <div className="text-[11px] font-semibold muted px-2 py-1.5">设置</div>
+      <aside className="w-[208px] shrink-0 border-r p-2" style={{ borderColor: 'var(--border)', background: 'var(--bg-rail)' }}>
+        <div className="text-[12px] font-semibold muted px-2 py-1.5">设置</div>
         {NAV.map((n) => {
           const Icon = n.icon;
           return (
             <button
               key={n.key}
               onClick={() => setSection(n.key)}
-              className={cn('w-full text-left px-2.5 py-2 rounded-[8px] text-[12px] flex items-center gap-2', section === n.key && 'font-semibold')}
+              className={cn('w-full text-left px-2.5 py-2 rounded-[8px] text-[13px] flex items-center gap-2', section === n.key && 'font-semibold')}
               style={{ background: section === n.key ? 'var(--accent-soft)' : 'transparent', color: section === n.key ? 'var(--accent)' : 'var(--text-secondary)' }}
             >
               <Icon size={13} /> {n.label}
@@ -54,8 +54,8 @@ export function SettingsPage() {
 function Panel({ title, desc, children }: { title: string; desc?: string; children: React.ReactNode }) {
   return (
     <div className="max-w-4xl">
-      <div className="text-[14px] font-semibold">{title}</div>
-      {desc ? <div className="text-[11.5px] muted mt-0.5 mb-3">{desc}</div> : <div className="mb-3" />}
+      <div className="text-[15px] font-semibold">{title}</div>
+      {desc ? <div className="text-[12.5px] muted mt-0.5 mb-3">{desc}</div> : <div className="mb-3" />}
       {children}
     </div>
   );
@@ -70,11 +70,11 @@ function Connectors() {
         {(q.data ?? []).map((c) => (
           <div key={c.id} className="card p-3 flex items-center justify-between">
             <div>
-              <div className="text-[12.5px] font-medium flex items-center gap-2">
+              <div className="text-[13.5px] font-medium flex items-center gap-2">
                 {c.name}
                 {c.mock ? <Pill tone="warning">模拟 · 未配置真实地址</Pill> : null}
               </div>
-              <div className="text-[11px] muted mono mt-0.5">{c.toolKey} · {c.transportType} · {c.endpointOrCmd}</div>
+              <div className="text-[12px] muted mono mt-0.5">{c.toolKey} · {c.transportType} · {c.endpointOrCmd}</div>
             </div>
             <div className="flex items-center gap-2">
               <Pill tone={c.riskLevel === 'high' ? 'danger' : c.riskLevel === 'medium' ? 'warning' : 'success'}>{c.riskLevel}</Pill>
@@ -96,18 +96,18 @@ function Skills() {
         {(q.data ?? []).map((s) => (
           <div key={s.id} className="card p-3">
             <div className="flex items-center justify-between">
-              <div className="text-[12.5px] font-medium">{s.name}</div>
+              <div className="text-[13.5px] font-medium">{s.name}</div>
               <Pill tone={s.status === 'certified' ? 'success' : s.status === 'reviewing' ? 'warning' : 'muted'}>{s.status}</Pill>
             </div>
-            <div className="text-[10.5px] muted mono mt-0.5">{s.skillKey}@{s.version}</div>
-            <div className="mt-1.5 flex items-center gap-2 text-[10.5px]">
+            <div className="text-[12px] muted mono mt-0.5">{s.skillKey}@{s.version}</div>
+            <div className="mt-1.5 flex items-center gap-2 text-[12px]">
               <Pill tone={s.riskLevel === 'high' ? 'danger' : s.riskLevel === 'medium' ? 'warning' : 'success'}>风险 {s.riskLevel}</Pill>
               <Pill tone={s.securityScanStatus === 'passed' ? 'success' : s.securityScanStatus === 'failed' ? 'danger' : 'warning'}>
                 安全扫描 {s.securityScanStatus}
               </Pill>
             </div>
             {s.requiredMcpKeys.length ? (
-              <div className="text-[10.5px] muted mt-1">依赖 MCP：{s.requiredMcpKeys.join('、')}</div>
+              <div className="text-[12px] muted mt-1">依赖 MCP：{s.requiredMcpKeys.join('、')}</div>
             ) : null}
           </div>
         ))}
@@ -130,8 +130,8 @@ function Plugins() {
         {items.map((it) => (
           <div key={it.name} className="card p-3 flex items-center justify-between">
             <div>
-              <div className="text-[12.5px] font-medium mono">{it.name}</div>
-              <div className="text-[11px] muted mt-0.5">{it.desc}</div>
+              <div className="text-[13.5px] font-medium mono">{it.name}</div>
+              <div className="text-[12px] muted mt-0.5">{it.desc}</div>
             </div>
             <Pill tone="accent">{it.kind}</Pill>
           </div>
@@ -158,10 +158,10 @@ function Workspace() {
   return (
     <Panel title="工作目录授权" desc="AI 员工仅能读取已授权目录；所有产物写入固定子目录 _agent_output/，不会污染其他文件。">
       <div className="flex flex-col gap-2">
-        {folders.length === 0 ? <div className="text-[12px] muted">尚未授权任何目录</div> : null}
+        {folders.length === 0 ? <div className="text-[13px] muted">尚未授权任何目录</div> : null}
         {folders.map((f) => (
           <div key={f} className="card p-3 flex items-center justify-between">
-            <div className="mono text-[11.5px] truncate">{f}</div>
+            <div className="mono text-[12.5px] truncate">{f}</div>
             <button className="p-1.5 rounded hover:bg-[var(--danger-soft)]" onClick={() => revoke(f)} aria-label="撤销授权">
               <Trash2 size={13} />
             </button>
@@ -170,10 +170,10 @@ function Workspace() {
         <Button className="w-fit" onClick={add}>
           <Plus size={13} /> 授权新目录
         </Button>
-        <div className="text-[11px] muted mt-1">
+        <div className="text-[12px] muted mt-1">
           产物统一写入：<span className="mono">&lt;授权目录&gt;/_agent_output/</span>
         </div>
-        {msg ? <div className="text-[11px]" style={{ color: 'var(--success)' }}>{msg}</div> : null}
+        {msg ? <div className="text-[12px]" style={{ color: 'var(--success)' }}>{msg}</div> : null}
         <button className="hidden" onClick={() => setMsg('')} aria-hidden />
       </div>
     </Panel>
@@ -188,12 +188,12 @@ function BrowserAllowlist() {
     <Panel title="浏览器域名白名单" desc="本地浏览器沙箱仅能访问以下内网域名；公司托管策略锁定项客户端不可修改。">
       <div className="card p-3">
         {locked ? (
-          <div className="mb-2 inline-flex items-center gap-1 text-[11px]" style={{ color: 'var(--warning)' }}>
+          <div className="mb-2 inline-flex items-center gap-1 text-[12px]" style={{ color: 'var(--warning)' }}>
             <ShieldCheck size={12} /> 该项由公司托管策略强制锁定
           </div>
         ) : null}
         <div className="flex flex-wrap gap-1.5">
-          {domains.length === 0 ? <span className="text-[12px] muted">未配置白名单</span> : null}
+          {domains.length === 0 ? <span className="text-[13px] muted">未配置白名单</span> : null}
           {domains.map((d) => (
             <Pill key={d} tone={locked ? 'muted' : 'accent'}>{d}</Pill>
           ))}
@@ -225,7 +225,7 @@ function Usage() {
         <Stat label="累计成本" value={`¥${data.totalCostCny.toFixed(2)}`} />
       </div>
       <div className="card p-3 mb-3">
-        <div className="text-[11.5px] font-medium secondary mb-2">近 21 周活跃热力图</div>
+        <div className="text-[12.5px] font-medium secondary mb-2">近 21 周活跃热力图</div>
         <div className="flex flex-wrap gap-1" style={{ maxWidth: 520 }}>
           {data.heatmap.map((d) => {
             const t = d.count / maxCount;
@@ -241,7 +241,7 @@ function Usage() {
         </div>
       </div>
       <div className="card p-3">
-        <div className="text-[11.5px] font-medium secondary mb-2">近 14 天成本趋势</div>
+        <div className="text-[12.5px] font-medium secondary mb-2">近 14 天成本趋势</div>
         <div className="flex items-end gap-1 h-24">
           {data.trend.map((d) => (
             <div key={d.day} className="flex-1 flex flex-col items-center justify-end" title={`${d.day}: ¥${d.costCny.toFixed(2)} · ${d.tokens} tok`}>
@@ -257,8 +257,8 @@ function Usage() {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="card px-3 py-2 flex-1">
-      <div className="text-[10.5px] muted">{label}</div>
-      <div className="text-[18px] font-semibold">{value}</div>
+      <div className="text-[12px] muted">{label}</div>
+      <div className="text-[20px] font-semibold">{value}</div>
     </div>
   );
 }
@@ -290,10 +290,10 @@ function About() {
 
       <div className="card p-4 mt-3">
         <div className="flex items-center justify-between">
-          <div className="text-[12.5px] font-medium">更新状态</div>
+          <div className="text-[13.5px] font-medium">更新状态</div>
           <Button onClick={check}>检查更新</Button>
         </div>
-        <div className="text-[11.5px] muted mt-2">
+        <div className="text-[12.5px] muted mt-2">
           当前：{status ? labelForUpdate(status.state) : '未知'}
           {status?.version ? ` · 最新 ${status.version}` : ''}
         </div>
@@ -310,7 +310,7 @@ function About() {
       </div>
 
       <div className="card p-4 mt-3">
-        <div className="text-[12.5px] font-medium mb-2">本地工具健康</div>
+        <div className="text-[13.5px] font-medium mb-2">本地工具健康</div>
         <div className="flex gap-2">
           <HealthPill label="文件系统" s={health?.filesystem} />
           <HealthPill label="浏览器" s={health?.playwright} />
@@ -323,7 +323,7 @@ function About() {
 
 function Row({ k, v }: { k: string; v: string }) {
   return (
-    <div className="flex items-center justify-between text-[12px]">
+    <div className="flex items-center justify-between text-[13px]">
       <span className="muted">{k}</span>
       <span className="mono">{v}</span>
     </div>

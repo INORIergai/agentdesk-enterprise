@@ -96,8 +96,8 @@ export function StudioPage() {
     <div className="flex-1 flex flex-col min-h-0">
       <div className="px-5 py-3 border-b flex items-center justify-between" style={{ borderColor: 'var(--border)', background: 'var(--bg-surface)' }}>
         <div>
-          <div className="text-[15px] font-semibold">构建中心 · AI 员工工坊</div>
-          <div className="text-[11.5px] muted">以强类型 Role Manifest 定义员工，支持表单 / YAML 双模编辑与本地试运行</div>
+          <div className="text-[16px] font-semibold">构建中心 · AI 员工工坊</div>
+          <div className="text-[12.5px] muted">以强类型 Role Manifest 定义员工，支持表单 / YAML 双模编辑与本地试运行</div>
         </div>
         <div className="flex items-center gap-2">
           <div className="inline-flex rounded-[8px] p-0.5" style={{ background: 'var(--bg-muted)' }}>
@@ -105,7 +105,7 @@ export function StudioPage() {
               <button
                 key={v}
                 onClick={() => switchView(v)}
-                className="px-3 py-1 rounded-[6px] text-[12px] font-medium"
+                className="px-3 py-1 rounded-[6px] text-[13px] font-medium"
                 style={view === v ? { background: 'var(--bg-surface)', boxShadow: 'var(--shadow-sm)' } : { color: 'var(--text-muted)' }}
               >
                 {v === 'form' ? '表单' : 'YAML'}
@@ -125,11 +125,11 @@ export function StudioPage() {
         <div className="max-w-3xl mx-auto">
           {view === 'yaml' ? (
             <div className="card p-0 overflow-hidden">
-              <div className="px-3 py-2 border-b flex items-center gap-1.5 text-[12px] secondary" style={{ borderColor: 'var(--border)' }}>
+              <div className="px-3 py-2 border-b flex items-center gap-1.5 text-[13px] secondary" style={{ borderColor: 'var(--border)' }}>
                 <FileCode2 size={13} /> role-manifest.yaml（与表单共用同一份强类型 Manifest；语法错误时禁止切回表单）
               </div>
               <textarea
-                className="w-full p-4 text-[11px] leading-relaxed mono resize-none outline-none bg-transparent"
+                className="w-full p-4 text-[12px] leading-relaxed mono resize-none outline-none bg-transparent"
                 style={{ minHeight: 420, maxHeight: '70vh', fontFamily: 'ui-monospace, monospace' }}
                 value={yamlText}
                 spellCheck={false}
@@ -143,7 +143,7 @@ export function StudioPage() {
                 aria-label="Role Manifest YAML"
               />
               {yamlErrors.length ? (
-                <div className="px-4 py-2 border-t text-[11px]" style={{ borderColor: 'var(--border)', color: 'var(--danger)', background: 'var(--danger-soft)' }}>
+                <div className="px-4 py-2 border-t text-[12px]" style={{ borderColor: 'var(--border)', color: 'var(--danger)', background: 'var(--danger-soft)' }}>
                   {yamlErrors.slice(0, 4).map((err, i) => (
                     <div key={i}>{err.line != null ? `第 ${err.line} 行：` : ''}{err.message}</div>
                   ))}
@@ -179,7 +179,7 @@ export function StudioPage() {
         style={{ borderColor: 'var(--border)', background: 'var(--bg-surface)', maxHeight: debugOpen ? 320 : 0 }}
       >
         <div className="px-4 py-2 flex items-center justify-between border-b" style={{ borderColor: 'var(--border)' }}>
-          <div className="text-[12px] font-semibold inline-flex items-center gap-1.5">
+          <div className="text-[13px] font-semibold inline-flex items-center gap-1.5">
             <Bug size={13} /> Live Debug · 本地模拟执行流
           </div>
           <button onClick={() => setDebugOpen(false)} className="p-1 rounded hover:bg-[var(--bg-muted)]" aria-label="关闭调试抽屉">
@@ -188,7 +188,7 @@ export function StudioPage() {
         </div>
         <div className="p-3 overflow-auto" style={{ maxHeight: 270 }}>
           {steps.length === 0 ? (
-            <div className="text-[11.5px] muted">点击「本地试运行」按当前流程逐步模拟执行。</div>
+            <div className="text-[12.5px] muted">点击「本地试运行」按当前流程逐步模拟执行。</div>
           ) : (
             <div className="flex flex-col gap-2">
               {steps.map((s) => (
@@ -200,7 +200,7 @@ export function StudioPage() {
       </div>
 
       {toast ? (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-[8px] text-[12px] text-white" style={{ background: 'var(--text-primary)', zIndex: 60 }}>
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-[8px] text-[13px] text-white" style={{ background: 'var(--text-primary)', zIndex: 60 }}>
           {toast}
         </div>
       ) : null}
@@ -248,10 +248,10 @@ function IdentityForm({ m, patch }: { m: RoleManifest; patch: Patch }) {
 function ProcessForm({ m, patch }: { m: RoleManifest; patch: Patch }) {
   return (
     <div className="flex flex-col gap-2">
-      <div className="text-[11px] muted">每一步绑定一个已认证 Skill；顺序即执行顺序。</div>
+      <div className="text-[12px] muted">每一步绑定一个已认证 Skill；顺序即执行顺序。</div>
       {m.process.map((p, i) => (
         <div key={i} className="flex items-center gap-2">
-          <span className="mono text-[11px] muted w-4">{i + 1}</span>
+          <span className="mono text-[12px] muted w-4">{i + 1}</span>
           <input
             className="input flex-1"
             placeholder="步骤描述"
@@ -362,7 +362,7 @@ function DeliveryForm({ m, patch }: { m: RoleManifest; patch: Patch }) {
 function Lab({ label, children, full }: { label: string; children: React.ReactNode; full?: boolean }) {
   return (
     <div className={full ? 'col-span-2 flex flex-col gap-1' : 'flex flex-col gap-1'}>
-      <label className="text-[11.5px] font-medium secondary">{label}</label>
+      <label className="text-[12.5px] font-medium secondary">{label}</label>
       {children}
     </div>
   );

@@ -34,8 +34,20 @@ export function Button({
   variant = 'default',
   className,
   ...rest
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'default' | 'primary' }) {
-  return <button className={cn('btn', variant === 'primary' && 'btn-primary', className)} {...rest} />;
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: 'default' | 'primary' | 'success' | 'danger-soft' | 'ghost';
+}) {
+  const variantClass =
+    variant === 'primary'
+      ? 'btn-primary'
+      : variant === 'success'
+        ? 'btn-success'
+        : variant === 'danger-soft'
+          ? 'btn-danger-soft'
+          : variant === 'ghost'
+            ? 'btn-ghost'
+            : undefined;
+  return <button className={cn('btn', variantClass, className)} {...rest} />;
 }
 
 export function Card({
@@ -65,16 +77,16 @@ export function Field({
 }) {
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={htmlFor} className="text-[12px] font-medium secondary">
+      <label htmlFor={htmlFor} className="text-[13px] font-medium secondary">
         {label}
       </label>
       {children}
       {error ? (
-        <span className="text-[11.5px]" style={{ color: 'var(--danger)' }}>
+        <span className="text-[12.5px]" style={{ color: 'var(--danger)' }}>
           {error}
         </span>
       ) : hint ? (
-        <span className="text-[11px] muted">{hint}</span>
+        <span className="text-[12px] muted">{hint}</span>
       ) : null}
     </div>
   );
@@ -82,7 +94,7 @@ export function Field({
 
 export function Spinner({ label }: { label?: string }) {
   return (
-    <div className="flex items-center gap-2 muted text-[12px] py-6 justify-center">
+    <div className="flex items-center gap-2 muted text-[13px] py-6 justify-center">
       <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
       {label ?? '加载中…'}
     </div>
@@ -92,8 +104,8 @@ export function Spinner({ label }: { label?: string }) {
 export function EmptyState({ title, hint }: { title: string; hint?: string }) {
   return (
     <div className="text-center py-10">
-      <div className="text-[13px] font-medium secondary">{title}</div>
-      {hint ? <div className="text-[11.5px] muted mt-1">{hint}</div> : null}
+      <div className="text-[14px] font-medium secondary">{title}</div>
+      {hint ? <div className="text-[12.5px] muted mt-1">{hint}</div> : null}
     </div>
   );
 }
@@ -124,7 +136,7 @@ export function Segmented<T extends string>({
         <button
           key={o.value}
           onClick={() => onChange(o.value)}
-          className="px-3 py-1 rounded-[6px] text-[12px] font-medium transition-colors"
+          className="px-3 py-1 rounded-[6px] text-[13px] font-medium transition-colors"
           style={
             value === o.value
               ? { background: 'var(--bg-surface)', color: 'var(--text-primary)', boxShadow: 'var(--shadow-sm)' }
@@ -153,7 +165,7 @@ export function Tabs<T extends string>({
         <button
           key={t.value}
           onClick={() => onChange(t.value)}
-          className="relative px-3 py-2 text-[12.5px] font-medium -mb-px border-b-2"
+          className="relative px-3 py-2 text-[13.5px] font-medium -mb-px border-b-2"
           style={{
             borderColor: value === t.value ? 'var(--accent)' : 'transparent',
             color: value === t.value ? 'var(--accent)' : 'var(--text-secondary)',
@@ -162,7 +174,7 @@ export function Tabs<T extends string>({
           {t.label}
           {t.badge ? (
             <span
-              className="ml-1 rounded-full px-1.5 text-[10px]"
+              className="ml-1 rounded-full px-1.5 text-[11.5px]"
               style={{ background: 'var(--danger)', color: '#fff' }}
             >
               {t.badge}

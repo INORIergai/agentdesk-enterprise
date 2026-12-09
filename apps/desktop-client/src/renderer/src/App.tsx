@@ -96,7 +96,7 @@ export function App() {
     return (
       <div className="h-full flex flex-col" style={{ background: 'var(--bg-canvas)' }}>
         <TitleBar />
-        <div className="flex-1 flex items-center justify-center text-[12px] muted">正在初始化内网客户端…</div>
+        <div className="flex-1 flex items-center justify-center text-[13px] muted">正在初始化内网客户端…</div>
       </div>
     );
   }
@@ -118,7 +118,15 @@ export function App() {
       <NoticeLayer />
       <div className="flex-1 flex min-h-0">
         {/* 侧边导航 */}
-        <nav className="w-[72px] shrink-0 flex flex-col items-center py-3 gap-1" style={{ background: 'var(--bg-surface)', borderRight: '1px solid var(--border)' }}>
+        <nav
+          className="w-[72px] shrink-0 flex flex-col items-center py-3 gap-1"
+          style={{
+            background: 'var(--bg-rail)',
+            backdropFilter: 'blur(18px) saturate(130%)',
+            WebkitBackdropFilter: 'blur(18px) saturate(130%)',
+            borderRight: '1px solid var(--border)'
+          }}
+        >
           {TABS.map((t) => {
             const Icon = t.icon;
             const active = tab === t.key;
@@ -126,7 +134,7 @@ export function App() {
               <button
                 key={t.key}
                 onClick={() => setTab(t.key)}
-                className="w-[56px] py-2 rounded-[10px] flex flex-col items-center gap-0.5 text-[10.5px]"
+                className="w-[56px] py-2 rounded-[10px] flex flex-col items-center gap-0.5 text-[12px]"
                 style={{ background: active ? 'var(--accent-soft)' : 'transparent', color: active ? 'var(--accent)' : 'var(--text-muted)' }}
                 aria-current={active ? 'page' : undefined}
               >
@@ -138,7 +146,7 @@ export function App() {
           <div className="mt-auto">
             <button
               onClick={logout}
-              className="w-[56px] py-2 rounded-[10px] flex flex-col items-center gap-0.5 text-[10.5px]"
+              className="w-[56px] py-2 rounded-[10px] flex flex-col items-center gap-0.5 text-[12px]"
               style={{ color: 'var(--text-muted)' }}
               aria-label="退出登录"
             >
