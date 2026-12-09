@@ -2,69 +2,120 @@ import { useState } from 'react';
 import type { ApprovalDto, Deliverable } from '@agentdesk/shared-types';
 import {
   Check,
+  ChevronDown,
+  X,
   ShieldAlert,
   Download,
   Quote,
   Timer,
   Coins,
   AlertTriangle,
-  FileText
+  FileText,
+  ShieldCheck,
 } from 'lucide-react';
 import { Pill, Button, cn } from './ui';
+import { Markdown } from './Markdown';
 
 export interface StepState {
   key: string;
   skillRef: string;
   title: string;
-  status: 'running' | 'success' | 'blocked' | 'failed';
+  status: 'pending' | 'running' | 'success' | 'blocked' | 'failed';
   durationMs?: number;
   costCny?: number;
   detail?: string;
+  /** manifest.process 中的原始步骤描述，展开时展示 */
+  manifestStep?: string;
 }
 
 const STATUS_META: Record<StepState['status'], { tone: string; label: string; node: string }> = {
+  pending: { tone: 'muted', label: '待执行', node: '' },
   running: { tone: 'accent', label: '执行中', node: 'active' },
   success: { tone: 'success', label: '完成', node: 'done' },
   blocked: { tone: 'warning', label: '已拦截', node: 'guard' },
-  failed: { tone: 'danger', label: '失败', node: 'guard' }
+  failed: { tone: 'danger', label: '失败', node: 'guard' },
 };
+
+function StepNodeIcon({ status }: { status: StepState['status'] }) {
+  if (status === 'success') return <Check size={12} strokeWidth={3} />;
+  if (status === 'running') return <span className="h-2 w-2 rounded-full" style={{ background: 'var(--accent)' }} />;
+  if (status === 'blocked' || status === 'failed') return <AlertTriangle size={11} />;
+  return <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--text-muted)', opacity: 0.6 }} />;
+}
 
 export function StepCard({ step }: { step: StepState }) {
   const meta = STATUS_META[step.status];
+  const [open, setOpen] = useState(step.status === 'running');
+  const hasDetail =
+    Boolean(step.detail) || Boolean(step.manifestStep) || step.durationMs != null || step.costCny != null;
+
   return (
-    <div className="timeline-item">
+    <div className={cn('timeline-item', 'step', `st-${step.status}`)}>
       <div className={cn('timeline-node', meta.node)}>
-        {step.status === 'success' ? (
-          <Check size={12} strokeWidth={3} />
-        ) : step.status === 'running' ? (
-          <span className="h-2 w-2 rounded-full" style={{ background: 'var(--accent)' }} />
-        ) : (
-          <AlertTriangle size={11} />
-        )}
+        <StepNodeIcon status={step.status} />
       </div>
       <div className={cn('step-card', step.status === 'running' && 'active')}>
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-[14px] font-semibold truncate">{step.title}</div>
-            <div className="mono text-[11.5px] muted truncate mt-0.5">{step.skillRef}</div>
+        <button
+          type="button"
+          className="step-head"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-label={`${step.title}：${meta.label}`}
+        >
+          <span className="min-w-0 flex-1 text-left">
+            <span className="block text-[14px] font-semibold truncate">{step.title}</span>
+            <span className="mono block text-[11.5px] muted truncate mt-0.5">{step.skillRef}</span>
+          </span>
+          <span className="flex items-center gap-2.5 shrink-0">
+            {step.durationMs != null || step.costCny != null ? (
+              <span className="mono text-[11.5px] muted">
+                {step.durationMs != null ? `${(step.durationMs / 1000).toFixed(1)}s` : ''}
+                {step.durationMs != null && step.costCny != null ? ' · ' : ''}
+                {step.costCny != null ? `¥${step.costCny.toFixed(3)}` : ''}
+              </span>
+            ) : null}
+            <Pill tone={meta.tone}>{meta.label}</Pill>
+            {hasDetail ? (
+              <ChevronDown size={14} className={cn('muted transition-transform', open && 'rotate-180')} />
+            ) : null}
+          </span>
+        </button>
+        {open && hasDetail ? (
+          <div className="step-detail">
+            <div className="guide">
+              <div className="row">
+                <dt>技能</dt>
+                <dd className="mono">{step.skillRef || '—'}</dd>
+              </div>
+              {step.manifestStep ? (
+                <div className="row">
+                  <dt>SOP 步骤</dt>
+                  <dd>{step.manifestStep}</dd>
+                </div>
+              ) : null}
+              {step.detail ? (
+                <div className="row">
+                  <dt>结果</dt>
+                  <dd style={{ whiteSpace: 'pre-wrap' }}>{step.detail}</dd>
+                </div>
+              ) : null}
+              <div className="row">
+                <dt>耗时</dt>
+                <dd className="inline-flex items-center gap-1">
+                  <Timer size={12} />
+                  {step.durationMs != null ? `${(step.durationMs / 1000).toFixed(1)} 秒` : '未记录'}
+                </dd>
+              </div>
+              <div className="row">
+                <dt>成本</dt>
+                <dd className="inline-flex items-center gap-1">
+                  <Coins size={12} />
+                  {step.costCny != null ? `¥${step.costCny.toFixed(3)}` : '本次未产生费用'}
+                </dd>
+              </div>
+            </div>
           </div>
-          <Pill tone={meta.tone}>{meta.label}</Pill>
-        </div>
-        {step.detail ? (
-          <p className="mt-2 whitespace-pre-wrap text-[12.5px] secondary leading-relaxed">{step.detail}</p>
         ) : null}
-        <div className="mt-2 flex items-center gap-4 text-[12px] muted">
-          {step.durationMs != null ? (
-            <span className="inline-flex items-center gap-1">
-              <Timer size={12} /> {(step.durationMs / 1000).toFixed(1)}s
-            </span>
-          ) : null}
-          {step.costCny != null ? (
-            <span className="inline-flex items-center gap-1">
-              <Coins size={12} /> ¥{step.costCny.toFixed(3)}
-            </span>
-          ) : null}
-        </div>
       </div>
     </div>
   );
@@ -73,13 +124,40 @@ export function StepCard({ step }: { step: StepState }) {
 export function ApprovalCard({
   approval,
   onDecide,
-  busy
+  busy,
+  resolved,
+  decisionComment,
 }: {
   approval: ApprovalDto;
   onDecide: (decision: 'approved' | 'rejected', comment: string) => void;
   busy: boolean;
+  /** 非空时进入“已决”态：approved → 翡翠，rejected → 红 */
+  resolved?: 'approved' | 'rejected' | null;
+  decisionComment?: string;
 }) {
   const [comment, setComment] = useState('');
+
+  if (resolved) {
+    const ok = resolved === 'approved';
+    return (
+      <div className={cn('approval-card', ok ? 'appr-approved' : 'appr-rejected')} role="status">
+        <div className="flex items-center gap-2.5">
+          {ok ? (
+            <ShieldCheck size={17} style={{ color: 'var(--success)' }} />
+          ) : (
+            <X size={17} style={{ color: 'var(--danger)' }} />
+          )}
+          <strong className="text-[15px] font-semibold">{ok ? '已批准，任务继续执行' : '已驳回'}</strong>
+          <span className="muted text-[12px] mono ml-auto">审批单 v{approval.version}</span>
+        </div>
+        <div className="text-[13px] secondary mt-2">
+          {approval.actionName}
+          {decisionComment ? ` · 意见：${decisionComment}` : ''}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="approval-card mt-4">
       <div className="flex items-center gap-2.5 mb-2">
@@ -92,6 +170,10 @@ export function ApprovalCard({
         拟执行动作：<strong style={{ color: 'var(--text-primary)' }}>{approval.actionName}</strong>
       </div>
       <div className="text-[12px] muted mt-1">目标系统：{approval.targetSystem}</div>
+      <p className="text-[12px] muted mt-1.5 leading-relaxed">
+        该动作命中 Manifest 的高风险边界，任务已挂起（<span className="mono">SUSPENDED_WAITING_APPROVAL</span>
+        ），不会继续写入。批准后从检查点恢复并回写，驳回则终止并保留交付物。
+      </p>
       <textarea
         className="input mt-3 h-16 resize-none"
         placeholder="驳回时请填写理由（可选）"
@@ -113,7 +195,7 @@ export function ApprovalCard({
 
 export function ObserveBar({
   onFeedback,
-  disabled
+  disabled,
 }: {
   onFeedback: (verdict: 'accepted' | 'corrected' | 'rejected', correction?: string) => void;
   disabled?: boolean;
@@ -164,7 +246,7 @@ export function ObserveBar({
 
 export function ArtifactPanel({
   deliverables,
-  onExport
+  onExport,
 }: {
   deliverables: Deliverable[];
   onExport: (d: Deliverable) => void;
@@ -189,9 +271,12 @@ export function ArtifactPanel({
             onClick={() => setActive(i)}
             className={cn(
               'px-2.5 py-1 rounded-[7px] text-[12px] transition-colors',
-              i === active ? 'font-semibold' : 'muted'
+              i === active ? 'font-semibold' : 'muted',
             )}
-            style={{ background: i === active ? 'var(--accent-soft)' : 'transparent', color: i === active ? 'var(--accent)' : undefined }}
+            style={{
+              background: i === active ? 'var(--accent-soft)' : 'transparent',
+              color: i === active ? 'var(--accent)' : undefined,
+            }}
           >
             {d.title}
           </button>
@@ -207,12 +292,9 @@ export function ArtifactPanel({
           <div className="px-4 py-3 text-[13px] font-semibold border-b" style={{ borderColor: 'var(--border)' }}>
             {doc.title}
           </div>
-          <pre
-            className="whitespace-pre-wrap text-[13px] leading-relaxed px-4 py-3"
-            style={{ fontFamily: 'inherit', color: 'var(--text-secondary)' }}
-          >
-            {doc.content}
-          </pre>
+          <div className="px-4 py-3">
+            <Markdown text={doc.content} />
+          </div>
         </div>
         {doc.citations?.length ? (
           <div className="mt-3 border-t pt-2.5" style={{ borderColor: 'var(--border)' }}>
@@ -221,7 +303,10 @@ export function ArtifactPanel({
             </div>
             {doc.citations.map((c) => (
               <div key={c.marker} className="text-[11.5px] muted mb-1">
-                <span className="mono" style={{ color: 'var(--accent)' }}>{c.marker}</span> {c.file}：{c.excerpt}…
+                <span className="mono" style={{ color: 'var(--accent)' }}>
+                  {c.marker}
+                </span>{' '}
+                {c.file}：{c.excerpt}…
               </div>
             ))}
           </div>

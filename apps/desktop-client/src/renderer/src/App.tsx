@@ -113,7 +113,7 @@ export function App() {
   }
 
   return (
-    <div className="h-full flex flex-col" style={{ background: 'var(--bg-canvas)' }}>
+    <div className="h-full flex flex-col" style={{ background: 'transparent' }}>
       <TitleBar subtitle={auth.user ? `${auth.user.name} · ${auth.user.departmentName}` : undefined} />
       <NoticeLayer />
       <div className="flex-1 flex min-h-0">

@@ -1,0 +1,2699 @@
+<!doctype html>
+<html lang="zh-CN" data-zcode-design data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bluejay Admin · 管理端重设计原型</title>
+<style>
+/* ============================================================
+   BLUEJAY ADMIN · 设计令牌（与桌面客户端同源）
+   纸面 + 碳墨 + 单一强调色；直角；2px 结构线；等宽元数据
+   ============================================================ */
+:root{
+  --paper:#F6F8FB;--sheet:#FFFFFF;--field:#FFFFFF;--subtle:#EEF2F8;
+  --ink:#0E1A2F;--ink-2:#465A73;--ink-3:#5F6F86;
+  --rule:#E3E8F0;--hair:#E3E8F0;--hair-2:#C3CDDB;
+  --cobalt:#2563EB;--cobalt-ink:#1D4ED8;--cobalt-soft:#E8EEFD;
+  --guard:#9A5B00;--guard-soft:#FDF3E0;
+  --ok:#047857;--ok-soft:#E3F4EC;
+  --bad:#C42B1C;--bad-soft:#FCE9E7;
+  --sel:#EDF2FB;
+  --r-card:14px;--r-ctl:8px;--r-tag:6px;
+  --shadow-sm:0 1px 2px rgba(14,26,47,.06),0 1px 3px rgba(14,26,47,.04);
+  --shadow-md:0 4px 12px rgba(14,26,47,.08),0 1px 3px rgba(14,26,47,.05);
+  --sans:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI","微软雅黑",system-ui,sans-serif;
+  --display:"Segoe UI Variable Display","Segoe UI","Microsoft YaHei UI",system-ui,sans-serif;
+  --mono:"Cascadia Mono","Consolas","Noto Sans SC","Microsoft YaHei UI",monospace;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:20px;--s6:24px;--s8:32px;--s10:40px;
+  --ease:cubic-bezier(.16,1,.3,1);--t:180ms;
+  --side-w:248px;
+}
+[data-theme="dark"]{
+  --paper:#0B1220;--sheet:#111A2C;--field:#18243A;--subtle:#18243A;
+  --ink:#EAF0F8;--ink-2:#B4C0D2;--ink-3:#8C9BB2;
+  --rule:#243148;--hair:#243148;--hair-2:#3B4A64;
+  --cobalt:#5B8DF7;--cobalt-soft:#182848;
+  --guard:#E0A84A;--guard-soft:#2B2110;
+  --ok:#3FCB93;--ok-soft:#0F2A20;
+  --bad:#F26D5F;--bad-soft:#2E1614;
+  --sel:#18243A;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.4);
+  --shadow-md:0 6px 16px rgba(0,0,0,.45);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--paper);color:var(--ink);font:400 14px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+:focus-visible{outline:2px solid var(--cobalt);outline-offset:2px}
+::selection{background:var(--ink);color:var(--paper)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.num{font-family:var(--sans);font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.005em}
+.muted{color:var(--ink-3)}
+svg.ic{width:16px;height:16px;flex:0 0 16px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* ============================================================
+   骨架
+   ============================================================ */
+/* 骨架：整体内缩 24px，避免侧栏导航贴到视口左缘 */
+.shell{display:grid;grid-template-columns:var(--side-w) minmax(0,1fr);min-height:100vh;padding-left:24px;background:var(--paper)}
+.side{
+  background:var(--sheet);border-right:1px solid var(--hair);
+  display:flex;flex-direction:column;position:sticky;top:0;height:100vh;
+}
+.side-brand{display:flex;align-items:center;gap:var(--s2);height:56px;padding:0 var(--s5);border-bottom:1px solid var(--hair)}
+.side-brand svg{width:28px;height:28px;flex:0 0 28px}
+.side-brand .n{font:600 14px/1.2 var(--sans)}
+.side-brand .v{font:400 12px/1.3 var(--mono);color:var(--ink-3)}
+.side-nav{flex:1 1 auto;overflow:auto;padding:var(--s3) 0;display:flex;flex-direction:column;gap:1px}
+.side-nav button{
+  display:flex;align-items:center;gap:var(--s3);
+  height:38px;padding:0 var(--s5);text-align:left;
+  font:400 13.5px/1 var(--sans);color:var(--ink-2);
+  border-radius:var(--r-ctl);border-left:3px solid transparent;
+}
+.side-nav button:hover{background:var(--sel);color:var(--ink)}
+.side-nav button[aria-current="page"]{background:var(--cobalt-soft);color:var(--cobalt-ink);font-weight:600;border-left-color:var(--cobalt)}
+.side-nav .bdg{
+  margin-left:auto;min-width:20px;height:18px;padding:0 5px;
+  font:600 12px/18px var(--mono);text-align:center;border-radius:999px;
+  background:var(--bad);color:#fff;
+}
+.side-nav .bdg.info{background:var(--cobalt)}
+.side-foot{padding:var(--s4) var(--s5);border-top:1px solid var(--hair);font-size:12px;line-height:1.6;color:var(--ink-3)}
+.side-foot .st{display:flex;align-items:center;gap:6px;color:var(--ink-2);font-weight:600}
+.side-foot .st i{width:7px;height:7px;background:var(--ok);display:block}
+.side-foot .st.off i{background:var(--guard)}
+
+.main{display:flex;flex-direction:column;min-width:0;background:var(--sheet)}
+.top{
+  display:flex;align-items:center;gap:var(--s3);
+  height:56px;padding:0 var(--s6);
+  background:var(--sheet);border-bottom:1px solid var(--hair);
+  position:sticky;top:0;z-index:5;
+}
+.top h1{font:600 16px/1.3 var(--sans)}
+.top .sp{margin-left:auto;display:flex;align-items:center;gap:var(--s2)}
+.top .who{text-align:right;line-height:1.25}
+.top .who b{display:block;font:600 12.5px/1.3 var(--sans)}
+.top .who span{font:400 12px/1.3 var(--sans);color:var(--ink-3)}
+.page{padding:var(--s6);max-width:1440px;width:100%}
+.page[hidden]{display:none}
+
+/* ============================================================
+   组件
+   ============================================================ */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  height:34px;padding:0 var(--s3);
+  font:600 13px/1 var(--sans);white-space:nowrap;
+  background:var(--field);color:var(--ink);border:1px solid var(--hair-2);border-radius:var(--r-ctl);
+  transition:background var(--t) var(--ease),border-color var(--t) var(--ease),transform var(--t) var(--ease);
+}
+.btn:hover{background:var(--sel);border-color:var(--ink)}
+.btn:active{transform:translateY(1px)}
+.btn[disabled]{opacity:.45;cursor:not-allowed;transform:none}
+.btn.sm{height:28px;padding:0 var(--s2);font-size:12px}
+.btn.primary{background:var(--cobalt);color:#fff;border-color:var(--cobalt)}
+.btn.primary:hover{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.btn.ok{background:var(--ok);color:#fff;border-color:var(--ok)}
+.btn.ok:hover{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn.danger:hover{background:var(--bad);color:#fff}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--ink-2)}
+.btn.ghost:hover{background:var(--sel);color:var(--ink);border-color:transparent}
+.btn.ink{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.btn.ink:hover{background:var(--cobalt);border-color:var(--cobalt);color:#fff}
+
+.seg{display:inline-flex;border:1px solid var(--hair-2);background:var(--field);border-radius:var(--r-ctl);overflow:hidden}
+.seg button{height:28px;padding:0 var(--s3);font:500 12px/1 var(--sans);color:var(--ink-2);border-right:1px solid var(--hair)}
+.seg button:last-child{border-right:0}
+.seg button:hover{background:var(--sel);color:var(--ink)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper);font-weight:600}
+
+.tag{
+  display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;
+  font:600 12px/1 var(--mono);letter-spacing:.02em;
+  border:1px solid var(--hair-2);color:var(--ink-2);background:var(--field);border-radius:var(--r-tag);white-space:nowrap;
+}
+.tag.ink{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.tag.cobalt{background:var(--cobalt);color:#fff;border-color:var(--cobalt)}
+.tag.guard{background:var(--guard-soft);color:var(--guard);border-color:var(--guard)}
+.tag.ok{background:var(--ok-soft);color:var(--ok);border-color:var(--ok)}
+.tag.bad{background:var(--bad-soft);color:var(--bad);border-color:var(--bad)}
+.tag.soft{background:var(--cobalt-soft);color:var(--cobalt-ink);border-color:var(--cobalt-soft)}
+
+.input,select.input,textarea.input{
+  width:100%;height:34px;padding:0 var(--s3);
+  font:400 14px/1.4 var(--sans);
+  background:var(--field);color:var(--ink);border:1px solid var(--hair-2);border-radius:var(--r-ctl);
+}
+textarea.input{height:auto;padding:var(--s2) var(--s3);resize:vertical;line-height:1.6}
+.input::placeholder{color:var(--ink-3);opacity:1}
+.input:focus{border-color:var(--cobalt);outline:none;box-shadow:inset 0 0 0 1px var(--cobalt)}
+.input:disabled{background:var(--paper);color:var(--ink-3);cursor:not-allowed}
+.input.err{border-color:var(--bad)}
+select.input{appearance:none;padding-right:28px;
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
+  background-position:calc(100% - 14px) 15px,calc(100% - 9px) 15px;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+.label{display:block;font:600 12px/1.4 var(--sans);letter-spacing:.02em;color:var(--ink-2);margin-bottom:6px}
+.label .req{color:var(--bad)}
+.hint{font:400 12px/1.55 var(--sans);color:var(--ink-3);margin-top:4px}
+.err-t{font:400 12px/1.55 var(--sans);color:var(--bad);margin-top:4px}
+
+.switch{position:relative;width:38px;height:22px;flex:0 0 38px;border:1px solid var(--hair-2);background:var(--field);border-radius:999px}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--hair-2);transition:transform var(--t) var(--ease),background var(--t) var(--ease)}
+.switch[aria-checked="true"]{border-color:var(--ink);background:var(--ink)}
+.switch[aria-checked="true"]::after{transform:translateX(16px);background:var(--paper)}
+.switch:disabled{opacity:.5;cursor:not-allowed}
+
+.bar{height:6px;background:var(--hair);position:relative;overflow:hidden;border-radius:999px}
+.bar>i{position:absolute;inset:0 auto 0 0;background:var(--cobalt);display:block}
+.bar.guard>i{background:var(--guard)}
+.bar.ok>i{background:var(--ok)}
+.bar.bad>i{background:var(--bad)}
+
+/* 卡片 */
+.card{border:1px solid var(--hair);background:var(--field);margin-bottom:var(--s5);border-radius:var(--r-card);overflow:hidden;box-shadow:var(--shadow-sm)}
+.card>h2{
+  display:flex;align-items:center;gap:var(--s3);
+  padding:var(--s3) var(--s5);border-bottom:1px solid var(--hair);
+  font:600 15px/1.4 var(--sans);
+}
+.card>h2 .sub{font:400 12.5px/1.5 var(--sans);color:var(--ink-3)}
+.card>h2 .act{margin-left:auto;display:flex;align-items:center;gap:var(--s2);flex:0 0 auto}
+.card-body{padding:var(--s5)}
+.card-body.tight{padding:0}
+
+/* KPI */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s3);margin-bottom:var(--s5)}
+.kpi{border:1px solid var(--hair);background:var(--field);padding:var(--s4);border-radius:var(--r-card);border-top:3px solid var(--cobalt);box-shadow:var(--shadow-sm)}
+.kpi .k{font:600 12px/1.6 var(--mono);letter-spacing:.06em;color:var(--ink-3);text-transform:uppercase}
+.kpi .v{font:600 28px/1.2 var(--sans);margin-top:var(--s2);display:flex;align-items:baseline;gap:4px;letter-spacing:-.01em}
+.kpi .v small{font:400 14px/1 var(--sans);color:var(--ink-3)}
+.kpi .f{display:flex;align-items:center;gap:6px;margin-top:var(--s2);font-size:12px;color:var(--ink-3)}
+.kpi.bad{border-top-color:var(--bad)}
+.kpi.bad .v{color:var(--bad)}
+.kpi.ok{border-top-color:var(--ok)}
+.kpi.ok .v{color:var(--ok)}
+.kpi.guard{border-top-color:var(--guard)}
+.kpi.guard .v{color:var(--guard)}
+
+/* 表格 */
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{
+  text-align:left;padding:var(--s3) var(--s4);
+  font:600 12px/1.3 var(--mono);letter-spacing:.06em;color:var(--ink-3);text-transform:uppercase;
+  border-bottom:1px solid var(--hair-2);white-space:nowrap;background:var(--subtle);
+}
+td{padding:var(--s3) var(--s4);border-bottom:1px solid var(--hair);vertical-align:top;line-height:1.55}
+tbody tr:last-child td{border-bottom:0}
+tbody tr.click{cursor:pointer}
+tbody tr.click:hover{background:var(--subtle)}
+tbody tr.on{background:var(--cobalt-soft)}
+td.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+td .t{font-weight:600}
+td .s{font-size:12px;color:var(--ink-3);margin-top:2px}
+td .acts{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+tr.mock td{background:var(--guard-soft)}
+tr.mock td:first-child{box-shadow:inset 3px 0 0 var(--guard)}
+mark{background:var(--guard-soft);color:var(--guard);padding:0 3px;font-weight:600}
+
+/* 提示条 */
+.note{
+  display:flex;align-items:flex-start;gap:var(--s2);
+  border:1px solid var(--hair);background:var(--field);
+  padding:var(--s3) var(--s4);border-radius:var(--r-ctl);font:400 13px/1.65 var(--sans);color:var(--ink-2);
+  margin-bottom:var(--s4);
+}
+.note b{color:var(--ink);font-weight:600}
+.note svg.ic{margin-top:3px}
+.note.guard{border-color:var(--guard);background:var(--guard-soft);color:var(--guard)}
+.note.guard b{color:var(--guard)}
+.note.soft{border-color:var(--cobalt);background:var(--cobalt-soft);color:var(--ink-2)}
+.note.bad{border-color:var(--bad);background:var(--bad-soft);color:var(--bad)}
+
+/* 表单栅格 */
+.f2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s4)}
+.f3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s4)}
+.f1{margin-top:var(--s4)}
+.field{min-width:0}
+
+/* 分组标题 */
+.group{margin-top:var(--s5)}
+.group:first-child{margin-top:0}
+.group>h3{
+  display:flex;align-items:center;gap:var(--s3);
+  font:600 12px/1 var(--mono);letter-spacing:.1em;color:var(--ink-3);text-transform:uppercase;
+  padding-bottom:var(--s2);border-bottom:1px solid var(--rule);margin-bottom:var(--s3);
+}
+.group>h3 .btn{margin-left:auto}
+
+/* 策略行 */
+.prow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s4);align-items:center;padding:var(--s3) 0;border-bottom:1px solid var(--hair)}
+.prow:last-child{border-bottom:0}
+.prow .lb{font:600 13.5px/1.5 var(--sans);display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap}
+.prow .key{font:400 12px/1.4 var(--mono);color:var(--ink-3);margin-top:2px}
+.prow .ds{font:400 12.5px/1.6 var(--sans);color:var(--ink-2);margin-top:3px;max-width:56ch}
+.prow .ctl{display:flex;align-items:center;gap:var(--s3)}
+.prow .ctl .input{width:auto;min-width:240px}
+.lock{
+  display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 var(--s2);
+  font:600 12px/1 var(--sans);color:var(--ink-3);border:1px solid var(--hair-2);background:var(--field);border-radius:var(--r-ctl);
+}
+.lock:hover{color:var(--ink);border-color:var(--ink)}
+.lock[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+
+/* 粘性动作条 */
+.sticky{
+  position:sticky;bottom:var(--s5);margin-top:var(--s5);
+  display:flex;align-items:center;gap:var(--s3);
+  border:1px solid var(--hair-2);background:var(--field);padding:var(--s3) var(--s5);border-radius:var(--r-card);
+  box-shadow:var(--shadow-md);
+}
+.sticky p{font:400 13px/1.6 var(--sans);color:var(--ink-2);flex:1}
+.sticky p b{color:var(--ink)}
+
+/* 弹窗 / 抽屉 */
+.veil{position:fixed;inset:0;background:rgba(20,20,19,.42);z-index:40;display:flex;align-items:center;justify-content:center;padding:var(--s5)}
+.veil[hidden]{display:none}
+.dlg{background:var(--field);border:1px solid var(--hair);border-radius:var(--r-card);width:100%;max-width:520px;max-height:88vh;display:flex;flex-direction:column;box-shadow:var(--shadow-md);overflow:hidden}
+.dlg.wide{max-width:640px}
+.dlg.narrow{max-width:420px}
+.dlg-head{display:flex;align-items:flex-start;gap:var(--s3);padding:var(--s4) var(--s5);border-bottom:1px solid var(--hair)}
+.dlg-head h2{font:600 16px/1.4 var(--sans)}
+.dlg-head .sub{font:400 12.5px/1.5 var(--sans);color:var(--ink-3);margin-top:3px}
+.dlg-head .x{margin-left:auto;width:28px;height:28px;display:grid;place-items:center;color:var(--ink-3);flex:0 0 28px;border-radius:var(--r-ctl)}
+.dlg-head .x:hover{background:var(--sel);color:var(--ink)}
+.dlg-body{padding:var(--s5);overflow:auto;flex:1 1 auto}
+.dlg-foot{display:flex;justify-content:flex-end;gap:var(--s2);padding:var(--s3) var(--s5);border-top:1px solid var(--hair);background:var(--subtle)}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:560px;max-width:94vw;background:var(--field);border-left:1px solid var(--hair);z-index:41;display:flex;flex-direction:column;box-shadow:var(--shadow-md)}
+.drawer[hidden]{display:none}
+
+/* 代码块 */
+.code{font:400 12.5px/1.7 var(--mono);background:var(--subtle);border:1px solid var(--hair);padding:var(--s3);border-radius:var(--r-ctl);white-space:pre-wrap;word-break:break-word;color:var(--ink-2);overflow:auto;max-height:280px}
+.code.sm{font-size:12px;line-height:1.65}
+
+/* 日志 */
+.log{font:400 12px/1.75 var(--mono);background:#0E1A2F;color:#EAF0F8;padding:var(--s3);border-radius:var(--r-ctl);height:120px;overflow:auto;white-space:pre-wrap}
+
+/* 预览窗 */
+.winmock{border:1px solid var(--hair);background:var(--sheet);border-radius:var(--r-card);overflow:hidden}
+.winmock .tb{display:flex;align-items:center;gap:var(--s2);height:30px;padding:0 var(--s3);border-bottom:1px solid var(--hair);font-size:12px;color:var(--ink-3)}
+.winmock .tb .ws{margin-left:auto;font-family:var(--mono);letter-spacing:.2em}
+.winmock .body{padding:var(--s4);min-height:200px;position:relative}
+.banner{display:flex;align-items:flex-start;gap:var(--s2);padding:var(--s2) var(--s3);border-bottom:1px solid var(--hair);font-size:13px;line-height:1.55}
+.banner.info{background:var(--cobalt-soft);color:var(--ink)}
+.banner.warning{background:var(--guard-soft);color:var(--guard)}
+.banner.critical{background:var(--bad-soft);color:var(--bad)}
+.banner .lv{flex:0 0 auto;font:600 11px/1.6 var(--mono);padding:0 5px;color:#fff}
+.banner.info .lv{background:var(--cobalt)}
+.banner.warning .lv{background:var(--guard)}
+.banner.critical .lv{background:var(--bad)}
+.banner .x{margin-left:auto;color:inherit;opacity:.7}
+.skel{height:10px;background:var(--hair);margin-top:var(--s2)}
+.skel.w1{width:46%}
+.skel.w2{width:72%}
+.mdl{position:absolute;inset:0;background:rgba(20,20,19,.34);display:flex;align-items:center;justify-content:center;padding:var(--s4)}
+.mdl .box{background:var(--field);border:1px solid var(--hair);border-radius:var(--r-card);padding:var(--s4);width:300px;max-width:100%;box-shadow:var(--shadow-md)}
+.mdl .box .h{font:600 13.5px/1.5 var(--sans);margin-bottom:var(--s2)}
+.mdl .box .c{font:400 12.5px/1.65 var(--sans);color:var(--ink-2)}
+.tray{position:absolute;right:var(--s3);bottom:var(--s3);width:270px;max-width:100%;background:var(--field);border:1px solid var(--hair);border-radius:var(--r-ctl);padding:var(--s3);font-size:12.5px;line-height:1.6;box-shadow:var(--shadow-md)}
+.tray.info{border-left:4px solid var(--cobalt)}
+.tray.warning{border-left:4px solid var(--guard)}
+.tray.critical{border-left:4px solid var(--bad)}
+.tray .h{font:600 13px/1.5 var(--sans);margin:3px 0}
+.tray .m{font-size:11.5px;color:var(--ink-3)}
+
+/* 时间线（审计展开 / Bug 轨迹） */
+.tl{display:flex;flex-direction:column}
+.tl .it{display:grid;grid-template-columns:56px 62px minmax(0,1fr);gap:var(--s2);padding:6px 0;border-bottom:1px solid var(--hair);font-size:12.5px;line-height:1.6}
+.tl .it:last-child{border-bottom:0}
+.tl .it .tm{font-family:var(--mono);color:var(--ink-3)}
+.tl .it .ty{font:600 11.5px/1.7 var(--mono);color:var(--ink-2)}
+.tl .it .ms{color:var(--ink-2)}
+
+/* 资产卡 */
+.asset{border:1px solid var(--hair);background:var(--field);padding:var(--s4);margin-bottom:var(--s3);border-radius:var(--r-card)}
+.asset .top{display:flex;align-items:flex-start;gap:var(--s3);flex-wrap:wrap}
+.asset .top .nm{font:600 15px/1.4 var(--sans)}
+.asset .top .v{font:400 12px/1.5 var(--mono);color:var(--ink-3)}
+.asset .top .acts{margin-left:auto;display:flex;gap:var(--s2);align-items:center}
+.asset .who{font-size:12px;color:var(--ink-3);margin-top:var(--s2)}
+.asset .gate{display:flex;align-items:center;gap:var(--s3);margin-top:var(--s3);flex-wrap:wrap}
+.asset .gate .lb{font-size:12.5px;color:var(--ink-2)}
+.asset .gate .bar{flex:1 1 160px;min-width:120px}
+.asset .gate .thr{font-size:12px;color:var(--ink-3)}
+.asset .why{margin-top:var(--s3)}
+
+/* 配额行 */
+.quota{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr) auto;gap:var(--s4);align-items:center;padding:var(--s3) 0;border-bottom:1px solid var(--hair)}
+.quota:last-child{border-bottom:0}
+.quota .nm{font:600 13.5px/1.5 var(--sans);display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap}
+.quota .nm .code{font:400 12px/1 var(--mono);color:var(--ink-3)}
+.quota .amt{font:400 13px/1.5 var(--mono)}
+.quota .amt b{font-weight:600}
+
+/* 分页 */
+.pager{display:flex;align-items:center;gap:var(--s3);padding:var(--s3) var(--s5);border-top:1px solid var(--hair);font:400 12.5px/1.5 var(--sans);color:var(--ink-3)}
+.pager .sp{margin-left:auto;display:flex;gap:var(--s2)}
+
+/* 筛选条 */
+.filters{display:flex;align-items:flex-end;gap:var(--s4);flex-wrap:wrap;padding:var(--s4) var(--s5);border-bottom:1px solid var(--hair);background:var(--subtle)}
+.filters .f{min-width:0}
+.filters .f .label{margin-bottom:5px}
+.filters .f.grow{flex:1 1 240px;max-width:380px}
+.filters .f.w150{width:150px}
+.filters .f.w110{width:110px}
+.filters .reset{margin-left:auto}
+.search{position:relative}
+.search svg.ic{position:absolute;left:10px;top:9px;color:var(--ink-3)}
+.search input{padding-left:32px;padding-right:30px}
+.search .clr{position:absolute;right:6px;top:6px;width:22px;height:22px;display:grid;place-items:center;color:var(--ink-3);border-radius:4px}
+.search .clr:hover{background:var(--sel);color:var(--ink)}
+
+/* 图表 */
+/* 图表：固定 560px 画布，窄屏横向滚动而不是缩小（缩小会让刻度文字低于可读下限） */
+.chart-wrap{overflow-x:auto;overflow-y:hidden}
+.chart{display:block;width:560px;min-width:560px;height:auto}
+.legend{display:flex;align-items:center;gap:var(--s4);flex-wrap:wrap;font-size:12px;color:var(--ink-3);margin-top:var(--s3)}
+.legend .k{display:inline-flex;align-items:center;gap:6px}
+.legend .k i{width:10px;height:10px;display:block}
+.feed{display:flex;flex-direction:column}
+.feed .row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--s3);align-items:center;padding:var(--s3) 0;border-bottom:1px solid var(--hair)}
+.feed .row:last-child{border-bottom:0}
+.feed .row .fp{display:block;font:600 12.5px/1.5 var(--mono)}
+.feed .row .msg{display:block;font-size:12.5px;color:var(--ink-2);line-height:1.5;margin-top:2px}
+.feed .row:hover{background:var(--sel)}
+.verbar{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap;padding-bottom:var(--s3);border-bottom:1px solid var(--hair);margin-bottom:var(--s3)}
+.verbar .v{font:600 20px/1.3 var(--sans);letter-spacing:-.01em}
+
+/* 空态 / 错误态 */
+.state{padding:var(--s8) var(--s5);text-align:center}
+.state h3{font:600 15px/1.5 var(--sans)}
+.state p{font:400 13px/1.7 var(--sans);color:var(--ink-3);margin-top:var(--s2)}
+.state .btn{margin-top:var(--s4)}
+.skel-row{height:14px;background:var(--hair);margin:var(--s4) var(--s5)}
+
+/* 登录 */
+.login{display:grid;grid-template-columns:1.05fr .95fr;min-height:100vh}
+.login-brand{padding:64px 56px;display:flex;flex-direction:column;justify-content:center;gap:var(--s5);border-right:1px solid var(--hair);background:var(--paper);position:relative;overflow:hidden}
+.login-brand .eyebrow{font:600 12px/1 var(--mono);letter-spacing:.14em;color:var(--cobalt)}
+.login-brand h1{font:700 38px/1.18 var(--sans);letter-spacing:-.02em}
+.login-brand .lead{font:400 15px/1.7 var(--sans);color:var(--ink-2);max-width:40ch}
+.login-brand ul{list-style:none;display:flex;flex-direction:column;gap:var(--s3)}
+.login-brand li{border-left:2px solid var(--cobalt);padding-left:var(--s3)}
+.login-brand li b{display:block;font:600 14px/1.5 var(--sans)}
+.login-brand li span{font:400 13px/1.65 var(--sans);color:var(--ink-2)}
+.login-brand .trust{display:flex;flex-wrap:wrap;gap:var(--s2)}
+.login-form{display:flex;align-items:center;justify-content:center;padding:var(--s8);background:var(--sheet)}
+.login-box{width:400px;max-width:100%;background:var(--field);border:1px solid var(--hair);border-radius:var(--r-card);padding:var(--s6);box-shadow:var(--shadow-md)}
+.login-box h2{font:600 18px/1.3 var(--sans)}
+.login-box .sub{font:400 13px/1.6 var(--sans);color:var(--ink-3);margin:var(--s1) 0 var(--s5)}
+.login-box .row{margin-bottom:var(--s4)}
+.login-box .foot{margin-top:var(--s5);padding-top:var(--s4);border-top:1px solid var(--hair);font:400 12px/1.65 var(--sans);color:var(--ink-3)}
+.pw{position:relative}
+.pw .eye{position:absolute;right:4px;top:4px;width:26px;height:26px;display:grid;place-items:center;color:var(--ink-3)}
+.pw .eye:hover{background:var(--sel);color:var(--ink)}
+
+/* toast */
+/* toast：容器不拦截点击，否则会挡住右上角的页面按钮 */
+.toasts{position:fixed;right:var(--s5);top:68px;z-index:60;display:flex;flex-direction:column;gap:var(--s2);max-width:420px;pointer-events:none}
+.toast{pointer-events:auto;display:flex;align-items:flex-start;gap:var(--s2);background:var(--ink);color:var(--sheet);padding:var(--s3) var(--s4);border-radius:var(--r-ctl);box-shadow:var(--shadow-md);font:500 13px/1.5 var(--sans);border-left:3px solid var(--cobalt)}
+.toast.ok{border-left-color:var(--ok)}
+.toast.warn{border-left-color:var(--guard)}
+.toast.bad{border-left-color:var(--bad)}
+
+@media (max-width:1080px){
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .f2,.f3{grid-template-columns:minmax(0,1fr)}
+  .quota{grid-template-columns:minmax(0,1fr);gap:var(--s2)}
+  .login{grid-template-columns:minmax(0,1fr)}
+  .login-brand{display:none}
+}
+@media (max-width:780px){
+  .shell{grid-template-columns:64px minmax(0,1fr)}
+  .side-brand .n,.side-brand .v,.side-nav .tx,.side-foot{display:none}
+  .side-nav button{justify-content:center;padding:0}
+  .side-nav .bdg{position:absolute;margin:0 0 22px 26px}
+  .top{padding:0 var(--s6)}
+  .top .who,.hide-sm{display:none}
+  .top .sp{gap:var(--s1)}
+  .page{padding:var(--s4)}
+  .kpis{grid-template-columns:minmax(0,1fr)}
+  .drawer{width:100%}
+}
+@media (max-width:600px){
+  .shell{padding-left:16px}
+  .top .sp .tag.ok{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none !important;transition:none !important}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="veil" class="veil" hidden></div>
+<div id="drawer" class="drawer" hidden></div>
+<div id="toasts" class="toasts" role="status" aria-live="polite" aria-label="系统消息"></div>
+<script>
+(function(){
+'use strict';
+
+/* ============================================================
+   数据：全部取自 apps/admin-web/src/lib/mock/data.ts 与 lib/policy.ts
+   时间用相对偏移生成，与源码一致（iso(minutes(22)) 等）
+   ============================================================ */
+var NOW = Date.now();
+var iso = function(msAgo){ return new Date(NOW - msAgo).toISOString(); };
+var MIN = 60000, HOUR = 3600000, DAY = 86400000;
+function ago(ms){ return iso(ms); }
+function pad(n){ return (n < 10 ? '0' : '') + n; }
+function fmtDT(isoStr){
+  var d = new Date(isoStr);
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+function fmtD(isoStr){ var d = new Date(isoStr); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function fmtHM(isoStr){ var d = new Date(isoStr); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+function fmtInt(n){ return Number(n).toLocaleString('zh-CN'); }
+function fmtCny(n, d){ return '¥' + Number(n).toLocaleString('zh-CN', { minimumFractionDigits: d == null ? 2 : d, maximumFractionDigits: d == null ? 2 : d }); }
+
+var USER = { id:'usr-admin-001', name:'张启明', email:'admin@corp.local', role:'platform_admin', departmentId:'dept-digital', departmentName:'数字化推进部' };
+
+var OVERVIEW = {
+  onlineClients:142, totalClients:160, crashFreeRate:0.9988, pendingAssets:3, openP0P1Bugs:3,
+  active7d:[
+    { day:'12-02', active:118, errors:4 }, { day:'12-03', active:126, errors:3 }, { day:'12-04', active:134, errors:5 },
+    { day:'12-05', active:130, errors:2 }, { day:'12-06', active:139, errors:4 }, { day:'12-07', active:141, errors:3 },
+    { day:'12-08', active:142, errors:2 }
+  ],
+  policyVersion:24, currentRelease:'v1.3.0-rc.1', tasks24h:87, cost24hCny:143.21
+};
+
+/* lib/policy.ts 的 POLICY_FIELDS */
+var POLICY_FIELDS = [
+  { key:'llm.gatewayUrl', label:'LiteLLM 内网网关地址', group:'模型接入', kind:'text', placeholder:'https://litellm.corp.internal/v1', mono:true,
+    desc:'控制面调用模型服务的统一入口；留空则回退到确定性 Mock 模型。' },
+  { key:'llm.defaultModel', label:'默认模型别名', group:'模型接入', kind:'select', options:[
+      { value:'enterprise-reasoner', label:'enterprise-reasoner（深度推理）' },
+      { value:'enterprise-balanced', label:'enterprise-balanced（日常办公）' },
+      { value:'enterprise-fast', label:'enterprise-fast（低延迟）' }
+    ], desc:'客户端发起任务时默认使用的模型别名。' },
+  { key:'cli.allowShell', label:'禁止裸 Shell / CMD / PowerShell 执行', group:'本地执行安全', kind:'boolean', invert:true,
+    desc:'开启后本地 CLI 沙箱只接受白名单命令，命令以数组传参、不拼接字符串。' },
+  { key:'cli.allowlist', label:'受控命令白名单', group:'本地执行安全', kind:'list', placeholder:'git, node, pnpm', mono:true,
+    desc:'逗号分隔的可执行文件名；禁止管道与命令拼接符。' },
+  { key:'workspace.requireOutputDir', label:'本地文件仅限授权工作目录', group:'本地执行安全', kind:'boolean',
+    desc:'写操作只允许落在授权目录的 _agent_output/ 子目录内。' },
+  { key:'browser.domainAllowlist', label:'Playwright 内网域名白名单', group:'浏览器隔离', kind:'list', placeholder:'*.corp.local, sfdx-intranet.corp.local', mono:true,
+    desc:'本地浏览器沙箱可访问的内网域名；使用独立 userDataDir，不读取本机浏览器 Profile。' },
+  { key:'bug.autoReport', label:'客户端异常自动脱敏上报', group:'数据与更新', kind:'boolean',
+    desc:'崩溃与异常按指纹聚合后上报控制面。' },
+  { key:'bug.autoRedact', label:'本地强制脱敏（Token / 路径 / 业务正文）', group:'数据与更新', kind:'boolean',
+    desc:'上报前在主进程剥离敏感信息，仅保留堆栈与操作轨迹。' },
+  { key:'update.channel', label:'客户端更新通道', group:'数据与更新', kind:'select', options:[
+      { value:'stable', label:'stable · 稳定通道' }, { value:'beta', label:'beta · 灰度通道' }
+    ], desc:'决定客户端接收哪一个 OTA 通道的版本。' }
+];
+var POLICY_GROUPS = ['模型接入','本地执行安全','浏览器隔离','数据与更新'];
+
+var DEPARTMENTS = [
+  { id:'dept-digital', code:'DIGI', name:'数字化推进部', monthlyBudgetCny:3000, usedCny:1420, memberCount:28, degraded:false },
+  { id:'dept-supply', code:'SUPPLY', name:'供应链中心', monthlyBudgetCny:2000, usedCny:1980, memberCount:26, degraded:true },
+  { id:'dept-legal', code:'LEGAL', name:'法务合规部', monthlyBudgetCny:2000, usedCny:860, memberCount:8, degraded:false },
+  { id:'dept-finance', code:'FIN', name:'财务部', monthlyBudgetCny:1500, usedCny:410, memberCount:12, degraded:false },
+  { id:'dept-it', code:'IT', name:'IT 测试组', monthlyBudgetCny:800, usedCny:120, memberCount:10, degraded:false }
+];
+
+var RELEASES = [
+  { id:'rel-130rc1', version:'v1.3.0-rc.1', platform:'win32-x64', channel:'beta',
+    releaseNotes:'集成便携版 Python 沙箱与本地脱敏日志自动上报模块，修复 OTA 差分块下载偶发失败。',
+    sha512:'d2FzS2dSbG9uZ0Jhc2U2NFNoYTUxMlNhbXBsZVZhbHVlRm9yRGVtby9BZG1pbkNvbnNvbGUvMTMwcmMxPT0=',
+    fileSizeBytes:155817984, isForceUpdate:false, rolloutPercentage:15, rolloutDeptIds:['dept-digital'],
+    status:'rolling_out', publishedAt:null, createdAt:ago(2 * DAY),
+    installerName:'Bluejay-Setup-1.3.0-rc.1.exe', blockmapName:'Bluejay-Setup-1.3.0-rc.1.exe.blockmap' },
+  { id:'rel-120', version:'v1.2.0', platform:'win32-x64', channel:'stable',
+    releaseNotes:'全员稳定版：三栏工作台、Teams 离席审批与 Dify Connector。',
+    sha512:'c3RhYmxlUmVsZWFzZVNoYTUxMlNhbXBsZVZhbHVlRm9yRGVtby9BZG1pbkNvbnNvbGUvMTIwPT0=',
+    fileSizeBytes:148601344, isForceUpdate:false, rolloutPercentage:100, rolloutDeptIds:[],
+    status:'published', publishedAt:ago(18 * DAY), createdAt:ago(20 * DAY),
+    installerName:'Bluejay-Setup-1.2.0.exe', blockmapName:'Bluejay-Setup-1.2.0.exe.blockmap' },
+  { id:'rel-115', version:'v1.1.5', platform:'win32-x64', channel:'stable',
+    releaseNotes:'首期试点版本，已归档。',
+    sha512:'YXJjaGl2ZWRSZWxlYXNlU2hhNTEyU2FtcGxlVmFsdWVGb3JEZW1vL0FkbWluQ29uc29sZS8xMTU9PQ==',
+    fileSizeBytes:142000000, isForceUpdate:false, rolloutPercentage:0, rolloutDeptIds:[],
+    status:'rolled_back', publishedAt:ago(54 * DAY), createdAt:ago(55 * DAY),
+    installerName:'Bluejay-Setup-1.1.5.exe', blockmapName:null }
+];
+
+var NOTICES = [
+  { id:'notice-1', title:'Bluejay v1.3.0-rc.1 灰度试点开启',
+    content:'数字化推进部本周进入 v1.3.0-rc.1 灰度，更新通过内网差分通道推送，如遇异常请从托盘菜单提交脱敏诊断。',
+    displayType:'banner', severity:'info', targetScope:'departments', targetDeptIds:['dept-digital'],
+    status:'active', publishedAt:ago(2 * DAY), recalledAt:null, expiresAt:null, deliveredCount:28, readCount:24, targetCount:28 },
+  { id:'notice-2', title:'安全提醒：严禁将涉密合同上传至外部公有云工具',
+    content:'近期发现个别员工使用外部在线工具处理合同文本。所有涉密与内部资料仅允许在 Bluejay 内网沙箱中处理，违规行为将进入安全审计。',
+    displayType:'tray', severity:'critical', targetScope:'all', targetDeptIds:[],
+    status:'active', publishedAt:ago(5 * DAY), recalledAt:null, expiresAt:null, deliveredCount:142, readCount:131, targetCount:142 },
+  { id:'notice-3', title:'本周六 02:00 LiteLLM 网关例行升级',
+    content:'升级窗口 02:00-02:30，期间 AI 对话将短暂中断，本地文件沙箱不受影响。',
+    displayType:'modal', severity:'warning', targetScope:'all', targetDeptIds:[],
+    status:'recalled', publishedAt:ago(9 * DAY), recalledAt:ago(8 * DAY), expiresAt:null, deliveredCount:142, readCount:118, targetCount:142 }
+];
+
+var BUGS = [
+  { fingerprint:'ERR_MCP_FS_EACCES', errorCode:'ERR_MCP_FS_EACCES', sourceProcess:'local_mcp', severity:'P1', status:'open',
+    occurrences:9, affectedUsers:3, lastSeenAt:ago(22 * MIN), appVersions:['1.3.0-rc.1'], sampleId:'bgrp_eacces_001',
+    errorMessage:'本地目录权限拒绝：访问未授权父目录被沙箱拦截', osVersion:'Windows 11 23H2',
+    stackTrace:"Error: EACCES: permission denied, open '[已自动脱敏: 本地路径]'\n    at LocalFsGuard.assertInsideWorkspace (main/mcp/fs-guard.js:84:15)\n    at LocalMcpHost.invokeTool (main/mcp/host.js:211:22)\n    at IpcMainImpl.<anonymous> (main/ipc/router.js:59:11)",
+    breadcrumbs:[
+      { ts:ago(23 * MIN), type:'UI', message:'用户拖入本地文件 [已自动脱敏: 本地路径] 至 SF/DX 课题初审员' },
+      { ts:ago(22 * MIN), type:'IPC', message:'Renderer -> Main: invoke local-filesystem:read (Token: [已自动脱敏: Token])' },
+      { ts:ago(22 * MIN), type:'GUARD', message:'检测到符号链接指向授权目录外，触发 Workspace Sandbox 拦截' },
+      { ts:ago(22 * MIN), type:'CRASH', message:'抛出 ERR_MCP_FS_EACCES 并自动脱敏上报至内网控制面' }
+    ] },
+  { fingerprint:'ERR_PLAYWRIGHT_CTX_CRASH', errorCode:'ERR_PLAYWRIGHT_CTX_CRASH', sourceProcess:'local_mcp', severity:'P0', status:'triaging',
+    occurrences:5, affectedUsers:2, lastSeenAt:ago(74 * MIN), appVersions:['1.3.0-rc.1'], sampleId:'bgrp_pw_002',
+    errorMessage:'内网浏览器隔离上下文意外崩溃（Target page closed）', osVersion:'Windows 10 22H2',
+    stackTrace:'TargetClosedError: Target page, context or browser has been closed\n    at PlaywrightRunner.fillForm (main/mcp/playwright.js:142:19)\n    at async LocalMcpHost.dispatch (main/mcp/host.js:189:12)',
+    breadcrumbs:[
+      { ts:ago(75 * MIN), type:'MCP', message:'启动独立 userDataDir 浏览器实例访问 sfdx-intranet.corp.local' },
+      { ts:ago(74 * MIN), type:'NET', message:'拉取课题台账成功，业务内容 [已自动脱敏: 业务正文]' },
+      { ts:ago(74 * MIN), type:'CRASH', message:'Chromium 渲染子进程 OOM 退出 (ERR_PLAYWRIGHT_CTX_CRASH)' }
+    ] },
+  { fingerprint:'ERR_DIFY_MCP_504', errorCode:'ERR_DIFY_MCP_504', sourceProcess:'main', severity:'P1', status:'open',
+    occurrences:4, affectedUsers:2, lastSeenAt:ago(3 * HOUR), appVersions:['1.3.0-rc.1'], sampleId:'bgrp_dify_003',
+    errorMessage:'Dify 商用版工作流调用网关超时（Gateway Timeout）', osVersion:'Windows 11 23H2',
+    stackTrace:'HttpTimeoutError: 504 Gateway Timeout from https://dify.corp.local/mcp/sse\n    at DifyMcpClient.callWorkflow (main/mcp/dify.js:118:17)\n    at LocalMcpHost.dispatch (main/mcp/host.js:194:10)',
+    breadcrumbs:[
+      { ts:ago(3 * HOUR), type:'UI', message:'员工触发 SF/DX 课题初审员执行历史查重' },
+      { ts:ago(3 * HOUR), type:'AUTH', message:'透传 OBO 身份令牌 [已自动脱敏: Token]' },
+      { ts:ago(3 * HOUR), type:'CRASH', message:'Dify 响应超过 30s，客户端自动脱敏上报 ERR_DIFY_MCP_504' }
+    ] },
+  { fingerprint:'ERR_IPC_TIMEOUT', errorCode:'ERR_IPC_TIMEOUT', sourceProcess:'renderer', severity:'P2', status:'open',
+    occurrences:3, affectedUsers:2, lastSeenAt:ago(6 * HOUR), appVersions:['1.2.0','1.3.0-rc.1'], sampleId:'bgrp_ipc_004',
+    errorMessage:'SSE 流式重连超时导致对话卡片状态卡死', osVersion:'Windows 11 23H2',
+    stackTrace:'TimeoutError: SSE stream reconnect exceeded 15000ms\n    at StreamClient.reconnect (renderer/net/sse.ts:97:13)\n    at EventSource.onerror (renderer/net/sse.ts:62:9)',
+    breadcrumbs:[
+      { ts:ago(6 * HOUR), type:'NET', message:'内网 Wi-Fi 切换导致 SSE 长连接断开' },
+      { ts:ago(6 * HOUR), type:'AUTH', message:'携带 lastEventId 发起静默重连，鉴权头 [已自动脱敏: Token]' },
+      { ts:ago(6 * HOUR), type:'ERROR', message:'超过 15s 未收到网关心跳，上报 ERR_IPC_TIMEOUT' }
+    ] },
+  { fingerprint:'ERR_PYTHON_EMBED_MISSING', errorCode:'ERR_PYTHON_EMBED_MISSING', sourceProcess:'main', severity:'P2', status:'resolved',
+    occurrences:1, affectedUsers:1, lastSeenAt:ago(1 * DAY), appVersions:['1.2.0'], sampleId:'bgrp_py_005',
+    errorMessage:'内置便携版 Excel 解析组件缺失校验失败', osVersion:'Windows 10 21H2',
+    stackTrace:'Error: ENOENT: embedded python runtime not found in resources/py-embed\n    at CliSandbox.verifyRuntime (main/mcp/cli.js:48:11)',
+    breadcrumbs:[
+      { ts:ago(1 * DAY), type:'BOOT', message:'客户端启动自检内置 Python 沙箱目录' },
+      { ts:ago(1 * DAY), type:'ERROR', message:'被本地杀毒软件误隔离 python311.dll，已加入企业白名单解决' }
+    ] }
+];
+
+var ASSETS = [
+  { id:'ar-001', assetType:'ai_employee', assetId:'emp-sfdx-reviewer', assetName:'SF/DX 课题初审员', assetVersion:'1.1.0',
+    targetVisibility:'company', submitterName:'数字化推进部 · 王五', status:'pending', evalPassRate:0.964,
+    securityScanStatus:'passed', reviewComment:null, createdAt:ago(5 * HOUR) },
+  { id:'ar-002', assetType:'ai_employee', assetId:'emp-procurement-compare', assetName:'采购比价助手', assetVersion:'1.0.0',
+    targetVisibility:'department', submitterName:'供应链中心 · 赵六', status:'pending', evalPassRate:0.91,
+    securityScanStatus:'passed', reviewComment:null, createdAt:ago(9 * HOUR) },
+  { id:'ar-003', assetType:'skill', assetId:'skill-contract-diff', assetName:'合同条款比对 Skill', assetVersion:'0.9.2',
+    targetVisibility:'company', submitterName:'法务合规部 · 陈静', status:'pending', evalPassRate:0.72,
+    securityScanStatus:'pending', reviewComment:null, createdAt:ago(12 * HOUR) },
+  { id:'ar-004', assetType:'skill', assetId:'skill-sfdx-roi', assetName:'SF/DX ROI 合理性校验', assetVersion:'1.0.0',
+    targetVisibility:'company', submitterName:'数字化推进部 · 王五', status:'approved', evalPassRate:0.93,
+    securityScanStatus:'passed', reviewComment:'指标满足门禁，批准公司级发布。', createdAt:ago(3 * DAY) },
+  { id:'ar-005', assetType:'ai_employee', assetId:'emp-vendor-risk', assetName:'供应商风险扫描助手', assetVersion:'0.4.0',
+    targetVisibility:'company', submitterName:'供应链中心 · 赵六', status:'rejected', evalPassRate:0.79,
+    securityScanStatus:'failed', reviewComment:'静态扫描发现未声明的外部网络调用，先修复后重新提交。', createdAt:ago(4 * DAY) }
+];
+
+var CONNECTORS = [
+  { id:'mcp-litellm', toolKey:'litellm-gateway', name:'LiteLLM 统一网关', transportType:'cloud_http', riskLevel:'low', status:'active', endpointOrCmd:'https://litellm.corp.internal/v1', mock:false },
+  { id:'mcp-dify', toolKey:'dify-workflow', name:'Dify 商用版工作流', transportType:'cloud_http', riskLevel:'medium', status:'active', endpointOrCmd:'http://127.0.0.1:9/stub/dify-mcp', mock:true },
+  { id:'mcp-teams', toolKey:'teams-bot', name:'Microsoft Teams 审批 Bot', transportType:'cloud_http', riskLevel:'medium', status:'active', endpointOrCmd:'http://127.0.0.1:9/stub/teams-bot', mock:true },
+  { id:'mcp-fs', toolKey:'local-filesystem', name:'本地文件沙箱', transportType:'local_stdio', riskLevel:'high', status:'active', endpointOrCmd:'node mcp/fs-host.js --sandbox _agent_output', mock:false },
+  { id:'mcp-playwright', toolKey:'local-playwright', name:'Playwright 内网浏览器', transportType:'local_stdio', riskLevel:'high', status:'active', endpointOrCmd:'node mcp/playwright-host.js --isolated-profile', mock:false },
+  { id:'mcp-cli', toolKey:'local-cli', name:'本地 CLI 沙箱（已禁用）', transportType:'local_stdio', riskLevel:'high', status:'disabled', endpointOrCmd:'spawn allowlist: git, node, pnpm', mock:false }
+];
+
+var AUDIT = [
+  { action:'Bug 上报', source:'session', actor:'Client Telemetry', targetType:'bug', targetId:'ERR_MCP_FS_EACCES', risk:'medium', detail:{ fingerprint:'ERR_MCP_FS_EACCES', version:'1.3.0-rc.1', os:'Windows 11 23H2' }, ago:22 * MIN },
+  { action:'OTA 灰度调整', source:'admin', actor:'admin@corp.local', targetType:'release', targetId:'v1.3.0-rc.1', risk:'high', detail:{ rolloutPercentage:15, dept:'数字化推进部' }, ago:2 * HOUR },
+  { action:'策略下发', source:'admin', actor:'admin@corp.local', targetType:'policy', targetId:'Policy v24', risk:'high', detail:{ scope:'company', lockedFields:4, acked:142, total:142 }, ago:2 * DAY },
+  { action:'全员通知', source:'admin', actor:'admin@corp.local', targetType:'notice', targetId:'notice-1', risk:'low', detail:{ title:'Bluejay v1.3.0-rc.1 灰度试点开启', delivered:28, total:28 }, ago:2 * DAY + HOUR },
+  { action:'资产审批', source:'admin', actor:'admin@corp.local', targetType:'asset', targetId:'skill-sfdx-roi', risk:'medium', detail:{ decision:'approved', evalPassRate:0.93 }, ago:3 * DAY },
+  { action:'Guard 拦截', source:'session', actor:'Mandate Guard', targetType:'task', targetId:'task_sfdx_0917', risk:'high', detail:{ reason:'high_risk_write', action:'向内网课题系统回写初审意见' }, ago:7 * HOUR },
+  { action:'审批决策', source:'session', actor:'王五', targetType:'approval', targetId:'appr_4421', risk:'high', detail:{ decision:'approved', action:'向内网课题系统回写初审意见' }, ago:8 * HOUR },
+  { action:'登录', source:'admin', actor:'admin@corp.local', targetType:'account', targetId:'usr-admin-001', risk:'low', detail:{ ip:'10.20.4.18', ua:'Edge 131' }, ago:9 * HOUR },
+  { action:'配额调整', source:'admin', actor:'admin@corp.local', targetType:'department', targetId:'dept-supply', risk:'medium', detail:{ from:1800, to:2000 }, ago:1 * DAY },
+  { action:'Bug 处理', source:'admin', actor:'admin@corp.local', targetType:'bug', targetId:'ERR_PLAYWRIGHT_CTX_CRASH', risk:'medium', detail:{ from:'open', to:'triaging' }, ago:4 * HOUR },
+  { action:'全员通知撤回', source:'admin', actor:'admin@corp.local', targetType:'notice', targetId:'notice-3', risk:'medium', detail:{ title:'本周六 02:00 LiteLLM 网关例行升级' }, ago:8 * DAY },
+  { action:'OTA 发包', source:'admin', actor:'admin@corp.local', targetType:'release', targetId:'v1.3.0-rc.1', risk:'high', detail:{ installer:'Bluejay-Setup-1.3.0-rc.1.exe', sha512Verified:true }, ago:2 * DAY + 2 * HOUR },
+  { action:'策略下发', source:'admin', actor:'admin@corp.local', targetType:'policy', targetId:'Policy v23', risk:'high', detail:{ scope:'company', lockedFields:3 }, ago:9 * DAY },
+  { action:'配额降级', source:'session', actor:'LiteLLM Gateway', targetType:'department', targetId:'dept-supply', risk:'medium', detail:{ usedCny:1980, budget:2000, degraded:true }, ago:1 * DAY + 6 * HOUR },
+  { action:'Bug 上报', source:'session', actor:'Client Telemetry', targetType:'bug', targetId:'ERR_DIFY_MCP_504', risk:'medium', detail:{ fingerprint:'ERR_DIFY_MCP_504', version:'1.3.0-rc.1' }, ago:3 * HOUR },
+  { action:'登录失败', source:'admin', actor:'unknown@corp.local', targetType:'account', targetId:null, risk:'medium', detail:{ attempts:2, reason:'invalid_password' }, ago:2 * DAY + 5 * HOUR },
+  { action:'资产提交', source:'admin', actor:'陈静', targetType:'asset', targetId:'skill-contract-diff', risk:'medium', detail:{ targetVisibility:'company', evalPassRate:0.72 }, ago:12 * HOUR },
+  { action:'策略确认', source:'session', actor:'Client 142', targetType:'policy', targetId:'Policy v24', risk:'low', detail:{ ack:true, version:24 }, ago:2 * DAY + 3 * MIN },
+  { action:'OTA 回滚', source:'admin', actor:'admin@corp.local', targetType:'release', targetId:'v1.1.5', risk:'high', detail:{ target:'v1.2.0' }, ago:18 * DAY },
+  { action:'Skill 安全扫描', source:'session', actor:'Scanner Worker', targetType:'skill', targetId:'skill-contract-diff', risk:'medium', detail:{ status:'pending', rules:128 }, ago:11 * HOUR },
+  { action:'账号创建', source:'admin', actor:'admin@corp.local', targetType:'account', targetId:'usr-dept-019', risk:'low', detail:{ role:'dept_admin', department:'法务合规部' }, ago:6 * DAY },
+  { action:'审批过期', source:'session', actor:'System', targetType:'approval', targetId:'appr_4390', risk:'medium', detail:{ reason:'ttl_expired' }, ago:4 * DAY },
+  { action:'全员通知', source:'admin', actor:'admin@corp.local', targetType:'notice', targetId:'notice-2', risk:'medium', detail:{ title:'安全提醒', delivered:142, read:131 }, ago:5 * DAY },
+  { action:'策略草案保存', source:'admin', actor:'admin@corp.local', targetType:'policy', targetId:'Policy v24-draft', risk:'low', detail:{ scope:'company' }, ago:3 * DAY + 2 * HOUR },
+  { action:'任务完成', source:'session', actor:'SF/DX 课题初审员', targetType:'task', targetId:'task_sfdx_0916', risk:'low', detail:{ status:'COMPLETED', costCny:1.82, tokens:18420 }, ago:10 * HOUR },
+  { action:'OTA 发包', source:'admin', actor:'admin@corp.local', targetType:'release', targetId:'v1.2.0', risk:'high', detail:{ installer:'Bluejay-Setup-1.2.0.exe', rollout:100 }, ago:18 * DAY },
+  { action:'策略下发', source:'admin', actor:'王五', targetType:'policy', targetId:'Dept Policy v7', risk:'medium', detail:{ scope:'department', department:'数字化推进部' }, ago:5 * DAY },
+  { action:'Bug 处理', source:'admin', actor:'admin@corp.local', targetType:'bug', targetId:'ERR_PYTHON_EMBED_MISSING', risk:'low', detail:{ to:'resolved' }, ago:1 * DAY + 3 * HOUR }
+].sort(function(a, b){ return a.ago - b.ago; }).map(function(s, i){ return { id:1000 - i, action:s.action, source:s.source, actor:s.actor, targetType:s.targetType, targetId:s.targetId, riskLevel:s.risk, detail:s.detail, createdAt:ago(s.ago) }; });
+
+var ACCOUNTS = [
+  { id:'usr-admin-001', email:'admin@corp.local', name:'张启明', role:'platform_admin', status:'active', employeeNo:'A0001', departmentId:'dept-digital', departmentName:'数字化推进部', createdAt:ago(320 * DAY) },
+  { id:'usr-dept-002', email:'liuwei@corp.local', name:'刘伟', role:'dept_admin', status:'active', employeeNo:'A0032', departmentId:'dept-supply', departmentName:'供应链中心', createdAt:ago(210 * DAY) },
+  { id:'usr-emp-003', email:'chenyu@corp.local', name:'陈宇', role:'employee', status:'active', employeeNo:'A0117', departmentId:'dept-supply', departmentName:'供应链中心', createdAt:ago(120 * DAY) },
+  { id:'usr-emp-004', email:'zhaomin@corp.local', name:'赵敏', role:'employee', status:'disabled', employeeNo:'A0145', departmentId:'dept-digital', departmentName:'数字化推进部', createdAt:ago(64 * DAY) }
+];
+
+var LLM = { baseUrl:'http://litellm.internal:4000/v1', model:'internal-fast', apiKeyConfigured:true, apiKeyHint:'••••8f3a', source:'database' };
+
+/* ============================================================
+   状态
+   ============================================================ */
+var S = {
+  authed:true,
+  route:'overview',
+  theme:'light',
+  wsConnected:true,
+  policies:[
+    { id:'pol-company-24', version:24, scopeType:'company', departmentId:null, publishedAt:ago(2 * DAY), publishedByName:'张启明',
+      policy:{ 'llm.gatewayUrl':'https://litellm.corp.internal/v1', 'llm.defaultModel':'enterprise-balanced', 'cli.allowShell':false,
+        'cli.allowlist':['git','node','pnpm'], 'workspace.requireOutputDir':true,
+        'browser.domainAllowlist':['*.corp.local','sfdx-intranet.corp.local','dify.corp.local'],
+        'bug.autoReport':true, 'bug.autoRedact':true, 'update.channel':'stable' },
+      lockedFields:['llm.gatewayUrl','cli.allowShell','browser.domainAllowlist','bug.autoRedact'] },
+    { id:'pol-dept-digital-7', version:7, scopeType:'department', departmentId:'dept-digital', publishedAt:ago(5 * DAY), publishedByName:'王五',
+      policy:{ 'cli.allowlist':['git','node','pnpm','python'],
+        'browser.domainAllowlist':['*.corp.local','sfdx-intranet.corp.local','dify.corp.local','intranet.corp.local'],
+        'update.channel':'beta' },
+      lockedFields:['cli.allowlist'] }
+  ],
+  policyScope:'company',
+  policyDept:'dept-digital',
+  draft:{ policy:null, locked:null, baseline:null },
+  policyErrors:{},
+  broadcast:null,
+  releases:JSON.parse(JSON.stringify(RELEASES)),
+  releaseEdits:{},
+  notices:JSON.parse(JSON.stringify(NOTICES)),
+  noticeDraft:{ title:'', content:'', displayType:'banner', severity:'info', targetScope:'all', targetDeptIds:[], expiresAt:'', errors:{} },
+  noticeFilter:'all',
+  noticeSending:null,
+  noticeSent:null,
+  bugs:JSON.parse(JSON.stringify(BUGS)),
+  bugSource:'all', bugStatus:'all', bugOpen:null,
+  assets:JSON.parse(JSON.stringify(ASSETS)),
+  assetFilter:'pending',
+  quotas:JSON.parse(JSON.stringify(DEPARTMENTS)),
+  auditSource:'all', auditKw:'', auditFrom:'', auditTo:'', auditLimit:20, auditOffset:0, auditExpand:null,
+  connectorFilter:'all',
+  accounts:JSON.parse(JSON.stringify(ACCOUNTS)),
+  audit:JSON.parse(JSON.stringify(AUDIT)),
+  llm:JSON.parse(JSON.stringify(LLM)),
+  llmDraft:{ baseUrl:'', model:'', apiKey:'', test:null },
+  modal:null
+};
+function curPolicy(){
+  for (var i=0;i<S.policies.length;i++){
+    var p = S.policies[i];
+    if (S.policyScope === 'company' && p.scopeType === 'company') return p;
+    if (S.policyScope === 'department' && p.scopeType === 'department' && p.departmentId === S.policyDept) return p;
+  }
+  return null;
+}
+function ensureDraft(){
+  var p = curPolicy();
+  var sig = S.policyScope + '|' + (S.policyDept || '') + '|' + (p ? p.version : 'none');
+  if (S.draft.sig !== sig){
+    S.draft = { sig:sig, policy:JSON.parse(JSON.stringify(p ? p.policy : {})), locked:(p ? p.lockedFields.slice() : []), baseline:JSON.stringify(p ? p.policy : {}) };
+    S.policyErrors = {};
+  }
+  return S.draft;
+}
+function draftDirty(){ return JSON.stringify(S.draft.policy) !== S.draft.baseline || JSON.stringify(S.draft.locked) !== JSON.stringify(curPolicy() ? curPolicy().lockedFields : []); }
+
+var ICON = {
+  dashboard:'<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+  shield:'<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  package:'<path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  megaphone:'<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+  bug:'<path d="m8 2 1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.9-3.8 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/>',
+  fileCheck:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m9 15 2 2 4-4"/>',
+  users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  cpu:'<rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/>',
+  scroll:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 9h8"/><path d="M8 13h6"/>',
+  plug:'<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
+  logout:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
+  moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+  radio:'<path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.2 19.1 19.1"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>',
+  x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  chevDown:'<path d="m6 9 6 6 6-6"/>',
+  search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  refresh:'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  upload:'<path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="M12 12v9"/><path d="m16 16-4-4-4 4"/>',
+  send:'<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+  lock:'<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  unlock:'<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>',
+  alert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+  arrowRight:'<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+  rotate:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  pencil:'<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.36a.5.5 0 0 0 .623.622l4.358-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+  key:'<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>',
+  trash:'<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+  userPlus:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/>',
+  plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',
+  server:'<rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>',
+  zap:'<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
+  eye:'<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff:'<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
+  gauge:'<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+  monitor:'<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
+  download:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
+  copy:'<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  flask:'<path d="M10 2v7.31"/><path d="M14 9.3V1.99"/><path d="M8.5 2h7"/><path d="M14 9.3a6.5 6.5 0 1 1-4 0"/><path d="M5.52 16h12.96"/>',
+  terminal:'<polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/>',
+  cable:'<path d="M4 9v2"/><path d="M4 15v2"/><path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2"/><path d="M9 5v14"/><path d="M15 5v14"/>',
+  shieldAlert:'<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
+  fileText:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>'
+};
+function ic(n){ return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (ICON[n] || '') + '</svg>'; }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]; }); }
+function tag(t, c){ return '<span class="tag' + (c ? ' ' + c : '') + '">' + esc(t) + '</span>'; }
+function mark(s){ return esc(s).replace(/\[已自动脱敏:[^\]]+\]/g, function(m){ return '<mark>' + m + '</mark>'; }); }
+/* ============================================================
+   工具
+   ============================================================ */
+function $(id){ return document.getElementById(id); }
+function toast(msg, tone){
+  var box = $('toasts');
+  var el = document.createElement('div');
+  el.className = 'toast' + (tone ? ' ' + tone : '');
+  el.textContent = msg;
+  box.appendChild(el);
+  while (box.children.length > 4) box.removeChild(box.firstChild);
+  setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 3800);
+}
+function applyTheme(){
+  document.documentElement.setAttribute('data-theme', S.theme);
+  var b = $('themeBtn');
+  if (b){
+    b.setAttribute('aria-label', S.theme === 'dark' ? '切换到浅色主题' : '切换到深色主题');
+    b.innerHTML = ic(S.theme === 'dark' ? 'sun' : 'moon');
+  }
+}
+function canManage(){ return USER.role === 'platform_admin'; }
+function openBugs(){ return S.bugs.filter(function(b){ return b.status !== 'resolved' && b.status !== 'ignored'; }).length; }
+function pendingAssets(){ return S.assets.filter(function(a){ return a.status === 'pending'; }).length; }
+function activeNotices(){ return S.notices.filter(function(n){ return n.status === 'active'; }).length; }
+
+var NAV = [
+  { id:'overview', label:'总览大盘', icon:'dashboard' },
+  { id:'policy', label:'客户端策略下发', icon:'shield' },
+  { id:'ota', label:'客户端发包与 OTA', icon:'package' },
+  { id:'notices', label:'全员通知中心', icon:'megaphone', badge:'notices', tone:'info' },
+  { id:'bugs', label:'故障与 Bug 上报', icon:'bug', badge:'bugs' },
+  { id:'assets', label:'资产审核与配额', icon:'fileCheck', badge:'assets' },
+  { id:'users', label:'用户与权限管理', icon:'users' },
+  { id:'model', label:'模型网关配置', icon:'cpu' },
+  { id:'audit', label:'全局审计日志', icon:'scroll' },
+  { id:'connectors', label:'连接器状态', icon:'plug' }
+];
+var ROLE_LABEL = { employee:'员工', dept_admin:'部门管理员', platform_admin:'平台管理员' };
+
+function renderShell(){
+  var app = $('app');
+  if (!S.authed){ app.innerHTML = renderLogin(); bindLogin(); return; }
+  var cur = NAV.filter(function(n){ return n.id === S.route; })[0] || NAV[0];
+  var badges = { bugs:openBugs(), assets:pendingAssets(), notices:activeNotices() };
+  app.innerHTML =
+    '<div class="shell">' +
+      '<aside class="side">' +
+        '<div class="side-brand">' + brandSvg(28) +
+          '<div><div class="n">Bluejay Admin</div><div class="v">内网托管版 v1.3</div></div></div>' +
+        '<nav class="side-nav" aria-label="主导航">' + NAV.map(function(n){
+          var b = n.badge ? badges[n.badge] : 0;
+          return '<button data-route="' + n.id + '"' + (n.id === S.route ? ' aria-current="page"' : '') + '>' + ic(n.icon) +
+            '<span class="tx">' + n.label + '</span>' +
+            (b > 0 ? '<span class="bdg' + (n.tone === 'info' ? ' info' : '') + '" aria-label="' + b + ' 项待处理">' + b + '</span>' : '') + '</button>';
+        }).join('') + '</nav>' +
+        '<div class="side-foot"><div class="st' + (S.wsConnected ? '' : ' off') + '"><i></i>' + (S.wsConnected ? 'Docker 内网节点' : 'WebSocket 重连中') + '</div>' +
+          '<div>' + OVERVIEW.onlineClients + ' 台在线 · ' + (S.wsConnected ? 'WS 正常' : 'WS 断开') + '</div>' +
+          '<div style="color:var(--guard)">演示模式 · 数据为本地模拟</div></div>' +
+      '</aside>' +
+      '<div class="main">' +
+        '<header class="top"><h1>' + cur.label + '</h1>' + tag('Policy v' + OVERVIEW.policyVersion, 'soft') + tag('MOCK', 'guard') +
+          '<span class="sp">' +
+            '<span class="tag ok" title="管理端 WebSocket 已连接，在线终端数实时更新">' + ic('radio') + '<span class="hide-sm">在线终端</span> <b>' + OVERVIEW.onlineClients + '</b></span>' +
+            '<button class="btn" id="themeBtn" style="width:32px;height:32px;padding:0" aria-label="切换主题"></button>' +
+            '<span class="who"><b>' + esc(USER.name) + '</b><span>' + ROLE_LABEL[USER.role] + '</span></span>' +
+            '<button class="btn ghost" id="logoutBtn" style="width:32px;height:32px;padding:0" aria-label="退出登录" title="退出登录">' + ic('logout') + '</button>' +
+          '</span></header>' +
+        '<div id="page" class="page"></div>' +
+      '</div>' +
+    '</div>';
+  applyTheme();
+  renderPage();
+}
+function brandSvg(size){
+  return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 256 256" role="img" aria-label="Bluejay 蓝松鸦">' +
+    '<rect x="16" y="16" width="224" height="224" fill="#0F172A"/><g>' +
+    '<polygon points="104,148 48,194 68,202 114,162" fill="#0F172A"/><polygon points="104,148 56,184 74,186 112,158" fill="#2563EB"/>' +
+    '<polygon points="82,166 56,184 68,186 92,168" fill="#38BDF8"/><polygon points="154,112 164,140 144,174 114,178 96,158 122,124" fill="#F8FAFC"/>' +
+    '<polygon points="144,174 114,178 96,158 124,158" fill="#CBD5E1"/><polygon points="142,108 106,122 86,154 128,148" fill="#3B82F6"/>' +
+    '<polygon points="134,118 96,136 86,154 120,148" fill="#7DD3FC"/><polygon points="128,148 86,154 74,174 116,166" fill="#0F172A"/>' +
+    '<polygon points="118,144 92,152 84,162 112,156" fill="#F8FAFC"/><polygon points="142,74 102,46 122,78" fill="#1D4ED8"/>' +
+    '<polygon points="148,72 118,40 132,76" fill="#2563EB"/><polygon points="154,74 134,46 144,78" fill="#38BDF8"/>' +
+    '<polygon points="126,82 152,70 176,84 172,108 148,118 122,108" fill="#2563EB"/><polygon points="152,70 176,84 156,88 138,78" fill="#38BDF8"/>' +
+    '<polygon points="172,94 156,92 142,104 152,116 170,108" fill="#F8FAFC"/><polygon points="142,104 132,108 146,124 162,118 152,114" fill="#0F172A"/>' +
+    '<polygon points="174,85 208,97 173,99" fill="#0F172A"/><polygon points="173,99 200,99 172,106" fill="#334155"/>' +
+    '<circle cx="158" cy="92" r="4.6" fill="#0F172A"/></g></svg>';
+}
+
+function renderPage(){
+  var el = $('page');
+  if (!el) return;
+  var fn = PAGES[S.route];
+  el.innerHTML = fn ? fn() : '';
+  var after = PAGE_BIND[S.route];
+  if (after) after();
+}
+
+/* ============================================================
+   登录
+   ============================================================ */
+function renderLogin(){
+  return '<div class="login">' +
+    '<div class="login-brand"><div class="eyebrow">BLUEJAY ENTERPRISE</div>' +
+      '<h1>统一治理企业内<br>每一台 Windows 客户端</h1>' +
+      '<p class="lead">策略秒级热重载、OTA 灰度与回滚、全员通知与脱敏故障诊断，全部运行在企业内网。</p>' +
+      '<ul><li><b>托管策略下发</b><span>逐项强制锁定，经 WebSocket 广播至在线客户端并接收 ACK。</span></li>' +
+      '<li><b>OTA 差分灰度</b><span>.blockmap 增量包、SHA512 与企业 CA 签名校验、一键回滚指针。</span></li>' +
+      '<li><b>脱敏诊断闭环</b><span>按 fingerprint 聚合崩溃，Token / 本地路径 / 业务正文不出内网。</span></li></ul>' +
+      '<div class="trust">' + tag('纯内网静态部署', 'ok') + tag('零外部 CDN / 遥测', 'ok') + tag('Nginx / Tomcat 双形态', 'ok') + '</div>' +
+    '</div>' +
+    '<div class="login-form"><form class="login-box" id="loginForm" novalidate>' +
+      '<h2>登录管理控制台</h2><p class="sub">使用企业本地账号登录。连续 5 次失败将锁定 5 分钟。</p>' +
+      '<div class="note guard">' + ic('alert') + '<span><b>MOCK 演示模式：</b>未连接控制面。演示邮箱 admin@corp.local，密码任意 ≥6 位。<button type="button" id="fillDemo" style="text-decoration:underline;margin-left:4px;font-weight:600">填入演示账号</button></span></div>' +
+      '<div class="row"><label class="label" for="lg-email">企业邮箱</label><input class="input" id="lg-email" placeholder="admin@corp.local" autocomplete="username"></div>' +
+      '<div class="row"><label class="label" for="lg-pass">密码</label><div class="pw"><input class="input" id="lg-pass" type="password" placeholder="请输入登录密码" autocomplete="current-password" style="padding-right:36px">' +
+        '<button type="button" class="eye" id="lg-eye" aria-label="显示密码" aria-pressed="false">' + ic('eye') + '</button></div></div>' +
+      '<p class="err-t" id="lg-err" role="alert" hidden></p>' +
+      '<button class="btn primary" type="submit" id="lg-submit" style="width:100%;height:38px">登录</button>' +
+      '<p class="foot">账号由企业目录同步。登录凭证仅保存在当前标签页的 sessionStorage，关闭浏览器即失效。<br>仅限企业内网访问 · 本页面不加载任何外部字体、CDN 或遥测脚本。</p>' +
+    '</form></div></div>';
+}
+function bindLogin(){
+  var f = $('loginForm');
+  if (!f) return;
+  $('fillDemo').addEventListener('click', function(){ $('lg-email').value = 'admin@corp.local'; $('lg-pass').value = 'demo-pass'; });
+  $('lg-eye').addEventListener('click', function(){
+    var p = $('lg-pass'), on = p.type === 'password';
+    p.type = on ? 'text' : 'password';
+    this.setAttribute('aria-pressed', String(on));
+    this.setAttribute('aria-label', on ? '隐藏密码' : '显示密码');
+    this.innerHTML = ic(on ? 'eyeOff' : 'eye');
+  });
+  f.addEventListener('submit', function(e){
+    e.preventDefault();
+    var em = $('lg-email').value.trim(), pw = $('lg-pass').value, err = $('lg-err');
+    function fail(m, id){ err.textContent = m; err.hidden = false; if (id) $(id).focus(); }
+    if (!em){ return fail('请输入企业邮箱', 'lg-email'); }
+    if (em.length > 120){ return fail('邮箱过长', 'lg-email'); }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){ return fail('邮箱格式不正确，例如 admin@corp.local', 'lg-email'); }
+    if (!pw){ return fail('请输入密码', 'lg-pass'); }
+    if (pw.length < 6){ return fail('密码至少 6 位', 'lg-pass'); }
+    err.hidden = true;
+    $('lg-submit').textContent = '正在登录…';
+    setTimeout(function(){
+      S.authed = true;
+      USER.email = em;
+      renderShell();
+      toast('已登录 ' + USER.name, 'ok');
+    }, 260);
+  });
+}
+
+/* ============================================================
+   总览大盘
+   ============================================================ */
+function trendChart(){
+  var d = OVERVIEW.active7d, w = 560, h = 190, pl = 34, pr = 30, pt = 16, pb = 26;
+  var maxA = 160, maxE = 5;
+  var bw = (w - pl - pr) / d.length;
+  var x = function(i){ return pl + bw * i + bw / 2; };
+  var yA = function(v){ return pt + (h - pt - pb) * (1 - v / maxA); };
+  var yE = function(v){ return pt + (h - pt - pb) * (1 - v / maxE); };
+  var bars = d.map(function(p, i){
+    var top = yA(p.active), bh = h - pb - top;
+    return '<rect x="' + (x(i) - 14) + '" y="' + top + '" width="28" height="' + bh + '" fill="var(--cobalt)" opacity=".82"><title>' + p.day + ' 活跃 ' + p.active + ' 台</title></rect>';
+  }).join('');
+  var pts = d.map(function(p, i){ return x(i) + ',' + yE(p.errors); }).join(' ');
+  var dots = d.map(function(p, i){
+    return '<circle cx="' + x(i) + '" cy="' + yE(p.errors) + '" r="3.2" fill="var(--field)" stroke="var(--ink-2)" stroke-width="1.8"><title>' + p.day + ' 异常率 ' + (p.errors / p.active * 100).toFixed(2) + '%</title></circle>';
+  }).join('');
+  var grid = [0, 40, 80, 120, 160].map(function(v){
+    return '<line x1="' + pl + '" x2="' + (w - pr) + '" y1="' + yA(v) + '" y2="' + yA(v) + '" stroke="var(--hair)" stroke-width="1"/>' +
+      '<text x="' + (pl - 6) + '" y="' + (yA(v) + 4) + '" text-anchor="end" font-size="12" fill="var(--ink-3)" font-family="var(--mono)">' + v + '</text>';
+  }).join('');
+  var labels = d.map(function(p, i){
+    return '<text x="' + x(i) + '" y="' + (h - 8) + '" text-anchor="middle" font-size="12" fill="var(--ink-3)" font-family="var(--mono)">' + p.day + '</text>';
+  }).join('');
+  var summary = d.map(function(p){ return p.day + '：活跃 ' + p.active + ' 台，异常 ' + p.errors + ' 次'; }).join('；');
+  return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="近 7 日活跃终端与异常率趋势。' + summary + '">' +
+    grid + bars + '<polyline points="' + pts + '" fill="none" stroke="var(--ink-2)" stroke-width="1.8"/>' + dots + labels + '</svg>';
+}
+function pageOverview(){
+  var o = OVERVIEW;
+  var onlineRate = (o.onlineClients / o.totalClients * 100).toFixed(1);
+  var latest = o.active7d[o.active7d.length - 1];
+  var errRate = (latest.errors / latest.active * 100).toFixed(2);
+  var curRel = null;
+  for (var i=0;i<S.releases.length;i++){ if (S.releases[i].version === o.currentRelease) curRel = S.releases[i]; }
+  var topBugs = S.bugs.filter(function(b){ return b.status !== 'resolved' && b.status !== 'ignored'; }).slice(0, 2);
+  var topNotices = S.notices.filter(function(n){ return n.status === 'active'; }).slice(0, 2);
+  var costPct = Math.min(100, o.cost24hCny / 300 * 100);
+  return '' +
+    '<div class="kpis">' +
+      '<div class="kpi"><div class="k">在线 Windows 客户端</div><div class="v">' + o.onlineClients + '<small>/ ' + o.totalClients + '</small></div>' +
+        '<div class="f">' + tag('在线率 ' + onlineRate + '%', 'ok') + '<span>' + ic('radio') + 'WS 实时</span></div></div>' +
+      '<div class="kpi ok"><div class="k">客户端健康度 / 无崩溃率</div><div class="v">' + (o.crashFreeRate * 100).toFixed(2) + '<small>%</small></div>' +
+        '<div class="f">' + tag('脱敏上报率 100% · 崩溃 0.12%') + '</div></div>' +
+      '<div class="kpi bad"><div class="k">待审资产 / 待处理 P0-P1 Bug</div><div class="v">' + pendingAssets() + '<small>/</small>' + S.bugs.filter(function(b){ return (b.status === 'open' || b.status === 'triaging') && (b.severity === 'P0' || b.severity === 'P1'); }).length + '</div>' +
+        '<div class="f"><button class="btn sm" data-route="bugs">' + '前往处理故障与审批' + ic('arrowRight') + '</button></div></div>' +
+      '<div class="kpi"><div class="k">24h 任务量与 LiteLLM 成本</div><div class="v">' + fmtCny(o.cost24hCny) + '<small>/ 24h</small></div>' +
+        '<div class="bar" role="progressbar" aria-label="24 小时成本占参考预算比例" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(costPct) + '" style="margin-top:8px"><i style="width:' + costPct + '%"></i></div>' +
+        '<div class="f"><span>' + o.tasks24h + ' 个任务</span><span>' + ic('cpu') + '网关统一计量</span></div></div>' +
+    '</div>' +
+    '<div class="f2" style="align-items:start">' +
+      '<div class="card"><h2>近 7 日活跃 Windows 客户端 &amp; 异常率趋势</h2><div class="card-body"><div class="chart-wrap">' + trendChart() + '</div>' +
+        '<div class="legend"><span class="k"><i style="background:var(--cobalt);opacity:.82"></i>活跃终端数</span>' +
+        '<span class="k"><i style="background:var(--ink-2)"></i>异常率（' + errRate + '%，最新）</span>' +
+        '<span class="k">峰值 160 台</span></div>' +
+        '<p class="hint" style="margin-top:12px">数据来源：客户端心跳与脱敏遥测聚合</p></div></div>' +
+      '<div class="card"><h2>当前版本、最新故障与生效通知<button class="btn sm" data-route="notices" style="margin-left:auto">发布通知</button></h2>' +
+        '<div class="card-body">' +
+          '<div class="verbar"><span class="v">' + esc(o.currentRelease || '无可用版本') + '</span>' +
+            '<span class="muted" style="font-size:12.5px">当前内网版本 · 更新源 latest.yml</span>' +
+            (curRel ? (curRel.status === 'published' ? tag('全量 ' + curRel.rolloutPercentage + '%', 'ok') : tag('灰度 ' + curRel.rolloutPercentage + '%', 'soft')) : tag('未发布')) +
+            tag('Policy v' + o.policyVersion) + '</div>' +
+          '<div class="group"><h3>最新客户端故障<button class="btn sm ghost" data-route="bugs">全部</button></h3>' +
+            (topBugs.length ? '<div class="feed">' + topBugs.map(function(b){
+              return '<button class="row" data-route="bugs" style="width:100%;text-align:left">' +
+                tag(b.severity, b.severity === 'P0' ? 'bad' : b.severity === 'P1' ? 'guard' : '') +
+                '<span style="min-width:0"><span class="fp">' + esc(b.fingerprint) + '</span><span class="msg">' + esc(b.errorMessage) + '</span></span>' +
+                tag(b.occurrences + ' 次') + '</button>';
+            }).join('') + '</div>' : '<p class="hint">' + ic('check') + ' 暂无未处理故障</p>') + '</div>' +
+          '<div class="group"><h3>生效中的全员通知</h3>' +
+            (topNotices.length ? '<div class="feed">' + topNotices.map(function(n){
+              return '<button class="row" data-route="notices" style="width:100%;text-align:left">' + ic('megaphone') +
+                '<span style="min-width:0"><span class="fp" style="font-family:var(--sans);font-size:13px">' + esc(n.title) + '</span></span>' + tag('生效中', 'ok') + '</button>';            }).join('') + '</div>' : '<p class="hint">暂无生效中的通知</p>') + '</div>' +
+          '<div style="display:flex;align-items:center;gap:8px;margin-top:20px;padding-top:12px;border-top:1px solid var(--hair)">' +
+            '<span class="muted" style="font-size:12px">' + ic('gauge') + ' 最近刷新 ' + fmtDT(new Date(NOW).toISOString()) + '</span>' +
+            '<button class="btn sm ghost" id="ov-refresh" style="margin-left:auto">' + ic('refresh') + '刷新</button></div>' +
+        '</div></div>' +
+    '</div>';
+}
+/* ============================================================
+   客户端策略下发
+   ============================================================ */
+function companyPolicy(){ for (var i=0;i<S.policies.length;i++){ if (S.policies[i].scopeType === 'company') return S.policies[i]; } return null; }
+function effectivePolicy(deptId){
+  var c = companyPolicy();
+  var d = null;
+  for (var i=0;i<S.policies.length;i++){ if (S.policies[i].scopeType === 'department' && S.policies[i].departmentId === deptId) d = S.policies[i]; }
+  var out = [];
+  POLICY_FIELDS.forEach(function(f){
+    var lockedByCompany = c.lockedFields.indexOf(f.key) >= 0;
+    var val, src;
+    if (lockedByCompany){ val = c.policy[f.key]; src = 'company'; }
+    else if (d && d.policy[f.key] !== undefined){ val = d.policy[f.key]; src = 'department'; }
+    else if (c.policy[f.key] !== undefined){ val = c.policy[f.key]; src = 'company'; }
+    else { val = undefined; src = 'default'; }
+    out.push({ field:f, value:val, source:src });
+  });
+  return out;
+}
+function fmtPolicyValue(f, v){
+  if (v === undefined || v === null) return '—';
+  if (Array.isArray(v)) return v.length ? v.join(', ') : '（空）';
+  if (typeof v === 'boolean') return v ? '是' : '否';
+  return String(v);
+}
+function validatePolicy(policy){
+  var e = {};
+  var url = String(policy['llm.gatewayUrl'] || '').trim();
+  if (!url) e['llm.gatewayUrl'] = '请填写内网 LLM 网关地址';
+  else if (!/^https?:\/\//.test(url)) e['llm.gatewayUrl'] = '网关地址必须以 http:// 或 https:// 开头';
+  else { try { if (!new URL(url).hostname) e['llm.gatewayUrl'] = '网关地址缺少主机名'; } catch (err) { e['llm.gatewayUrl'] = '网关地址不是合法的 URL'; } }
+  if (!policy['llm.defaultModel']) e['llm.defaultModel'] = '请选择默认模型别名';
+  var al = policy['cli.allowlist'] || [];
+  if (al.length > 32) e['cli.allowlist'] = '白名单最多 32 条命令';
+  else if (al.some(function(x){ return x.length > 120; })) e['cli.allowlist'] = '单条命令不得超过 120 个字符';
+  else if (al.some(function(x){ return /[|;&><`$]/.test(x); })) e['cli.allowlist'] = '白名单仅允许可执行文件名与固定参数，禁止管道与命令拼接符';
+  var dm = policy['browser.domainAllowlist'] || [];
+  if (!dm.length) e['browser.domainAllowlist'] = '至少配置一个内网域名，否则浏览器工具不可用';
+  else { var bad = dm.filter(function(x){ return !/^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(x); }); if (bad.length) e['browser.domainAllowlist'] = '域名格式不合法：' + bad.join('、'); }
+  if (policy['update.channel'] && ['stable','beta'].indexOf(policy['update.channel']) < 0) e['update.channel'] = '更新通道必须为 stable 或 beta';
+  return e;
+}
+function fieldControl(f, draft, disabled, err){
+  var v = draft.policy[f.key];
+  var cls = 'input' + (f.mono ? ' mono' : '') + (err ? ' err' : '');
+  var attr = disabled ? ' disabled' : '';
+  if (f.kind === 'boolean'){
+    var on = f.invert ? !v : !!v;
+    return '<button type="button" class="switch" role="switch" aria-checked="' + on + '" data-pbool="' + f.key + '" aria-label="' + esc(f.label) + '"' + attr + '></button>';
+  }
+  if (f.kind === 'select'){
+    return '<select class="' + cls + '" data-pkey="' + f.key + '"' + attr + '>' + f.options.map(function(o){
+      return '<option value="' + o.value + '"' + (v === o.value ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+    }).join('') + '</select>';
+  }
+  if (f.kind === 'list'){
+    return '<input class="' + cls + '" data-pkey="' + f.key + '" value="' + esc((v || []).join(', ')) + '" placeholder="' + esc(f.placeholder || '') + '"' + attr + '>';
+  }
+  return '<input class="' + cls + '" data-pkey="' + f.key + '" value="' + esc(v == null ? '' : v) + '" placeholder="' + esc(f.placeholder || '') + '"' + attr + '>';
+}
+function pagePolicy(){
+  var d = ensureDraft();
+  var c = companyPolicy();
+  var isDept = S.policyScope === 'department';
+  var dirty = draftDirty();
+  var nextVer = isDept ? (curPolicy() ? curPolicy().version + 1 : 1) : c.version + 1;
+  var errs = S.policyErrors;
+  var errCount = Object.keys(errs).length;
+  var deptName = (function(){ for (var i=0;i<DEPARTMENTS.length;i++){ if (DEPARTMENTS[i].id === S.policyDept) return DEPARTMENTS[i].name; } return ''; })();
+  var h = '';
+  h += '<div class="card"><h2>内网安全与托管策略配置<span class="sub">公司强制策略（locked_fields 不可覆盖）&gt; 部门默认策略 &gt; 员工本地偏好</span>' +
+    '<span class="act">' + tag('公司强制 > 部门默认 > 员工偏好', 'soft') + (curPolicy() ? tag('v' + curPolicy().version, 'ok') : tag('未发布')) + '</span></h2>' +
+    '<div class="card-body">' +
+      '<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--hair);margin-bottom:20px">' +
+        '<span class="label" style="margin:0">下发层级</span>' +
+        '<div class="seg" role="group" aria-label="选择策略下发层级">' +
+          '<button data-pscope="company" aria-pressed="' + (!isDept) + '">公司强制</button>' +
+          '<button data-pscope="department" aria-pressed="' + isDept + '">部门默认</button></div>' +
+        (isDept ? '<div style="display:flex;align-items:center;gap:8px"><label class="label" for="p-dept" style="margin:0">目标部门</label>' +
+          '<select class="input" id="p-dept" style="width:220px">' + DEPARTMENTS.map(function(x){
+            return '<option value="' + x.id + '"' + (S.policyDept === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>';
+          }).join('') + '</select></div>' : '') +
+        '<span style="margin-left:auto;display:flex;align-items:center;gap:8px">' +
+          (dirty ? tag('有未下发变更', 'guard') + '<button class="btn sm ghost" id="p-discard">' + ic('rotate') + '放弃更改</button>' : tag('与已发布版本一致')) +
+        '</span>' +
+      '</div>';
+  if (errCount){
+    h += '<div class="note bad" role="alert">' + ic('alert') + '<span>存在 ' + errCount + ' 项校验错误，修正后才能下发。</span></div>';
+  }
+  POLICY_GROUPS.forEach(function(g){
+    h += '<div class="group"><h3>' + g + '</h3>';
+    POLICY_FIELDS.filter(function(f){ return f.group === g; }).forEach(function(f){
+      var companyLocked = isDept && c.lockedFields.indexOf(f.key) >= 0;
+      var locked = d.locked.indexOf(f.key) >= 0;
+      var err = errs[f.key];
+      h += '<div class="prow"><div>' +
+        '<div class="lb">' + esc(f.label) + (companyLocked ? tag('公司锁定', 'guard') : '') + '</div>' +
+        '<div class="key">' + esc(f.key) + '</div>' +
+        '<div class="ds">' + esc(f.desc) + '</div>' +
+        (err ? '<div class="err-t">' + esc(err) + '</div>' : '') +
+        '</div><div class="ctl">' +
+        fieldControl(f, d, companyLocked, err) +
+        (companyLocked ? '' : '<button type="button" class="lock" data-plock="' + f.key + '" aria-pressed="' + locked + '" aria-label="' + (locked ? '取消强制锁定' : '强制锁定') + '：' + esc(f.label) + '">' +
+          ic(locked ? 'lock' : 'unlock') + (locked ? '强制锁定' : '允许微调') + '</button>') +
+        '</div></div>';
+    });
+    h += '</div>';
+  });
+  h += '</div></div>';
+
+  var eff = effectivePolicy(S.policyDept);
+  h += '<div class="f2" style="align-items:start;grid-template-columns:minmax(0,1fr) 330px">' +
+    '<div class="card"><h2>生效策略预览<span class="sub">' + (isDept ? '按「公司锁定 > 部门 > 用户」合并后，' + esc(deptName) + ' 客户端的最终值' : '公司层级基础值（部门可在未被锁定的字段上覆盖）') + '</span>' +
+      '<span class="act">' + tag('v' + (isDept ? (curPolicy() ? curPolicy().version : '—') : c.version), 'soft') + '</span></h2>' +
+      '<div class="card-body tight"><div class="tw"><table><thead><tr><th>字段</th><th>生效值</th><th>来源</th></tr></thead><tbody>' +
+      eff.map(function(r){
+        var src = { company:['公司','guard'], department:['部门','soft'], user:['员工',''], default:['默认',''] }[r.source];
+        return '<tr><td><div class="t">' + esc(r.field.label) + '</div><div class="s mono">' + esc(r.field.key) + '</div></td>' +
+          '<td class="mono" style="font-size:12.5px">' + esc(fmtPolicyValue(r.field, r.value)) + '</td>' +
+          '<td>' + tag(src[0], src[1]) + '</td></tr>';
+      }).join('') + '</tbody></table></div></div></div>' +
+    '<div class="card"><h2>下发说明</h2><div class="card-body">' +
+      '<div class="note" style="margin-bottom:12px">' + ic('lock') + '<span>锁定字段由公司强制下发，桌面端设置页将置灰并显示「由企业管理员托管」，员工与部门均不可覆盖。</span></div>' +
+      '<div class="note" style="margin-bottom:16px">' + ic('arrowRight') + '<span>下发后通过 /ws/client 广播 policy_update，在线客户端热重载，无需重启。</span></div>' +
+      '<dl style="margin:0"><div class="kv" style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--hair)"><dt class="muted">当前在线客户端</dt><dd class="mono" style="font-weight:600">' + OVERVIEW.onlineClients + ' 台</dd></div>' +
+      '<div class="kv" style="display:flex;justify-content:space-between;padding:8px 0"><dt class="muted">下一版本</dt><dd class="mono" style="font-weight:600">Policy v' + nextVer + '</dd></div></dl>' +
+      '<p class="hint" style="color:var(--guard);margin-top:12px">MOCK 模式下 ACK 进度为本地演示。</p>' +
+    '</div></div></div>';
+
+  if (dirty){
+    h += '<div class="sticky" role="region" aria-label="待下发策略变更">' + tag('Policy v' + nextVer, 'cobalt') +
+      '<p>变更将通过内网 WebSocket 实时广播至 <b>' + OVERVIEW.onlineClients + '</b> 台在线 Windows 客户端并热重载。</p>' +
+      '<button class="btn" id="p-discard2">放弃</button>' +
+      '<button class="btn primary" id="p-publish">' + ic('send') + '下发策略到在线客户端</button></div>';
+  }
+  return h;
+}
+function publishPolicy(){
+  var d = ensureDraft();
+  var errs = validatePolicy(d.policy);
+  S.policyErrors = errs;
+  if (Object.keys(errs).length){
+    renderPage();
+    toast('请先修正策略表单中的校验错误', 'bad');
+    return;
+  }
+  var isDept = S.policyScope === 'department';
+  var c = companyPolicy();
+  var p = curPolicy();
+  var nextVer = isDept ? (p ? p.version + 1 : 1) : c.version + 1;
+  var scopeLabel = isDept ? '部门默认 · ' + (function(){ for (var i=0;i<DEPARTMENTS.length;i++){ if (DEPARTMENTS[i].id === S.policyDept) return DEPARTMENTS[i].name; } return ''; })() : '公司强制策略';
+  if (isDept){
+    var np = { id:'pol-dept-' + S.policyDept + '-' + nextVer, version:nextVer, scopeType:'department', departmentId:S.policyDept,
+      publishedAt:new Date().toISOString(), publishedByName:USER.name, policy:JSON.parse(JSON.stringify(d.policy)), lockedFields:d.locked.slice() };
+    if (p){ S.policies[S.policies.indexOf(p)] = np; } else { S.policies.push(np); }
+  } else {
+    c.version = nextVer;
+    c.policy = JSON.parse(JSON.stringify(d.policy));
+    c.lockedFields = d.locked.slice();
+    c.publishedAt = new Date().toISOString();
+    c.publishedByName = USER.name;
+  }
+  OVERVIEW.policyVersion = nextVer;
+  S.audit.unshift({ id:2000 + S.audit.length, action:'策略下发', source:'admin', actor:USER.email, targetType:'policy', targetId:'Policy v' + nextVer, riskLevel:'high',
+    detail:{ scope:isDept ? 'department' : 'company', lockedFields:d.locked.length, acked:OVERVIEW.onlineClients, total:OVERVIEW.onlineClients }, createdAt:new Date().toISOString() });
+  var total = OVERVIEW.onlineClients;
+  S.broadcast = { version:nextVer, scopeLabel:scopeLabel, lockedCount:d.locked.length, total:total, acked:0, done:false, log:['[WS] 正在向 ' + total + ' 台在线客户端广播 Policy v' + nextVer + '...'] };
+  S.draft.sig = null;
+  ensureDraft();
+  renderShell();
+  openBroadcast();
+}
+function openBroadcast(){
+  var b = S.broadcast;
+  if (!b) return;
+  clearInterval(S.bcTimer);
+  var step = Math.max(1, Math.round(b.total / 12));
+  S.bcTimer = setInterval(function(){
+    if (!S.broadcast){ clearInterval(S.bcTimer); S.bcTimer = null; return; }
+    b.acked = Math.min(b.total, b.acked + step);
+    b.log.push('[ACK] 已确认 ' + b.acked + '/' + b.total + ' 台客户端热重载完成');
+    if (b.acked >= b.total){
+      b.done = true;
+      b.log.push('[SYSTEM] ACK 回执由客户端上报，可在全局审计日志中查看');
+      clearInterval(S.bcTimer);
+      S.bcTimer = null;
+    }
+    renderBroadcast();
+  }, 150);
+  renderBroadcast();
+}
+function renderBroadcast(){
+  var b = S.broadcast;
+  var veil = $('veil');
+  if (!b){ veil.hidden = true; veil.innerHTML = ''; return; }
+  var pct = Math.round(b.acked / b.total * 100);
+  var mounted = veil.querySelector('[data-bc]');
+  if (mounted){
+    /* 原地更新：重建 DOM 会让真实指针的 mousedown / mouseup 落在不同节点上，点击会丢失 */
+    mounted.querySelector('[data-bc-count]').textContent = b.acked + ' / ' + b.total;
+    var bar = mounted.querySelector('[data-bc-bar]');
+    bar.setAttribute('aria-valuenow', pct);
+    bar.firstElementChild.style.width = pct + '%';
+    var log = mounted.querySelector('.log');
+    log.textContent = b.log.join('\n') + (b.done ? '' : '\n…');
+    log.scrollTop = log.scrollHeight;
+    mounted.querySelector('[data-bc-pills]').innerHTML = tag('Policy v' + b.version, 'cobalt') + (b.done ? tag('广播完成', 'ok') : tag('广播中', 'guard'));
+    mounted.querySelector('[data-bc-close]').textContent = b.done ? '完成' : '关闭';
+    return;
+  }
+  veil.hidden = false;
+  veil.innerHTML = '<div class="dlg" data-bc role="dialog" aria-modal="true" aria-label="策略广播">' +
+    '<div class="dlg-head"><div><h2>WebSocket 策略广播（模拟）</h2><div class="sub">' + esc(b.scopeLabel) + ' · 强制锁定 ' + b.lockedCount + ' 项</div></div>' +
+      '<button class="x" data-closeveil aria-label="关闭对话框">' + ic('x') + '</button></div>' +
+    '<div class="dlg-body">' +
+      '<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:8px"><span class="muted" style="font-size:12.5px">客户端 ACK 确认进度（演示数据）</span>' +
+        '<span class="num" data-bc-count style="margin-left:auto;font-size:18px;font-weight:600;color:var(--cobalt)">' + b.acked + ' / ' + b.total + '</span></div>' +
+      '<div class="bar" data-bc-bar role="progressbar" aria-label="策略广播 ACK 进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="log" aria-live="polite" style="margin-top:16px">' + esc(b.log.join('\n')) + (b.done ? '' : '\n…') + '</div>' +
+      '<div data-bc-pills style="display:flex;gap:8px;margin-top:16px">' + tag('Policy v' + b.version, 'cobalt') + (b.done ? tag('广播完成', 'ok') : tag('广播中', 'guard')) + '</div>' +
+    '</div>' +
+    '<div class="dlg-foot"><button class="btn primary" data-bc-close data-closeveil>' + (b.done ? '完成' : '关闭') + '</button></div></div>';
+  var lg = veil.querySelector('.log');
+  if (lg) lg.scrollTop = lg.scrollHeight;
+}
+/* ============================================================
+   客户端发包与 OTA
+   ============================================================ */
+function statusLabel(s){ return { rolling_out:'灰度中', published:'已全量发布', rolled_back:'已回滚', draft:'草稿' }[s] || s; }
+function statusTone(s){ return { rolling_out:'soft', published:'ok', rolled_back:'guard', draft:'' }[s] || ''; }
+function rolloutLabel(p){ return p === 0 ? '已暂停放量' : p === 100 ? '全量发布' : '灰度 ' + p + '%'; }
+function rolloutTone(p){ return p === 0 ? '' : p === 100 ? 'ok' : 'soft'; }
+function rolloutStatus(p){ return p === 100 ? 'published' : p === 0 ? 'draft' : 'rolling_out'; }
+function fmtBytes(b){ if (b == null) return '—'; return (b / 1048576).toFixed(1) + ' MB'; }
+function truncMid(s, a, b){ if (!s) return '—'; return s.length <= a + b + 1 ? s : s.slice(0, a) + '…' + s.slice(-b); }
+function stableRelease(){ for (var i=0;i<S.releases.length;i++){ if (S.releases[i].status === 'published') return S.releases[i]; } return null; }
+
+function pageOta(){
+  var stable = stableRelease();
+  var h = '<div style="display:flex;align-items:flex-end;gap:16px;margin-bottom:20px;flex-wrap:wrap">' +
+    '<div><h2 style="font:600 19px/1.3 var(--sans)">Windows 客户端版本与内网 OTA 灰度</h2>' +
+    '<p class="muted" style="font-size:13px;margin-top:4px">支持 .blockmap 差分增量更新、SHA512 校验与 latest.yml 指针回滚</p></div>' +
+    '<div style="margin-left:auto;display:flex;gap:8px">' +
+      '<button class="btn" id="ota-sync">' + ic('refresh') + '从 GitHub 同步</button>' +
+      '<button class="btn primary" id="ota-new">' + ic('upload') + '发布新版本</button></div></div>';
+  if (!S.releases.length){
+    h += '<div class="card"><div class="state"><h3>尚未发布任何客户端版本</h3><p>上传 .exe / .msi、可选 .blockmap 与 latest.yml 后创建首个灰度版本。</p>' +
+      '<button class="btn primary" id="ota-new2">' + ic('upload') + '发布新版本</button></div></div>';
+  }
+  S.releases.forEach(function(r){
+    var ed = S.releaseEdits[r.id] || { pct:r.rolloutPercentage, depts:r.rolloutDeptIds.slice(), force:r.isForceUpdate };
+    var dirty = ed.pct !== r.rolloutPercentage || JSON.stringify(ed.depts) !== JSON.stringify(r.rolloutDeptIds) || ed.force !== r.isForceUpdate;
+    var editable = r.status !== 'rolled_back';
+    h += '<div class="card"><h2><span class="mono" style="font:600 15px/1 var(--mono)">' + esc(r.version) + '</span>' +
+      tag(statusLabel(r.status), statusTone(r.status)) + tag(r.channel) + tag(rolloutLabel(r.rolloutPercentage), rolloutTone(r.rolloutPercentage)) +
+      '<span class="muted mono" style="font-size:12px;font-weight:400">' + fmtDT(r.publishedAt || r.createdAt) + '</span>' +
+      '<span class="act">' + (r.status === 'rolling_out' || r.status === 'published' ? '<button class="btn sm danger" data-rb="' + r.id + '">' + ic('rotate') + '一键回滚</button>' : '') + '</span></h2>' +
+      '<div class="card-body">' +
+        '<p style="font-size:13.5px;line-height:1.7;margin-bottom:12px">' + esc(r.releaseNotes) + '</p>' +
+        '<div class="muted mono" style="font-size:12px;display:flex;flex-wrap:wrap;gap:8px 18px;padding-bottom:14px;border-bottom:1px solid var(--hair)">' +
+          '<span>' + esc(r.platform) + '</span><span>' + esc(r.installerName) + '</span><span>' + fmtBytes(r.fileSizeBytes) + '</span>' +
+          '<span title="' + esc(r.sha512) + '">sha512 ' + esc(truncMid(r.sha512, 18, 10)) + '</span>' +
+          (r.blockmapName ? tag('blockmap 已上传') : '') + '</div>';
+    if (editable){
+      h += '<div class="f2" style="margin-top:16px;align-items:start;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)">' +
+        '<div><div style="display:flex;align-items:baseline;gap:8px"><span class="label" style="margin:0">灰度放量比例</span>' +
+          '<span class="num" style="margin-left:auto;font-weight:600;color:var(--cobalt)" data-pctlabel="' + r.id + '">' + ed.pct + '%</span></div>' +
+          '<input type="range" min="0" max="100" step="1" value="' + ed.pct + '" data-rpct="' + r.id + '" aria-label="' + esc(r.version) + ' 灰度放量比例" style="width:100%;margin-top:8px">' +
+          '<div style="display:flex;align-items:center;gap:8px;margin-top:6px"><span class="muted" style="font-size:12px">0% 暂停 · 100% 全量</span>' +
+            '<span style="margin-left:auto;display:flex;gap:6px"><button class="btn sm" data-rpause="' + r.id + '">暂停</button><button class="btn sm" data-rfull="' + r.id + '">全量</button></span></div></div>' +
+        '<div><span class="label">更新方式</span><div class="seg" role="group" aria-label="' + esc(r.version) + ' 更新方式">' +
+          '<button data-rforce="' + r.id + '" data-val="0" aria-pressed="' + (!ed.force) + '">静默·退出安装</button>' +
+          '<button data-rforce="' + r.id + '" data-val="1" aria-pressed="' + ed.force + '">强制更新</button></div>' +
+          '<p class="hint">' + (ed.force ? '强制更新会在下次启动前阻断使用，仅用于高危安全修复。' : '静默更新在客户端退出后安装，不打断员工工作。') + '</p></div>' +
+      '</div>' +
+      '<div style="margin-top:16px"><span class="label">灰度部门</span><div style="display:flex;flex-wrap:wrap;gap:14px">' +
+        DEPARTMENTS.map(function(x){
+          var on = ed.depts.indexOf(x.id) >= 0;
+          return '<label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" data-rdept="' + r.id + '" value="' + x.id + '"' + (on ? ' checked' : '') + '>' + esc(x.name) + '</label>';
+        }).join('') + '</div>' +
+        (ed.depts.length ? '' : '<p class="hint">未选择部门时，按设备哈希对全网客户端按比例灰度。</p>') + '</div>' +
+      '<div style="display:flex;align-items:center;gap:12px;margin-top:16px;padding-top:14px;border-top:1px solid var(--hair)">' +
+        '<span class="muted" style="font-size:12.5px">' + (ed.pct === 0 ? '保存后暂停放量，已安装客户端不受影响。' : ed.pct === 100 ? '保存后 status 将变为 published，成为 latest.yml 指针目标。' : '仅命中灰度比例与部门白名单的客户端会收到更新。') + '</span>' +
+        (dirty ? tag('未保存', 'guard') : '') +
+        '<button class="btn primary sm" data-rsave="' + r.id + '" style="margin-left:auto"' + (dirty ? '' : ' disabled') + '>应用灰度配置</button></div>';
+    }
+    h += '</div></div>';
+  });
+  h += '<div class="card"><div class="card-body" style="display:flex;flex-wrap:wrap;gap:20px;align-items:center">' +
+    '<span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ok)">' + ic('shield') + '服务端计算 SHA512 并与 latest.yml 交叉校验</span>' +
+    '<span style="display:inline-flex;align-items:center;gap:6px;font-size:13px">' + ic('fileCheck') + 'latest.yml 当前指针：<b class="mono">' + esc(stable ? stable.version : '—') + '</b></span>' +
+    tag('MOCK 上传进度为本地模拟', 'guard') + '</div></div>';
+  return h;
+}
+function releaseDialog(){
+  var f = S.modal.form;
+  return '<div class="dlg wide" data-kind="release" role="dialog" aria-modal="true" aria-label="发布 Windows 客户端新版本">' +
+    '<div class="dlg-head"><div><h2>发布 Windows 客户端新版本（OTA）</h2><div class="sub">multipart 上传 · 服务端二次校验 SHA512</div></div>' +
+      '<button class="x" data-closemodal aria-label="关闭对话框">' + ic('x') + '</button></div>' +
+    '<div class="dlg-body">' +
+      (f.apiError ? '<div class="note bad" role="alert">' + ic('alert') + '<span>' + esc(f.apiError) + '</span></div>' : '') +
+      '<div class="f2"><div class="field"><label class="label" for="rf-ver">版本号 <span class="req">*</span></label>' +
+        '<input class="input mono' + (f.errors.version ? ' err' : '') + '" id="rf-ver" value="' + esc(f.version) + '" placeholder="v1.3.1">' +
+        (f.errors.version ? '<div class="err-t">' + esc(f.errors.version) + '</div>' : '') + '</div>' +
+      '<div class="field"><label class="label" for="rf-ch">更新通道</label><select class="input" id="rf-ch">' +
+        '<option value="beta"' + (f.channel === 'beta' ? ' selected' : '') + '>beta · 灰度通道</option>' +
+        '<option value="stable"' + (f.channel === 'stable' ? ' selected' : '') + '>stable · 稳定通道</option></select></div></div>' +
+      '<div class="f1"><label class="label" for="rf-notes">更新日志 <span class="req">*</span></label>' +
+        '<textarea class="input' + (f.errors.releaseNotes ? ' err' : '') + '" id="rf-notes" rows="2" placeholder="面向员工可见的更新说明，例如：修复 Playwright 上下文偶发崩溃…">' + esc(f.releaseNotes) + '</textarea>' +
+        (f.errors.releaseNotes ? '<div class="err-t">' + esc(f.errors.releaseNotes) + '</div>' : '') + '</div>' +
+      filePicker('installer', '安装包 installer', 'Bluejay-Setup-x64.exe / .msi，最大 500 MB', true, f) +
+      filePicker('blockmap', '差分块 blockmap（可选）', '*.exe.blockmap，用于差分增量更新', false, f) +
+      filePicker('latestYml', '更新清单 latest.yml', 'electron-updater generic provider 清单', true, f) +
+      shaPanel(f) +
+      '<div class="f1"><div style="display:flex;align-items:baseline;gap:8px"><span class="label" style="margin:0">初始灰度比例</span>' +
+        '<span class="num" style="margin-left:auto;font-weight:600;color:var(--cobalt)" id="rf-pctv">' + f.pct + '%</span></div>' +
+        '<input type="range" min="0" max="100" step="1" value="' + f.pct + '" id="rf-pct" aria-label="初始灰度比例" style="width:100%;margin-top:8px"></div>' +
+      '<div class="f1"><span class="label">灰度部门</span><div style="display:flex;flex-wrap:wrap;gap:14px">' +
+        DEPARTMENTS.map(function(x){
+          return '<label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" data-rfdept value="' + x.id + '"' + (f.depts.indexOf(x.id) >= 0 ? ' checked' : '') + '>' + esc(x.name) + '</label>';
+        }).join('') + '</div></div>' +
+      '<div class="f1"><span class="label">更新方式</span><div class="seg" role="group" aria-label="更新方式">' +
+        '<button data-rfforce data-val="0" aria-pressed="' + (!f.force) + '">静默·退出安装</button>' +
+        '<button data-rfforce data-val="1" aria-pressed="' + f.force + '">强制更新</button></div>' +
+        '<p class="hint">' + (f.force ? '强制更新将在客户端启动时阻断使用，请仅用于高危安全修复。' : '默认静默更新，员工退出客户端后安装。') + '</p></div>' +
+      (f.stage ? '<div class="note soft" data-upload role="status" style="margin-top:16px;margin-bottom:0"><div style="flex:1"><div style="display:flex;justify-content:space-between;font-size:13px"><span>' + (f.stage === 'upload' ? '正在上传至内网对象存储并校验 SHA512…' : '正在应用灰度配置…') + '</span><b class="mono" data-up-pct>' + f.progress + '%</b></div>' +
+        '<div class="bar" data-up-bar role="progressbar" aria-label="OTA 上传进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + f.progress + '" style="margin-top:8px"><i style="width:' + f.progress + '%"></i></div></div></div>' : '') +
+    '</div>' +
+    '<div class="dlg-foot"><button class="btn" data-closemodal' + (f.stage ? ' disabled' : '') + '>取消</button>' +
+      '<button class="btn primary" id="rf-submit"' + (f.stage ? ' disabled' : '') + '>' + ic('upload') + '确认上传并发布</button></div></div>';
+}
+function filePicker(key, label, hint, req, f){
+  var file = f.files[key];
+  var err = f.errors[key];
+  return '<div class="f1"><span class="label">' + esc(label) + (req ? ' <span class="req">*</span>' : '') + '</span>' +
+    '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
+      '<button type="button" class="btn sm" data-rfpick="' + key + '">' + ic('upload') + (file ? '重新选择' : '选择文件') + '</button>' +
+      (file ? '<span class="mono" style="font-size:12.5px">' + esc(file.name) + ' · ' + fmtBytes(file.size) + '</span>' +
+        '<button type="button" class="btn sm ghost" data-rfrm="' + key + '">移除</button>' : '<span class="hint" style="margin:0">' + esc(hint) + '</span>') +
+    '</div>' + (err ? '<div class="err-t">' + esc(err) + '</div>' : '') + '</div>';
+}
+function shaPanel(f){
+  var st = f.sha.status;
+  var label = { idle:'等待安装包与 latest.yml', checking:'计算中…', match:'一致', mismatch:'不一致', unverifiable:'无法校验' }[st];
+  var tone = st === 'match' ? 'ok' : st === 'mismatch' ? 'bad' : st === 'unverifiable' ? 'guard' : '';
+  return '<div data-sha class="f1" style="border:1px solid var(--hair-2);padding:12px 14px;background:var(--sheet)">' +
+    '<div style="display:flex;align-items:center;gap:8px"><span style="font-weight:600;font-size:13px">SHA512 校验 · ' + label + '</span>' + (tone ? tag(label, tone) : '') + '</div>' +
+    '<p class="hint" style="margin-top:6px">' + esc(f.sha.message) + '</p>' +
+    (f.sha.expected ? '<div class="mono" style="font-size:12px;margin-top:6px;color:var(--ink-3)">expected: ' + esc(f.sha.expected) + '</div>' : '') +
+    (f.sha.actual ? '<div class="mono" style="font-size:12px;color:var(--ink-3)">actual:   ' + esc(f.sha.actual) + '</div>' : '') +
+    (f.sha.ymlWarning ? '<div class="err-t" style="color:var(--guard);display:flex;gap:6px;align-items:flex-start">' + ic('alert') + '<span>' + esc(f.sha.ymlWarning) + '</span></div>' : '') +
+  '</div>';
+}
+function showSyncError(msg){
+  var box = document.querySelector('#veil [data-sync-err]');
+  var input = $('gs-repo');
+  if (input) input.classList.add('err');
+  if (box){ box.textContent = msg; box.hidden = false; return; }
+  if (input){
+    var p = document.createElement('p');
+    p.className = 'err-t';
+    p.setAttribute('data-sync-err', '');
+    p.setAttribute('role', 'alert');
+    p.textContent = msg;
+    input.insertAdjacentElement('afterend', p);
+  }
+}
+function syncDialog(){
+  var f = S.modal.form;
+  return '<div class="dlg" data-kind="sync" role="dialog" aria-modal="true" aria-label="从 GitHub Release 同步客户端版本">' +
+    '<div class="dlg-head"><div><h2>从 GitHub Release 同步客户端版本</h2><div class="sub">控制面直接拉取安装包并写入内网 OTA 源，员工端随后自动更新</div></div>' +
+      '<button class="x" data-closemodal aria-label="关闭对话框">' + ic('x') + '</button></div>' +
+    '<div class="dlg-body">' +
+      '<div class="field"><label class="label" for="gs-repo">GitHub 仓库 <span class="req">*</span></label>' +
+        '<input class="input mono" id="gs-repo" value="' + esc(f.repo) + '" placeholder="owner/name，例如 libracoder/bluejay">' +
+        (f.error ? '<p class="err-t" data-sync-err role="alert">' + esc(f.error) + '</p>' : '<p class="err-t" data-sync-err role="alert" hidden></p>') +
+        '<p class="hint">读取该仓库的 latest Release，选取 .exe / .msi、.blockmap 与 latest.yml。</p></div>' +
+      '<div class="f1"><label class="label" for="gs-tag">Release Tag（可选）</label><input class="input mono" id="gs-tag" value="' + esc(f.tag) + '" placeholder="留空则同步最新 Release"></div>' +
+      '<div class="f1"><label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer"><input type="checkbox" id="gs-auto"' + (f.autoPublish ? ' checked' : '') + ' style="margin-top:3px">' +
+        '<span><b>同步后立即全量发布（100% 灰度）</b><span class="hint" style="display:block">关闭时仅创建草稿，需在版本列表手动调整灰度；桌面端每 4 小时检查一次更新。</span></span></label></div>' +
+    '</div>' +
+    '<div class="dlg-foot"><button class="btn" data-closemodal' + (f.busy ? ' disabled' : '') + '>取消</button>' +
+      '<button class="btn primary" id="gs-go"' + (f.busy ? ' disabled' : '') + '>' + ic('refresh') + (f.busy ? '同步中…' : '开始同步') + '</button></div></div>';
+}
+function openModal(kind){
+  if (kind === 'release'){
+    S.modal = { kind:'release', form:{ version:'v1.3.1', channel:'beta', releaseNotes:'', files:{}, sha:{ status:'idle', message:'选择安装包与 latest.yml 后自动计算并比对 SHA512' },
+      pct:10, depts:[], force:false, errors:{}, apiError:null, stage:null, progress:0 } };
+  } else if (kind === 'sync'){
+    S.modal = { kind:'sync', form:{ repo:'', tag:'', autoPublish:false, error:null, busy:false } };
+  } else if (kind === 'rollback'){
+    var r = S.modal.release, stable = stableRelease();
+    S.modal = { kind:'rollback', release:r, stable:stable };
+  }
+  renderModal();
+}
+function renderModal(){
+  var veil = $('veil');
+  if (S.broadcast){ renderBroadcast(); return; }
+  if (!S.modal){ veil.hidden = true; veil.innerHTML = ''; return; }
+  veil.hidden = false;
+  var html = S.modal.kind === 'release' ? releaseDialog()
+    : S.modal.kind === 'sync' ? syncDialog()
+    : S.modal.kind === 'rollback' ? rollbackDialog()
+    : S.modal.kind === 'decision' ? decisionDialog()
+    : S.modal.kind === 'quota' ? quotaDialog()
+    : S.modal.kind === 'user' ? userDialog()
+    : S.modal.kind === 'confirm' ? confirmDialog()
+    : S.modal.kind === 'password' ? passwordDialog() : '';
+  var cur = veil.querySelector('.dlg');
+  if (!cur || cur.getAttribute('data-kind') !== S.modal.kind){
+    veil.innerHTML = html;
+    return;
+  }
+  /* 同一种弹窗重新渲染：按路径逐节点比对，只替换内容发生变化的节点。
+     整棵子树替换会让真实指针的 mousedown / mouseup 落在不同节点上，click 丢失。 */
+  var tmp = document.createElement('div');
+  tmp.innerHTML = html;
+  var next = tmp.firstElementChild;
+  var body = cur.querySelector('.dlg-body');
+  var keep = body ? body.scrollTop : 0;
+  patchNode(cur, next);
+  var nb = cur.querySelector('.dlg-body');
+  if (nb) nb.scrollTop = keep;
+}
+function patchNode(cur, next){
+  if (cur.nodeType !== next.nodeType) { cur.replaceWith(next); return; }
+  if (cur.nodeType === 3){ if (cur.nodeValue !== next.nodeValue) cur.nodeValue = next.nodeValue; return; }
+  if (cur.nodeType !== 1) return;
+  var ca = cur.attributes, na = next.attributes, i;
+  for (i = 0; i < na.length; i++){
+    if (cur.getAttribute(na[i].name) !== na[i].value) cur.setAttribute(na[i].name, na[i].value);
+  }
+  for (i = ca.length - 1; i >= 0; i--){
+    if (!next.hasAttribute(ca[i].name)) cur.removeAttribute(ca[i].name);
+  }
+  /* 表单控件的当前值是 property，重渲染不能丢掉用户输入 */
+  if (cur.tagName === 'INPUT' || cur.tagName === 'TEXTAREA' || cur.tagName === 'SELECT'){
+    if (cur.type !== 'checkbox' && cur.type !== 'radio' && cur.value !== next.value) cur.value = next.value;
+    if ((cur.type === 'checkbox' || cur.type === 'radio') && cur.checked !== next.checked) cur.checked = next.checked;
+  }
+  var cc = cur.childNodes, nc = next.childNodes;
+  if (cc.length !== nc.length){
+    var min = Math.min(cc.length, nc.length);
+    for (var k = 0; k < min; k++) patchNode(cc[k], nc[k]);
+    if (cc.length > nc.length){ for (var a = cc.length - 1; a >= min; a--) cur.removeChild(cc[a]); }
+    else { for (var b = min; b < nc.length; b++) cur.appendChild(nc[b]); }
+    return;
+  }
+  for (var j = 0; j < cc.length; j++) patchNode(cc[j], nc[j]);
+}
+function rollbackDialog(){
+  var r = S.modal.release, st = S.modal.stable;
+  return '<div class="dlg" data-kind="rollback" role="dialog" aria-modal="true" aria-label="确认一键回滚全员版本">' +
+    '<div class="dlg-head"><div><h2 style="color:var(--bad)">确认一键回滚全员版本</h2></div>' +
+      '<button class="x" data-closemodal aria-label="关闭对话框">' + ic('x') + '</button></div>' +
+    '<div class="dlg-body">' +
+      '<p style="font-size:13.5px;line-height:1.7">将暂停当前灰度发包，并把内网 latest.yml 指针切回稳定版 ' + esc(st ? st.version : '—') + '。</p>' +
+      '<p style="font-size:13.5px;line-height:1.7;margin-top:8px">目标版本：' + esc(r.version) + '。该操作会写入不可变审计日志。</p>' +
+      '<div class="note guard" style="margin-top:16px;margin-bottom:0">' + ic('alert') + '<span>回滚后 /api/ota/latest.yml 将指向稳定版本，已升级客户端在下次检查时回退。</span></div>' +
+    '</div>' +
+    '<div class="dlg-foot"><button class="btn" data-closemodal>取消</button><button class="btn danger" id="rb-confirm">确认回滚</button></div></div>';
+}
+function doRollback(){
+  var r = S.modal.release, st = S.modal.stable;
+  r.status = 'rolled_back';
+  r.rolloutPercentage = 0;
+  r.rolloutDeptIds = [];
+  delete S.releaseEdits[r.id];
+  S.audit.unshift({ id:2000 + S.audit.length, action:'OTA 回滚', source:'admin', actor:USER.email, targetType:'release', targetId:r.version, riskLevel:'high', detail:{ target:st ? st.version : null }, createdAt:new Date().toISOString() });
+  S.modal = null;
+  renderModal();
+  renderPage();
+  toast('已回滚 ' + r.version + '，latest.yml 指针切回 ' + (st ? st.version : '稳定版'), 'ok');
+}
+function validateRelease(f){
+  var e = {};
+  if (!f.version.trim()) e.version = '请填写版本号';
+  else if (!/^v?\d+\.\d+\.\d+(-[\w.]+)?$/.test(f.version.trim())) e.version = '版本号需为 semver，例如 1.3.1 或 v1.3.1';
+  if (!f.releaseNotes.trim()) e.releaseNotes = '请填写更新日志';
+  else if (f.releaseNotes.length > 500) e.releaseNotes = '更新日志不得超过 500 字';
+  if (!f.files.installer) e.installer = '请选择安装包文件';
+  else if (!/\.(exe|msi)$/i.test(f.files.installer.name)) e.installer = '安装包必须是 .exe 或 .msi';
+  if (!f.files.latestYml) e.latestYml = '请选择 latest.yml';
+  else if (f.files.latestYml.name !== 'latest.yml') e.latestYml = '清单文件名必须为 latest.yml';
+  if (f.files.blockmap && !/\.blockmap$/.test(f.files.blockmap.name)) e.blockmap = '差分块文件必须以 .blockmap 结尾';
+  if (['stable','beta'].indexOf(f.channel) < 0) e.channel = '通道必须为 stable 或 beta';
+  return e;
+}
+function pickFile(key){
+  var f = S.modal.form;
+  var names = { installer:'Bluejay-Setup-1.3.1-x64.exe', blockmap:'Bluejay-Setup-1.3.1-x64.exe.blockmap', latestYml:'latest.yml' };
+  var sizes = { installer:156237056, blockmap:4128768, latestYml:1024 };
+  f.files[key] = { name:names[key], size:sizes[key] };
+  delete f.errors[key];
+  if (f.files.installer && f.files.latestYml){
+    f.sha = { status:'checking', message:'正在本地计算 SHA-512 并读取 latest.yml…' };
+    renderModal();
+    setTimeout(function(){
+      if (!S.modal || S.modal.kind !== 'release') return;
+      var ver = f.version.trim() || 'v1.3.1';
+      var declared = ver.replace(/^v/, '');
+      f.sha = { status:'match', message:'SHA512 与 latest.yml 声明一致',
+        expected:truncMid('d2FzS2dSbG9uZ0Jhc2U2NFNoYTUxMlNhbXBsZVZhbHVlRm9yRGVtby9BZG1pbkNvbnNvbGUvMTMxPT0=', 18, 10),
+        actual:truncMid('d2FzS2dSbG9uZ0Jhc2U2NFNoYTUxMlNhbXBsZVZhbHVlRm9yRGVtby9BZG1pbkNvbnNvbGUvMTMxPT0=', 18, 10) };
+      if (declared !== '1.3.1'){
+        f.sha.ymlWarning = 'latest.yml 声明版本 1.3.1 与表单版本 ' + ver + ' 不一致';
+      }
+      /* 只替换 SHA 面板：整体重渲染会让正在点击的按钮丢失 */
+      var old = document.querySelector('[data-sha]');
+      if (old){
+        var tmp = document.createElement('div');
+        tmp.innerHTML = shaPanel(f);
+        old.replaceWith(tmp.firstChild);
+      } else {
+        renderModal();
+      }
+    }, 620);
+  }
+  renderModal();
+}
+function submitRelease(){
+  var f = S.modal.form;
+  f.version = $('rf-ver').value;
+  f.releaseNotes = $('rf-notes').value;
+  f.errors = validateRelease(f);
+  f.apiError = null;
+  if (Object.keys(f.errors).length){ renderModal(); return; }
+  if (f.sha.status === 'checking'){ f.errors.installer = '请等待 SHA512 校验完成后再提交'; renderModal(); return; }
+  if (f.sha.status === 'mismatch'){ f.apiError = 'SHA512 与 latest.yml 不一致，禁止发布'; renderModal(); return; }
+  f.stage = 'upload';
+  f.progress = 0;
+  renderModal();
+  var t = setInterval(function(){
+    if (!S.modal || S.modal.kind !== 'release'){ clearInterval(t); return; }
+    f.progress = Math.min(100, f.progress + 20);
+    if (f.progress >= 100){
+      clearInterval(t);
+      if (f.pct > 0 || f.depts.length || f.force){
+        f.stage = 'apply';
+        renderModal();
+        setTimeout(function(){ finishRelease(); }, 500);
+      } else { finishRelease(); }
+      return;
+    }
+    /* 进度只更新数字与条，不重建弹窗 */
+    var box = document.querySelector('[data-upload]');
+    if (box){
+      box.querySelector('[data-up-pct]').textContent = f.progress + '%';
+      var bar = box.querySelector('[data-up-bar]');
+      bar.setAttribute('aria-valuenow', f.progress);
+      bar.firstElementChild.style.width = f.progress + '%';
+    } else {
+      renderModal();
+    }
+  }, 220);
+}
+function finishRelease(){
+  var f = S.modal.form;
+  var ver = f.version.trim();
+  var r = { id:'rel-' + ver.replace(/\W/g, ''), version:ver, platform:'win32-x64', channel:f.channel, releaseNotes:f.releaseNotes,
+    sha512:'d2FzS2dSbG9uZ0Jhc2U2NFNoYTUxMlNhbXBsZVZhbHVlRm9yRGVtby9BZG1pbkNvbnNvbGUvMTMxPT0=',
+    fileSizeBytes:f.files.installer.size, isForceUpdate:f.force, rolloutPercentage:f.pct, rolloutDeptIds:f.depts.slice(),
+    status:rolloutStatus(f.pct), publishedAt:f.pct === 100 ? new Date().toISOString() : null, createdAt:new Date().toISOString(),
+    installerName:f.files.installer.name, blockmapName:f.files.blockmap ? f.files.blockmap.name : null };
+  S.releases.unshift(r);
+  S.audit.unshift({ id:2000 + S.audit.length, action:'OTA 发包', source:'admin', actor:USER.email, targetType:'release', targetId:ver, riskLevel:'high',
+    detail:{ installer:r.installerName, rollout:f.pct, sha512Verified:true }, createdAt:new Date().toISOString() });
+  S.modal = null;
+  renderModal();
+  renderPage();
+  toast(ver + ' 已发布至内网更新源（' + rolloutLabel(f.pct) + '）', 'ok');
+}
+function doSync(){
+  var f = S.modal.form;
+  var repoEl = $('gs-repo'), tagEl = $('gs-tag'), autoEl = $('gs-auto');
+  if (repoEl) f.repo = repoEl.value.trim();
+  if (tagEl) f.tag = tagEl.value.trim();
+  if (autoEl) f.autoPublish = autoEl.checked;
+  if (!/^[\w.-]+\/[\w.-]+$/.test(f.repo)){
+    f.error = '仓库格式必须为 owner/name，例如 libracoder/bluejay';
+    showSyncError(f.error);
+    return;
+  }
+  f.error = null;
+  f.busy = true;
+  renderModal();
+  setTimeout(function(){
+    if (!S.modal || S.modal.kind !== 'sync') return;
+    var ver = 'v1.4.0';
+    var exists = S.releases.some(function(x){ return x.version === ver; });
+    if (exists){
+      S.modal = null;
+      renderModal();
+      toast('版本 ' + ver + ' 已存在，跳过同步', 'warn');
+      return;
+    }
+    var r = { id:'rel-140', version:ver, platform:'win32-x64', channel:'stable',
+      releaseNotes:'GitHub ' + f.repo + ' 自动同步（' + (f.tag || 'latest') + '）',
+      sha512:'Z2l0aHViU3luY1NhbXBsZVZhbHVlRm9yRGVtby9BZG1pbkNvbnNvbGUvMTQwPT0=', fileSizeBytes:100663296,
+      isForceUpdate:false, rolloutPercentage:f.autoPublish ? 100 : 0, rolloutDeptIds:[],
+      status:f.autoPublish ? 'published' : 'draft', publishedAt:f.autoPublish ? new Date().toISOString() : null, createdAt:new Date().toISOString(),
+      installerName:'Bluejay-Setup-1.4.0-x64.exe', blockmapName:'Bluejay-Setup-1.4.0-x64.exe.blockmap' };
+    S.releases.unshift(r);
+    S.audit.unshift({ id:2000 + S.audit.length, action:'OTA 发包', source:'admin', actor:USER.email, targetType:'release', targetId:ver, riskLevel:'high',
+      detail:{ repo:f.repo, tag:f.tag || 'latest', rollout:r.rolloutPercentage }, createdAt:new Date().toISOString() });
+    S.modal = null;
+    renderModal();
+    renderPage();
+    toast(f.autoPublish ? ver + ' 已从 GitHub 同步并发布至内网更新源' : ver + ' 已从 GitHub 同步为草稿，可在列表中调整灰度', 'ok');
+  }, 700);
+}
+function saveRollout(id){
+  var r = null;
+  for (var i=0;i<S.releases.length;i++){ if (S.releases[i].id === id) r = S.releases[i]; }
+  if (!r) return;
+  var ed = S.releaseEdits[id];
+  if (!ed) return;
+  r.rolloutPercentage = ed.pct;
+  r.rolloutDeptIds = ed.depts.slice();
+  r.isForceUpdate = ed.force;
+  r.status = rolloutStatus(ed.pct);
+  r.publishedAt = ed.pct === 100 ? new Date().toISOString() : r.publishedAt;
+  delete S.releaseEdits[id];
+  S.audit.unshift({ id:2000 + S.audit.length, action:'OTA 灰度调整', source:'admin', actor:USER.email, targetType:'release', targetId:r.version, riskLevel:'high',
+    detail:{ rolloutPercentage:r.rolloutPercentage, dept:r.rolloutDeptIds.length ? r.rolloutDeptIds : '全网' }, createdAt:new Date().toISOString() });
+  renderPage();
+  toast(r.version + ' 灰度配置已保存：' + rolloutLabel(r.rolloutPercentage), 'ok');
+}
+function editOf(id){
+  if (!S.releaseEdits[id]){
+    var r = null;
+    for (var i=0;i<S.releases.length;i++){ if (S.releases[i].id === id) r = S.releases[i]; }
+    S.releaseEdits[id] = { pct:r.rolloutPercentage, depts:r.rolloutDeptIds.slice(), force:r.isForceUpdate };
+  }
+  return S.releaseEdits[id];
+}
+/* ============================================================
+   全员通知中心
+   ============================================================ */
+var DISPLAY_LABEL = { banner:'顶部全局横幅', modal:'强提醒弹窗', tray:'系统托盘通知' };
+var SEVERITY_LABEL = { info:'普通通知', warning:'维护预警', critical:'紧急安全公告' };
+function severityTone(s){ return { info:'soft', warning:'guard', critical:'bad' }[s]; }
+function noticeStatusLabel(s){ return { active:'生效中', recalled:'已撤回', expired:'已过期' }[s]; }
+function noticeStatusTone(s){ return { active:'ok', recalled:'', expired:'guard' }[s]; }
+function validateNotice(d){
+  var e = {};
+  if (!d.title.trim()) e.title = '请填写通知标题';
+  else if (d.title.length > 60) e.title = '标题不得超过 60 个字';
+  if (!d.content.trim()) e.content = '请填写通知正文';
+  else if (d.content.length > 500) e.content = '正文不得超过 500 个字';
+  if (!DISPLAY_LABEL[d.displayType]) e.displayType = '展示形式不合法';
+  if (!SEVERITY_LABEL[d.severity]) e.severity = '重要级别不合法';
+  if (d.targetScope === 'departments' && !d.targetDeptIds.length) e.targetDeptIds = '请至少选择一个目标部门';
+  if (d.expiresAt){
+    var t = new Date(d.expiresAt).getTime();
+    if (isNaN(t)) e.expiresAt = '过期时间格式不正确';
+    else if (t <= Date.now()) e.expiresAt = '过期时间必须晚于当前时间';
+  }
+  return e;
+}
+function pageNotices(){
+  var d = S.noticeDraft, e = d.errors;
+  var list = S.notices.filter(function(n){
+    if (S.noticeFilter === 'active') return n.status === 'active';
+    if (S.noticeFilter === 'recalled') return n.status === 'recalled' || n.status === 'expired';
+    return true;
+  });
+  var h = '<div class="f2" style="align-items:start;grid-template-columns:minmax(0,1fr) minmax(0,1fr)">' +
+    '<div class="card"><h2>撰写全员客户端通知<span class="sub">通过 /ws/client 实时推送；离线客户端上线后从 /client/notices/pending 拉取</span><span class="act">' + tag('WebSocket 实时送达', 'soft') + '</span></h2>' +
+      '<div class="card-body">' +
+        '<div class="field"><label class="label" for="nf-title">通知标题 <span class="req">*</span></label>' +
+          '<input class="input' + (e.title ? ' err' : '') + '" id="nf-title" maxlength="80" value="' + esc(d.title) + '" placeholder="例如：本周六 02:00 内网 LiteLLM 网关例行升级通知">' +
+          '<div style="display:flex;justify-content:space-between">' + (e.title ? '<span class="err-t">' + esc(e.title) + '</span>' : '<span></span>') + '<span class="hint mono" id="nf-tc">' + d.title.length + '/60</span></div></div>' +
+        '<div class="f1"><label class="label" for="nf-content">通知正文 <span class="req">*</span></label>' +
+          '<textarea class="input' + (e.content ? ' err' : '') + '" id="nf-content" rows="3" maxlength="520" placeholder="说明影响范围、时间窗口与员工需要采取的动作…">' + esc(d.content) + '</textarea>' +
+          '<div style="display:flex;justify-content:space-between">' + (e.content ? '<span class="err-t">' + esc(e.content) + '</span>' : '<span></span>') + '<span class="hint mono" id="nf-cc">' + d.content.length + '/500</span></div></div>' +
+        '<div class="f2 f1"><div class="field"><label class="label" for="nf-display">展示形式</label><select class="input" id="nf-display">' +
+          ['banner','modal','tray'].map(function(k){ return '<option value="' + k + '"' + (d.displayType === k ? ' selected' : '') + '>' + DISPLAY_LABEL[k] + '</option>'; }).join('') + '</select></div>' +
+        '<div class="field"><label class="label" for="nf-sev">重要级别</label><select class="input" id="nf-sev">' +
+          ['info','warning','critical'].map(function(k){ return '<option value="' + k + '"' + (d.severity === k ? ' selected' : '') + '>' + SEVERITY_LABEL[k] + '</option>'; }).join('') + '</select></div></div>' +
+        '<div class="f2 f1"><div class="field"><label class="label" for="nf-scope">目标范围</label><select class="input" id="nf-scope">' +
+          '<option value="all"' + (d.targetScope === 'all' ? ' selected' : '') + '>全员客户端</option>' +
+          '<option value="departments"' + (d.targetScope === 'departments' ? ' selected' : '') + '>指定部门</option></select></div>' +
+        '<div class="field"><label class="label" for="nf-exp">过期时间（可选）</label><input class="input mono" type="datetime-local" id="nf-exp" value="' + esc(d.expiresAt) + '">' +
+          (e.expiresAt ? '<div class="err-t">' + esc(e.expiresAt) + '</div>' : '') + '</div></div>' +
+        (d.targetScope === 'departments' ? '<div class="f1"><span class="label">目标部门</span><div style="display:flex;flex-wrap:wrap;gap:14px">' +
+          DEPARTMENTS.map(function(x){
+            return '<label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" data-nfdept value="' + x.id + '"' + (d.targetDeptIds.indexOf(x.id) >= 0 ? ' checked' : '') + '>' + esc(x.name) + '（' + x.memberCount + ' 人）</label>';
+          }).join('') + '</div>' + (e.targetDeptIds ? '<div class="err-t">' + esc(e.targetDeptIds) + '</div>' : '') + '</div>' : '') +
+        '<div class="f1" style="display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--sheet);border:1px solid var(--hair)">' +
+          '<span style="font-size:13px;flex:1">离线客户端上线后自动补发</span>' +
+          '<button type="button" class="switch" role="switch" aria-checked="true" disabled aria-label="离线客户端上线后自动补发（由客户端拉取待读通知实现）"></button></div>' +
+        (S.noticeSending ? '<div class="note soft" role="status" style="margin-top:16px;margin-bottom:0"><div style="flex:1"><div style="font-size:13px">正在通过 WebSocket 推送至在线客户端…</div>' +
+          '<div class="bar" role="progressbar" aria-label="通知推送进行中" aria-valuemin="0" aria-valuemax="100" aria-valuenow="70" style="margin-top:8px"><i style="width:70%"></i></div></div></div>' : '') +
+        (S.noticeSent ? '<div class="note" role="status" style="margin-top:16px;margin-bottom:0;border-color:var(--ok);background:var(--ok-soft)">' + ic('check') +
+          '<div style="flex:1"><div style="font-weight:600">已推送「' + esc(S.noticeSent.title) + '」</div>' +
+          '<div class="mono" style="font-size:12px;margin-top:4px">送达 ' + S.noticeSent.delivered + '/' + S.noticeSent.target + ' · 已读 ' + S.noticeSent.read + '</div>' +
+          '<div class="bar ok" role="progressbar" aria-label="通知送达进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(S.noticeSent.delivered / S.noticeSent.target * 100) + '" style="margin-top:6px"><i style="width:' + Math.round(S.noticeSent.delivered / S.noticeSent.target * 100) + '%"></i></div></div></div>' : '') +
+        '<button class="btn primary" id="nf-send" style="width:100%;margin-top:16px;height:38px"' + (S.noticeSending ? ' disabled' : '') + '>' + ic('send') + '立即推送至客户端</button>' +
+      '</div></div>' +
+    '<div class="card"><h2>员工 Windows 桌面端实时预览<span class="sub">预览随表单与展示形式实时变化</span><span class="act">' + tag(DISPLAY_LABEL[d.displayType]) + '</span></h2>' +
+      '<div class="card-body">' + noticePreview(d) +
+        '<p class="hint" style="display:flex;gap:6px;align-items:center;margin-top:14px">' + ic('monitor') + '预览仅模拟客户端展示，不代表最终字体渲染。</p></div></div>' +
+  '</div>';
+
+  h += '<div class="card"><h2>历史通知推送记录<span class="sub">送达 / 已读统计来自客户端回执</span><span class="act"><div class="seg" role="group" aria-label="按通知状态筛选">' +
+    [['all','全部'],['active','生效中'],['recalled','已撤回']].map(function(x){
+      return '<button data-nffilter="' + x[0] + '" aria-pressed="' + (S.noticeFilter === x[0]) + '">' + x[1] + '</button>';
+    }).join('') + '</div></span></h2>' +
+    '<div class="card-body tight">' + (list.length ? '<div class="tw"><table><thead><tr>' +
+      '<th>通知标题</th><th>展示形式 / 级别</th><th>目标范围</th><th>送达 / 已读回执</th><th>发送时间</th><th>状态 / 操作</th></tr></thead><tbody>' +
+      list.map(function(n){
+        var rate = n.targetCount ? n.readCount / n.targetCount : null;
+        var scope = n.targetScope === 'all' ? '全员客户端' : '指定部门（' + n.targetDeptIds.length + '）';
+        return '<tr><td><div class="t">' + esc(n.title) + '</div><div class="s" style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(n.content) + '</div></td>' +
+          '<td>' + tag(DISPLAY_LABEL[n.displayType]) + ' ' + tag(SEVERITY_LABEL[n.severity], severityTone(n.severity)) + '</td>' +
+          '<td>' + esc(scope) + '</td>' +
+          '<td><div class="mono" style="font-size:12px">已送达 ' + n.deliveredCount + '/' + n.targetCount + ' · 已读 ' + n.readCount + '</div>' +
+            '<div style="display:flex;align-items:center;gap:8px;margin-top:4px"><div class="bar" role="progressbar" aria-label="' + esc(n.title) + ' 送达进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(n.deliveredCount / n.targetCount * 100) + '" style="width:110px;height:4px"><i style="width:' + Math.round(n.deliveredCount / n.targetCount * 100) + '%"></i></div>' +
+            '<span class="mono muted" style="font-size:12px">' + (rate === null ? '—' : Math.round(rate * 100) + '% 已读') + '</span></div></td>' +
+          '<td class="mono muted" style="font-size:12px;white-space:nowrap">' + fmtDT(n.publishedAt) + '</td>' +
+          '<td><div style="display:flex;align-items:center;gap:8px">' + tag(noticeStatusLabel(n.status), noticeStatusTone(n.status)) +
+            (n.status === 'active' ? '<button class="btn sm danger" data-nfrecall="' + n.id + '">' + ic('rotate') + '撤回</button>' : '') + '</div></td></tr>';
+      }).join('') + '</tbody></table></div>'
+      : '<div class="state"><h3>暂无匹配的通知记录</h3><p>调整状态筛选，或在左侧撰写并推送第一条全员通知。</p></div>') +
+    '</div></div>';
+  return h;
+}
+function noticePreview(d){
+  var t = d.title.trim() || '（请输入通知标题）';
+  var c = d.content.trim() || '通知正文预览将在此实时显示…';
+  var sv = d.severity;
+  var body = '';
+  if (d.displayType === 'banner'){
+    body = '<div class="banner ' + sv + '"><span class="lv">' + SEVERITY_LABEL[sv] + '</span><span style="flex:1"><b>' + esc(t) + '</b></span><span class="x">' + ic('x') + '</span></div>' +
+      '<div style="padding:16px"><div class="muted" style="font-size:12px">SF/DX 课题初审员 · 工作台</div>' +
+      '<div class="skel w1"></div><div class="skel w2"></div><div class="skel w2"></div>' +
+      '<p style="font-size:12.5px;line-height:1.7;margin-top:14px;color:var(--ink-2)">通知正文：' + esc(c) + '</p></div>';
+  } else if (d.displayType === 'modal'){
+    body = '<div style="padding:16px"><div class="muted" style="font-size:12px">SF/DX 课题初审员 · 工作台</div><div class="skel w1"></div><div class="skel w2"></div><div class="skel w2"></div></div>' +
+      '<div class="mdl"><div class="box"><div class="h">' + SEVERITY_LABEL[sv] + ' · ' + esc(t) + '</div><div class="c">' + esc(c) + '</div>' +
+      '<div style="display:flex;justify-content:flex-end;margin-top:14px"><span class="btn primary sm">我知道了</span></div></div></div>';
+  } else {
+    body = '<div style="padding:16px"><div class="muted" style="font-size:12px">SF/DX 课题初审员 · 工作台</div><div class="skel w1"></div><div class="skel w2"></div><div class="skel w2"></div>' +
+      '<p class="muted" style="font-size:11.5px;margin-top:26px">Windows 11 桌面右下角系统托盘区域</p></div>' +
+      '<div class="tray ' + sv + '"><div class="m">Bluejay Enterprise · 刚刚</div><div class="h">' + esc(t) + '</div>' +
+      '<div style="color:var(--ink-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">' + esc(c) + '</div></div>';
+  }
+  return '<div class="winmock"><div class="tb">' + ic('monitor') + 'Bluejay Enterprise · Windows 11<span class="ws">- □ ×</span></div>' +
+    '<div class="body">' + body + '</div></div>';
+}
+function sendNotice(){
+  var d = S.noticeDraft;
+  d.errors = validateNotice(d);
+  if (Object.keys(d.errors).length){ renderPage(); return; }
+  S.noticeSending = true;
+  S.noticeSent = null;
+  renderPage();
+  setTimeout(function(){
+    var target = d.targetScope === 'all' ? OVERVIEW.totalClients : d.targetDeptIds.reduce(function(s, id){
+      for (var i=0;i<DEPARTMENTS.length;i++){ if (DEPARTMENTS[i].id === id) return s + DEPARTMENTS[i].memberCount; }
+      return s;
+    }, 0);
+    var delivered = Math.min(target, OVERVIEW.onlineClients);
+    var n = { id:'notice-' + (S.notices.length + 1), title:d.title, content:d.content, displayType:d.displayType, severity:d.severity,
+      targetScope:d.targetScope, targetDeptIds:d.targetDeptIds.slice(), status:'active', publishedAt:new Date().toISOString(),
+      recalledAt:null, expiresAt:d.expiresAt ? new Date(d.expiresAt).toISOString() : null, deliveredCount:delivered, readCount:Math.round(delivered * 0.62), targetCount:target };
+    S.notices.unshift(n);
+    S.audit.unshift({ id:2000 + S.audit.length, action:'全员通知', source:'admin', actor:USER.email, targetType:'notice', targetId:n.id, riskLevel:d.severity === 'critical' ? 'high' : 'medium',
+      detail:{ title:n.title, delivered:delivered, total:target }, createdAt:new Date().toISOString() });
+    S.noticeSending = false;
+    S.noticeSent = { title:n.title, delivered:delivered, target:target, read:n.readCount };
+    S.noticeDraft = { title:'', content:'', displayType:'banner', severity:'info', targetScope:'all', targetDeptIds:[], expiresAt:'', errors:{} };
+    renderShell();
+    toast('通知已送达 ' + delivered + '/' + target + ' 台客户端', 'ok');
+  }, 900);
+}
+function recallDialog(id){
+  var n = null;
+  for (var i=0;i<S.notices.length;i++){ if (S.notices[i].id === id) n = S.notices[i]; }
+  if (!n) return;
+  S.modal = { kind:'confirm', title:'确认撤回通知',
+    body:'<p style="font-size:13.5px;line-height:1.7">将向在线客户端广播 notice_recall，并在离线客户端下次上线时停止展示「' + esc(n.title) + '」。</p>' +
+      '<div class="note guard" style="margin-top:16px;margin-bottom:0">' + ic('alert') + '<span>撤回不可恢复，但历史记录与审计日志会保留。</span></div>',
+    confirmLabel:'确认撤回', tone:'danger', onConfirm:function(){
+      n.status = 'recalled';
+      n.recalledAt = new Date().toISOString();
+      S.audit.unshift({ id:2000 + S.audit.length, action:'全员通知撤回', source:'admin', actor:USER.email, targetType:'notice', targetId:n.id, riskLevel:'medium', detail:{ title:n.title }, createdAt:new Date().toISOString() });
+      toast('已撤回通知「' + n.title + '」', 'ok');
+    } };
+  renderModal();
+}
+function confirmDialog(){
+  var m = S.modal;
+  return '<div class="dlg narrow" data-kind="confirm" role="dialog" aria-modal="true" aria-label="' + esc(m.title) + '">' +
+    '<div class="dlg-head"><div><h2' + (m.tone === 'danger' ? ' style="color:var(--bad)"' : '') + '>' + esc(m.title) + '</h2></div>' +
+      '<button class="x" data-closemodal aria-label="关闭对话框">' + ic('x') + '</button></div>' +
+    '<div class="dlg-body">' + m.body + '</div>' +
+    '<div class="dlg-foot"><button class="btn" data-closemodal>取消</button><button class="btn ' + (m.tone === 'danger' ? 'danger' : 'primary') + '" id="cf-ok">' + esc(m.confirmLabel) + '</button></div></div>';
+}
+/* ============================================================
+   故障与 Bug 上报
+   ============================================================ */
+var PROC_LABEL = { main:'Main 主进程', renderer:'Renderer 渲染进程', local_mcp:'Local MCP 沙箱' };
+var BUG_STATUS_LABEL = { open:'待排查', triaging:'修复中', resolved:'已解决', ignored:'已忽略' };
+var BUG_STATUS_TONE = { open:'bad', triaging:'soft', resolved:'ok', ignored:'' };
+function sevTone(s){ return s === 'P0' ? 'bad' : s === 'P1' ? 'guard' : ''; }
+function pageBugs(){
+  var list = S.bugs.filter(function(b){
+    if (S.bugSource !== 'all' && b.sourceProcess !== S.bugSource) return false;
+    if (S.bugStatus !== 'all' && b.status !== S.bugStatus) return false;
+    return true;
+  });
+  var occ = S.bugs.reduce(function(s, b){ return s + b.occurrences; }, 0);
+  var users = S.bugs.reduce(function(s, b){ return s + b.affectedUsers; }, 0);
+  var p01 = S.bugs.filter(function(b){ return (b.status === 'open' || b.status === 'triaging') && (b.severity === 'P0' || b.severity === 'P1'); }).length;
+  var h = '<div class="kpis">' +
+    '<div class="kpi"><div class="k">自动上报次数（聚合）</div><div class="v">' + fmtInt(occ) + '</div></div>' +
+    '<div class="kpi"><div class="k">影响客户端数</div><div class="v">' + fmtInt(users) + '</div></div>' +
+    '<div class="kpi bad"><div class="k">待修复 P0 / P1</div><div class="v">' + p01 + '</div></div>' +
+    '<div class="kpi ok"><div class="k">敏感信息脱敏率</div><div class="v">100<small>%</small></div></div>' +
+  '</div>';
+  h += '<div class="card"><h2>故障指纹聚合列表<span class="act">' +
+    '<div class="seg" role="group" aria-label="按来源进程筛选">' +
+      [['all','全部来源'],['main','Main'],['renderer','Renderer'],['local_mcp','Local MCP']].map(function(x){
+        return '<button data-bsrc="' + x[0] + '" aria-pressed="' + (S.bugSource === x[0]) + '">' + x[1] + '</button>';
+      }).join('') + '</div>' +
+    '<div class="seg" role="group" aria-label="按处理状态筛选">' +
+      [['all','全部状态'],['open','待排查'],['triaging','修复中'],['resolved','已解决']].map(function(x){
+        return '<button data-bst="' + x[0] + '" aria-pressed="' + (S.bugStatus === x[0]) + '">' + x[1] + '</button>';
+      }).join('') + '</div></span></h2>' +
+    '<div class="card-body tight">' + (list.length ? '<div class="tw"><table><thead><tr>' +
+      '<th>错误指纹 / 摘要</th><th>来源进程</th><th>频次 / 影响</th><th>客户端版本</th><th>状态</th><th>最近上报</th></tr></thead><tbody>' +
+      list.map(function(b){
+        return '<tr class="click' + (S.bugOpen === b.fingerprint ? ' on' : '') + '" data-bug="' + b.fingerprint + '" role="button" tabindex="0" aria-label="查看 ' + esc(b.fingerprint) + ' 详情">' +
+          '<td><div class="t mono" style="font-size:13px">' + tag(b.severity, sevTone(b.severity)) + ' ' + esc(b.fingerprint) + '</div><div class="s">' + esc(b.errorMessage) + '</div></td>' +
+          '<td>' + tag(PROC_LABEL[b.sourceProcess]) + '</td>' +
+          '<td class="mono" style="font-size:12.5px;white-space:nowrap">' + b.occurrences + ' 次 / ' + b.affectedUsers + ' 人</td>' +
+          '<td class="mono" style="font-size:12.5px">' + esc(b.appVersions.join(', ')) + '</td>' +
+          '<td>' + tag(BUG_STATUS_LABEL[b.status], BUG_STATUS_TONE[b.status]) + '</td>' +
+          '<td class="mono muted" style="font-size:12px;white-space:nowrap">' + fmtDT(b.lastSeenAt) + '</td></tr>';
+      }).join('') + '</tbody></table></div>'
+      : '<div class="state"><h3>没有符合筛选条件的故障</h3><p>当前筛选下暂无上报记录。可切换来源或状态查看其他分组。</p></div>') +
+    '</div></div>';
+  return h;
+}
+function bugDrawer(){
+  var el = $('drawer');
+  if (!S.bugOpen){ el.hidden = true; el.innerHTML = ''; return; }
+  var b = null;
+  for (var i=0;i<S.bugs.length;i++){ if (S.bugs[i].fingerprint === S.bugOpen) b = S.bugs[i]; }
+  if (!b){ el.hidden = true; el.innerHTML = ''; return; }
+  el.hidden = false;
+  el.innerHTML = '<div class="dlg-head"><div><h2 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' + tag(b.severity, sevTone(b.severity)) + '<span class="mono">' + esc(b.fingerprint) + '</span></h2>' +
+    '<div class="sub">' + esc(b.errorMessage) + '</div></div>' +
+    '<button class="x" data-bugclose aria-label="关闭对话框">' + ic('x') + '</button></div>' +
+    '<div class="dlg-body">' +
+      '<dl class="f2" style="margin:0"><div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--hair)"><dt class="muted">来源进程：</dt><dd style="text-align:right">' + esc(PROC_LABEL[b.sourceProcess]) + '</dd></div>' +
+      '<div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--hair)"><dt class="muted">客户端版本：</dt><dd class="mono" style="text-align:right">' + esc(b.appVersions.join(', ') || '—') + '</dd></div>' +
+      '<div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--hair)"><dt class="muted">操作系统：</dt><dd style="text-align:right">' + esc(b.osVersion || '—') + '</dd></div>' +
+      '<div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--hair)"><dt class="muted">频次 / 影响：</dt><dd class="mono" style="text-align:right">' + b.occurrences + ' 次 / ' + b.affectedUsers + ' 人</dd></div></dl>' +
+      '<div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0"><dt class="muted">样本 ID：</dt><dd class="mono" style="text-align:right">' + esc(b.sampleId) + '</dd></div>' +
+      '<div class="group"><h3 style="display:flex;align-items:center;gap:8px">完整调用堆栈（Stack Trace）' + tag('本地已脱敏') + '</h3>' +
+        '<pre class="code">' + mark(b.stackTrace || '（无堆栈）') + '</pre></div>' +
+      '<div class="group"><h3 style="display:flex;align-items:center;gap:8px">脱敏操作轨迹（Breadcrumbs）' + tag('已剥离 Token / 路径 / 正文', 'ok') + '</h3>' +
+        (b.breadcrumbs.length ? '<div class="tl">' + b.breadcrumbs.map(function(c){
+          return '<div class="it"><span class="tm">' + fmtHM(c.ts) + '</span><span class="ty">' + esc(c.type) + '</span><span class="ms">' + mark(c.message) + '</span></div>';
+        }).join('') + '</div>' : '<p class="hint">无操作轨迹</p>') + '</div>' +
+      '<p class="hint" style="margin-top:20px">最近上报 ' + fmtDT(b.lastSeenAt) + ' · 指纹由错误码与堆栈归一化生成</p>' +
+    '</div>' +
+    '<div class="dlg-foot" style="justify-content:space-between;flex-wrap:wrap;gap:8px">' +
+      '<span style="display:flex;gap:8px;flex-wrap:wrap">' +
+        (b.status !== 'triaging' && b.status !== 'resolved' && b.status !== 'ignored' ? '<button class="btn primary" data-bugst="triaging">标记修复中</button>' : '') +
+        (b.status !== 'resolved' && b.status !== 'ignored' ? '<button class="btn ok" data-bugst="resolved">标记已解决</button>' : '') +
+        (b.status === 'open' ? '<button class="btn ghost" data-bugst="ignored">忽略</button>' : '') +
+      '</span>' +
+      '<span style="display:flex;gap:8px"><button class="btn sm" data-bugexport>' + ic('download') + '导出 .json</button>' +
+      '<button class="btn sm" data-bugcopy>' + ic('copy') + '复制 Issue</button></span>' +
+    '</div>';
+}
+function setBugStatus(fp, to){
+  var b = null;
+  for (var i=0;i<S.bugs.length;i++){ if (S.bugs[i].fingerprint === fp) b = S.bugs[i]; }
+  if (!b) return;
+  var from = b.status;
+  b.status = to;
+  S.audit.unshift({ id:2000 + S.audit.length, action:'Bug 处理', source:'admin', actor:USER.email, targetType:'bug', targetId:fp, riskLevel:'low', detail:{ from:from, to:to }, createdAt:new Date().toISOString() });
+  renderShell();
+  bugDrawer();
+  toast(fp + ' 已标记为「' + BUG_STATUS_LABEL[to] + '」', 'ok');
+}
+function bugIssueMd(b){
+  return ['### [' + b.severity + '] ' + b.fingerprint + ': ' + b.errorMessage, '',
+    '- **Source process**: ' + b.sourceProcess,
+    '- **Client versions**: ' + (b.appVersions.join(', ') || '—'),
+    '- **OS**: ' + (b.osVersion || '—'),
+    '- **Occurrences / affected users**: ' + b.occurrences + ' / ' + b.affectedUsers,
+    '- **First sample**: ' + b.sampleId, '', '```text', b.stackTrace || '(no stack trace)', '```', '',
+    '> 诊断包已由客户端本地脱敏（Token / 本地路径 / 业务正文）。'].join('\n');
+}
+/* ============================================================
+   资产审核与配额
+   ============================================================ */
+var ASSET_TYPE_LABEL = { ai_employee:'AI 员工', skill:'Skill', mcp_tool:'MCP 工具' };
+var SCAN_LABEL = { passed:'静态扫描 passed', failed:'静态扫描 failed', pending:'静态扫描 pending' };
+var SCAN_TONE = { passed:'ok', failed:'bad', pending:'guard' };
+function gateOf(a){
+  var checks = [];
+  var rate = a.evalPassRate == null ? null : a.evalPassRate;
+  checks.push({ label:'黄金评测集通过率', ok:rate != null && rate >= 0.85,
+    detail:rate == null ? '尚未完成评测' : (rate * 100).toFixed(1) + '%（要求 ≥ 85%）',
+    reason:rate == null ? '黄金评测集尚未完成' : rate >= 0.85 ? null : '黄金评测集通过率不满足：' + (rate * 100).toFixed(1) + '%（要求 ≥ 85%）' });
+  var scanOk = a.securityScanStatus === 'passed';
+  checks.push({ label:'静态安全扫描', ok:scanOk,
+    detail:a.securityScanStatus === 'passed' ? 'passed' : a.securityScanStatus === 'failed' ? 'failed · 存在风险项' : a.securityScanStatus === 'pending' ? 'pending · 扫描未完成' : '未提供扫描结果',
+    reason:scanOk ? null : '静态安全扫描不满足：' + (a.securityScanStatus === 'failed' ? 'failed · 存在风险项' : a.securityScanStatus === 'pending' ? 'pending · 扫描未完成' : '未提供扫描结果') });
+  var blocked = checks.filter(function(c){ return !c.ok; });
+  return { checks:checks, blocked:blocked, pass:blocked.length === 0 };
+}
+function pageAssets(){
+  var pending = S.assets.filter(function(a){ return a.status === 'pending'; });
+  var blockedCount = pending.filter(function(a){ return !gateOf(a).pass; }).length;
+  var list = S.assets.filter(function(a){ return S.assetFilter === 'all' ? true : a.status === S.assetFilter; });
+  var h = '<div class="card"><h2>待审核资产队列<span class="sub">公司认证强制校验黄金评测集通过率（≥85%）与静态安全扫描；服务端会二次校验并返回 409</span>' +
+    '<span class="act">' + tag(pending.length + ' 项待审 · ' + blockedCount + ' 项未过门禁') +
+    '<div class="seg" role="group" aria-label="按审核状态筛选">' +
+      [['pending','待审核'],['approved','已批准'],['rejected','已驳回'],['all','全部']].map(function(x){
+        return '<button data-afilter="' + x[0] + '" aria-pressed="' + (S.assetFilter === x[0]) + '">' + x[1] + '</button>';
+      }).join('') + '</div></span></h2>' +
+    '<div class="card-body">' + (list.length ? list.map(assetCard).join('')
+      : '<div class="state"><h3>当前筛选下没有资产</h3><p>切换状态筛选查看其他审批记录。</p></div>') + '</div></div>';
+
+  h += '<div class="card"><h2>部门 LiteLLM 月度预算配额<span class="sub">超限部门将被网关降级为受限模型；预算调整写入审计日志</span>' +
+    '<span class="act">' + tag('共 ' + S.quotas.length + ' 个部门') + '</span></h2><div class="card-body">' +
+    (S.quotas.length ? S.quotas.map(function(q){
+      var pct = Math.round(q.usedCny / q.monthlyBudgetCny * 100);
+      var tone = q.degraded ? 'bad' : pct >= 80 ? 'guard' : '';
+      return '<div class="quota"><div><div class="nm">' + esc(q.name) + '<span class="code">' + esc(q.code) + '</span>' + tag(q.memberCount + ' 人') +
+        (q.degraded ? tag('已降级', 'bad') : pct >= 90 ? tag('接近上限', 'guard') : '') + '</div></div>' +
+        '<div><div class="amt"><b>' + fmtCny(q.usedCny, 0) + '</b> / ' + fmtCny(q.monthlyBudgetCny, 0) + '（' + pct + '%）</div>' +
+        '<div class="bar ' + tone + '" role="progressbar" aria-label="' + esc(q.name) + ' 月度预算占用" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.min(100, pct) + '" style="margin-top:6px"><i style="width:' + Math.min(100, pct) + '%"></i></div></div>' +
+        '<div>' + (canManage() ? '<button class="btn sm ghost" data-qedit="' + q.id + '" aria-label="调整 ' + esc(q.name) + ' 月度预算">' + ic('pencil') + '调整</button>'
+          : '<button class="btn sm" disabled title="仅平台管理员可调整部门预算">' + ic('lock') + '仅平台管理员</button>') + '</div></div>';
+    }).join('') : '<div class="state"><h3>暂无部门配额</h3></div>') + '</div></div>';
+  return h;
+}
+function assetCard(a){
+  var g = gateOf(a);
+  var rate = a.evalPassRate;
+  var rateTxt = rate == null ? '未评测' : (rate * 100).toFixed(1) + '%';
+  var barTone = rate == null ? '' : rate >= 0.85 ? 'ok' : 'bad';
+  var h = '<div class="asset"><div class="top">' + tag(ASSET_TYPE_LABEL[a.assetType], 'soft') +
+    '<div><div class="nm">' + esc(a.assetName) + ' <span class="v">v' + esc(a.assetVersion) + '</span></div>' +
+    '<div class="who">' + esc(a.submitterName) + ' · 提交于 ' + fmtDT(a.createdAt) + ' · assetId ' + esc(a.assetId) + '</div></div>' +
+    '<div class="acts">' + tag(a.targetVisibility === 'company' ? '申请公司认证' : '发布至部门共享', a.targetVisibility === 'company' ? 'guard' : '') +
+      (a.status === 'pending' ? tag('待审核')
+        : a.status === 'approved' ? tag('✓ 已批准发布', 'ok')
+        : tag('✕ 已驳回', 'bad')) + '</div></div>' +
+    '<div class="gate"><span class="lb">黄金评测集通过率</span><b class="num" style="font-size:15px">' + rateTxt + '</b>' +
+      '<div class="bar ' + barTone + '" role="progressbar" aria-label="' + esc(a.assetName) + ' 黄金评测集通过率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + (rate == null ? 0 : Math.round(rate * 100)) + '"><i style="width:' + (rate == null ? 0 : Math.round(rate * 100)) + '%"></i></div>' +
+      '<span class="thr">/ 门槛 85%</span>' + tag(SCAN_LABEL[a.securityScanStatus] || '未提供扫描结果', SCAN_TONE[a.securityScanStatus] || '') + tag('门禁仅约束公司认证') + '</div>';
+  if (a.status === 'pending'){
+    if (!g.pass){
+      h += '<div class="why note guard" style="margin-top:12px;margin-bottom:0">' + ic('lock') + '<span>批准按钮已置灰：' + g.blocked.map(function(c){ return c.reason; }).join('；') + '。修正后可重新提交审批。</span></div>';
+    } else {
+      h += '<div class="why note" style="margin-top:12px;margin-bottom:0;border-color:var(--ok);background:var(--ok-soft);color:var(--ok)">' + ic('check') + '<span>已满足公司认证门禁：评测 ≥85% 且静态扫描 passed。</span></div>';
+    }
+    h += '<div style="display:flex;gap:8px;margin-top:12px">' +
+      '<button class="btn ok" data-aapprove="' + a.id + '"' + (g.pass ? '' : ' disabled aria-describedby="gate-' + a.id + '"') + '>' + ic('check') + '批准发布</button>' +
+      '<button class="btn danger" data-areject="' + a.id + '">' + ic('x') + '驳回</button></div>';
+  } else if (a.reviewComment){
+    h += '<div class="why" style="margin-top:10px;font-size:12.5px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(a.reviewComment) + '">' + esc(a.reviewComment) + '</div>';
+  }
+  h += '</div>';
+  return h;
+}
+function decisionDialog(){
+  var m = S.modal, a = m.asset, g = gateOf(a), approve = m.decision === 'approved';
+  return '<div class="dlg" data-kind="decision" role="dialog" aria-modal="true" aria-label="' + (approve ? '确认批准资产发布' : '驳回资产发布申请') + '">' +
+    '<div class="dlg-head"><div><h2' + (approve ? '' : ' style="color:var(--bad)"') + '>' + (approve ? '确认批准资产发布' : '驳回资产发布申请') + '</h2>' +
+      '<div class="sub">' + ASSET_TYPE_LABEL[a.assetType] + ' · ' + esc(a.assetName) + ' v' + esc(a.assetVersion) + '</div></div>' +
+      '<button class="x" data-closemodal aria-label="关闭对话框">' + ic('x') + '</button></div>' +
+    '<div class="dlg-body">' +
+      '<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px">' + g.checks.map(function(c){
+        return '<div style="display:flex;align-items:flex-start;gap:8px;font-size:13px"><span style="color:' + (c.ok ? 'var(--ok)' : 'var(--bad)') + ';font-weight:700;width:14px">' + (c.ok ? '✓' : '!') + '</span>' +
+          '<span style="flex:1">' + esc(c.label) + '</span><span class="mono muted" style="font-size:12px">' + esc(c.detail) + '</span></div>';
+      }).join('') + '</div>' +
+      '<p class="hint" style="margin-bottom:16px">批准后资产将进入 ' + (a.targetVisibility === 'company' ? '公司认证' : '部门共享') + ' 可见范围。</p>' +
+      '<div class="field"><label class="label" for="dc-comment">审核意见' + (approve ? '（可选）' : ' <span class="req">*</span>') + '</label>' +
+        '<textarea class="input' + (m.error ? ' err' : '') + '" id="dc-comment" rows="3" placeholder="' + (approve ? '补充审批说明（可选）' : '说明驳回原因，例如：静态扫描发现未声明的外部网络调用…') + '">' + esc(m.comment || '') + '</textarea>' +
+        (m.error ? '<div class="err-t">' + esc(m.error) + '</div>' : '') + '</div>' +
+      (approve ? '' : '<div class="note guard" style="margin-top:16px;margin-bottom:0">' + ic('alert') + '<span>驳回后提交人需修复问题并重新提交审核。</span></div>') +
+    '</div>' +
+    '<div class="dlg-foot"><button class="btn" data-closemodal>取消</button>' +
+      '<button class="btn ' + (approve ? 'primary' : 'danger') + '" id="dc-ok">' + (approve ? '确认批准' : '确认驳回') + '</button></div></div>';
+}
+function decideAsset(){
+  var m = S.modal, a = m.asset;
+  m.comment = $('dc-comment').value;
+  if (m.decision === 'rejected'){
+    if (!m.comment.trim()){ m.error = '驳回时必须填写审核意见'; renderModal(); return; }
+    if (m.comment.length > 500){ m.error = '审核意见不得超过 500 字'; renderModal(); return; }
+  } else if (m.comment.length > 500){ m.error = '审核意见不得超过 500 字'; renderModal(); return; }
+  a.status = m.decision;
+  a.reviewComment = m.comment.trim();
+  S.audit.unshift({ id:2000 + S.audit.length, action:'资产审批', source:'admin', actor:USER.email, targetType:a.assetType, targetId:a.assetId, riskLevel:'medium',
+    detail:{ decision:m.decision, evalPassRate:a.evalPassRate }, createdAt:new Date().toISOString() });
+  S.modal = null;
+  renderModal();
+  renderShell();
+  toast('已' + (m.decision === 'approved' ? '批准' : '驳回') + '「' + a.assetName + '」', m.decision === 'approved' ? 'ok' : '');
+}
+function quotaDialog(){
+  var m = S.modal, q = m.quota;
+  return '<div class="dlg narrow" data-kind="quota" role="dialog" aria-modal="true" aria-label="调整部门月度预算">' +
+    '<div class="dlg-head"><div><h2>调整部门月度预算</h2><div class="sub">' + esc(q.name) + '</div></div>' +
+      '<button class="x" data-closemodal aria-label="关闭对话框">' + ic('x') + '</button></div>' +
+    '<div class="dlg-body"><div class="field"><label class="label" for="qd-val">月度预算（CNY）</label>' +
+      '<input class="input mono' + (m.error ? ' err' : '') + '" id="qd-val" inputmode="decimal" value="' + esc(m.value) + '" placeholder="' + q.monthlyBudgetCny + '">' +
+      (m.error ? '<div class="err-t">' + esc(m.error) + '</div>' : '') +
+      '<p class="hint">用于 LiteLLM 网关配额控制；超限部门将被标记为降级。</p></div></div>' +
+    '<div class="dlg-foot"><button class="btn" data-closemodal>取消</button><button class="btn primary" id="qd-ok">保存预算</button></div></div>';
+}
+function saveQuota(){
+  var m = S.modal, q = m.quota, raw = $('qd-val').value.trim();
+  if (!raw){ m.error = '请输入月度预算'; renderModal(); return; }
+  if (!/^\d+(\.\d+)?$/.test(raw)){ m.error = '预算必须为数字'; renderModal(); return; }
+  var v = Number(raw);
+  if (v <= 0){ m.error = '预算必须大于 0'; renderModal(); return; }
+  if (v > 1000000){ m.error = '单部门月度预算不得超过 ¥1,000,000'; renderModal(); return; }
+  if (/\.\d{3,}$/.test(raw)){ m.error = '预算最多保留两位小数'; renderModal(); return; }
+  var from = q.monthlyBudgetCny;
+  q.monthlyBudgetCny = Math.round(v * 100) / 100;
+  q.degraded = q.usedCny >= q.monthlyBudgetCny;
+  S.audit.unshift({ id:2000 + S.audit.length, action:'配额调整', source:'admin', actor:USER.email, targetType:'department', targetId:q.id, riskLevel:'medium', detail:{ from:from, to:q.monthlyBudgetCny }, createdAt:new Date().toISOString() });
+  S.modal = null;
+  renderModal();
+  renderPage();
+  toast(q.name + ' 月度预算已更新为 ' + fmtCny(q.monthlyBudgetCny, 0), 'ok');
+}
+/* ============================================================
+   用户与权限管理
+   ============================================================ */
+var USER_ROLE_LABEL = { employee:'员工', dept_admin:'部门管理员', platform_admin:'平台管理员' };
+var USER_ROLE_TONE = { employee:'', dept_admin:'ok', platform_admin:'soft' };
+function pageUsers(){
+  var total = S.accounts.length;
+  var active = S.accounts.filter(function(a){ return a.status === 'active'; }).length;
+  var admins = S.accounts.filter(function(a){ return a.role === 'platform_admin'; }).length;
+  var depts = {};
+  S.accounts.forEach(function(a){ depts[a.departmentId] = 1; });
+  var h = '';
+  if (!canManage()){
+    h += '<div class="note guard" role="note">' + ic('shield') + '<span>当前账号为<b>部门管理员</b>，仅可查看本部门账号。新增、修改角色、重置密码与删除用户需由<b>平台管理员</b>操作。</span></div>';
+  }
+  h += '<div class="kpis">' +
+    '<div class="kpi"><div class="k">账号总数</div><div class="v">' + total + '</div></div>' +
+    '<div class="kpi ok"><div class="k">启用中</div><div class="v">' + active + '</div></div>' +
+    '<div class="kpi"><div class="k">平台管理员</div><div class="v">' + admins + '</div></div>' +
+    '<div class="kpi"><div class="k">部门数</div><div class="v">' + Object.keys(depts).length + '</div></div>' +
+  '</div>';
+  h += '<div class="card"><h2>用户与权限管理<span class="sub">基于角色的权限分离（RBAC）：员工 / 部门管理员 / 平台管理员；账号按部门归属隔离</span>' +
+    '<span class="act">' + (canManage() ? '<button class="btn primary" id="u-new">' + ic('userPlus') + '新增用户</button>' : '') + '</span></h2>' +
+    '<div class="card-body tight"><div class="tw"><table><thead><tr><th>姓名 / 邮箱</th><th>角色</th><th>部门</th><th>状态</th><th>创建时间</th><th style="text-align:right">操作</th></tr></thead><tbody>' +
+    S.accounts.map(function(a){
+      var self = a.id === USER.id;
+      var busy = S.modal && S.modal.kind === 'busy' && S.modal.id === a.id;
+      return '<tr><td><div class="t">' + esc(a.name) + (self ? ' ' + tag('我', 'soft') : '') + '</div>' +
+        '<div class="s mono">' + esc(a.email) + (a.employeeNo ? ' · 工号 ' + esc(a.employeeNo) : '') + '</div></td>' +
+        '<td>' + tag(USER_ROLE_LABEL[a.role], USER_ROLE_TONE[a.role]) + '</td>' +
+        '<td>' + esc(a.departmentName) + '</td>' +
+        '<td>' + tag(a.status === 'active' ? '启用' : '已禁用', a.status === 'active' ? 'ok' : 'bad') + '</td>' +
+        '<td class="mono muted" style="font-size:12px">' + fmtD(a.createdAt) + '</td>' +
+        '<td><div class="acts">' +
+          '<button class="btn sm" data-uedit="' + a.id + '"' + (canManage() ? '' : ' disabled') + '>' + ic('pencil') + '编辑</button>' +
+          '<button class="btn sm ghost" data-ureset="' + a.id + '"' + (canManage() && !busy ? '' : ' disabled') + ' title="生成新的随机初始密码">' + ic('key') + '重置密码</button>' +
+          '<button class="btn sm danger" data-udelete="' + a.id + '"' + (canManage() && !self ? '' : ' disabled') + ' title="' + (self ? '不能删除自己' : '删除（禁用）账号') + '">' + ic('trash') + '删除</button>' +
+        '</div></td></tr>';
+    }).join('') + '</tbody></table></div></div></div>';
+  return h;
+}
+function userDialog(){
+  var m = S.modal, editing = !!m.account, a = m.account || { email:'', name:'', employeeNo:'', role:'employee', departmentId:DEPARTMENTS[0].id, status:'active' };
+  var e = m.errors || {};
+  return '<div class="dlg wide" data-kind="user" role="dialog" aria-modal="true" aria-label="' + (editing ? '编辑账号 · ' + esc(a.email) : '新增用户') + '">' +
+    '<div class="dlg-head"><div><h2>' + (editing ? '编辑账号 · ' + esc(a.email) : '新增用户') + '</h2>' +
+      '<div class="sub">' + (editing ? '调整角色、部门或启用状态' : '创建后可一次性查看自动生成的初始密码') + '</div></div>' +
+      '<button class="x" data-closemodal aria-label="关闭对话框">' + ic('x') + '</button></div>' +
+    '<div class="dlg-body">' + (m.formError ? '<div class="note bad" role="alert">' + ic('alert') + '<span>' + esc(m.formError) + '</span></div>' : '') +
+      '<div class="f2"><div class="field" style="grid-column:1 / -1"><label class="label" for="uf-email">邮箱</label>' +
+        '<input class="input mono' + (e.email ? ' err' : '') + '" id="uf-email" value="' + esc(a.email) + '" placeholder="name@corp.local"' + (editing ? ' disabled' : '') + '>' +
+        (e.email ? '<div class="err-t">' + esc(e.email) + '</div>' : '') + '</div>' +
+      '<div class="field"><label class="label" for="uf-name">姓名</label><input class="input' + (e.name ? ' err' : '') + '" id="uf-name" value="' + esc(a.name) + '">' +
+        (e.name ? '<div class="err-t">' + esc(e.name) + '</div>' : '') + '</div>' +
+      '<div class="field"><label class="label" for="uf-no">工号（可选）</label><input class="input mono" id="uf-no" value="' + esc(a.employeeNo || '') + '"></div>' +
+      '<div class="field"><label class="label" for="uf-role">角色</label><select class="input" id="uf-role">' +
+        ['employee','dept_admin','platform_admin'].map(function(r){ return '<option value="' + r + '"' + (a.role === r ? ' selected' : '') + '>' + USER_ROLE_LABEL[r] + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label class="label" for="uf-dept">部门</label><select class="input' + (e.departmentId ? ' err' : '') + '" id="uf-dept">' +
+        '<option value="">请选择部门</option>' + S.quotas.map(function(q){ return '<option value="' + q.id + '"' + (a.departmentId === q.id ? ' selected' : '') + '>' + esc(q.name) + '（' + esc(q.code) + '）</option>'; }).join('') + '</select>' +
+        (e.departmentId ? '<div class="err-t">' + esc(e.departmentId) + '</div>' : '') + '</div>' +
+      (editing
+        ? '<div class="field"><label class="label" for="uf-status">状态</label><select class="input" id="uf-status"' + (a.id === USER.id ? ' disabled' : '') + '>' +
+          '<option value="active"' + (a.status === 'active' ? ' selected' : '') + '>启用</option><option value="disabled"' + (a.status === 'disabled' ? ' selected' : '') + '>禁用</option></select>' +
+          (a.id === USER.id ? '<p class="hint">不能禁用当前登录账号</p>' : '') + '</div>'
+        : '<div class="field"><label class="label" for="uf-pass">初始密码（可选，≥12 位）</label><input class="input mono" id="uf-pass" type="password" placeholder="留空则自动生成">' +
+          '<p class="hint">建议留空，由系统生成随机强密码并一次性展示。</p>' + (e.password ? '<div class="err-t">' + esc(e.password) + '</div>' : '') + '</div>') +
+      '</div></div>' +
+    '<div class="dlg-foot"><button class="btn" data-closemodal>取消</button><button class="btn primary" id="uf-ok">' + (editing ? '保存变更' : ic('plus') + '创建账号') + '</button></div></div>';
+}
+function saveUser(){
+  var m = S.modal, editing = !!m.account;
+  var a = m.account || {};
+  var e = {};
+  a.email = $('uf-email').value.trim();
+  a.name = $('uf-name').value.trim();
+  a.employeeNo = $('uf-no').value.trim();
+  a.role = $('uf-role').value;
+  a.departmentId = $('uf-dept').value;
+  if (editing) a.status = $('uf-status') ? $('uf-status').value : a.status;
+  var pass = $('uf-pass') ? $('uf-pass').value : '';
+  if (!a.name) e.name = '请填写姓名';
+  if (!a.departmentId) e.departmentId = '请选择部门';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.email)) e.email = '邮箱格式不正确';
+  if (!editing && pass && pass.length < 12) e.password = '密码至少 12 位（留空则自动生成）';
+  m.errors = e;
+  if (Object.keys(e).length){ renderModal(); return; }
+  var deptName = (function(){ for (var i=0;i<S.quotas.length;i++){ if (S.quotas[i].id === a.departmentId) return S.quotas[i].name; } return ''; })();
+  if (editing){
+    a.departmentName = deptName;
+    S.audit.unshift({ id:2000 + S.audit.length, action:'账号创建', source:'admin', actor:USER.email, targetType:'account', targetId:a.id, riskLevel:'low', detail:{ role:a.role, department:deptName, updated:true }, createdAt:new Date().toISOString() });
+    S.modal = null;
+    renderModal();
+    renderPage();
+    toast('账号信息已更新', 'ok');
+    return;
+  }
+  if (S.accounts.some(function(x){ return x.email === a.email; })){ m.formError = '该邮箱账号已存在'; renderModal(); return; }
+  var newAcc = { id:'usr-' + (S.accounts.length + 10), email:a.email, name:a.name, role:a.role, status:'active', employeeNo:a.employeeNo,
+    departmentId:a.departmentId, departmentName:deptName, createdAt:new Date().toISOString() };
+  S.accounts.unshift(newAcc);
+  S.audit.unshift({ id:2000 + S.audit.length, action:'账号创建', source:'admin', actor:USER.email, targetType:'account', targetId:newAcc.id, riskLevel:'low', detail:{ role:a.role, department:deptName }, createdAt:new Date().toISOString() });
+  S.modal = { kind:'password', email:newAcc.email, password:pass || genPassword() };
+  renderModal();
+  renderPage();
+  toast('账号 ' + newAcc.email + ' 已创建', 'ok');
+}
+function genPassword(){
+  var cs = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  var s = '';
+  for (var i=0;i<16;i++) s += cs[(i * 7 + S.accounts.length * 13 + 5) % cs.length];
+  return s.slice(0, 4) + '-' + s.slice(4, 8) + '-' + s.slice(8, 12) + '-' + s.slice(12, 16);
+}
+function passwordDialog(){
+  var m = S.modal;
+  return '<div class="dlg" data-kind="password" role="dialog" aria-modal="true" aria-label="初始密码（仅显示一次）">' +
+    '<div class="dlg-head"><div><h2>初始密码（仅显示一次）</h2><div class="sub">请立即复制并通过安全渠道告知该用户，关闭后无法再次查看</div></div></div>' +
+    '<div class="dlg-body"><p style="font-size:13.5px;line-height:1.7">账号 ' + esc(m.email) + ' 的临时密码：</p>' +
+      '<div class="code" style="font-size:16px;font-weight:600;letter-spacing:.06em;margin-top:10px;user-select:all">' + esc(m.password) + '</div></div>' +
+    '<div class="dlg-foot"><button class="btn primary" data-closemodal>我已保存</button></div></div>';
+}
+
+/* ============================================================
+   模型网关配置
+   ============================================================ */
+var SOURCE_LABEL = { database:'数据库配置（管理端）', env:'环境变量（.env）', none:'未配置（Mock 演示）' };
+function pageModel(){
+  var l = S.llm, d = S.llmDraft;
+  var srcTone = l.source === 'none' ? 'guard' : 'ok';
+  var h = '<div class="note soft" role="note">' + ic('shield') + '<span><b>API Key 安全说明：</b>密钥仅在服务端加密存储，任何页面与接口都不会回传明文，仅显示“是否已配置 + 末四位”。客户端与浏览器不接触密钥，模型调用由控制面统一转发。</span></div>' +
+    '<div class="f2" style="align-items:start;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)">' +
+    '<div class="card"><h2>模型网关配置（OpenAI 兼容 / LiteLLM）<span class="sub">配置内网大模型网关地址、默认模型与 API Key；保存后即时生效，无需重启控制面</span>' +
+      '<span class="act">' + tag(SOURCE_LABEL[l.source], srcTone) + '</span></h2><div class="card-body">' +
+      '<div class="field"><label class="label" for="lm-url">网关地址（Base URL）</label>' +
+        '<input class="input mono" id="lm-url" value="' + esc(d.baseUrl || l.baseUrl) + '" placeholder="http://litellm.internal:4000/v1">' +
+        '<p class="hint">填写到 /v1 或 /api 前缀为止；系统会自动追加 /chat/completions 与 /models。留空则使用 Mock 演示模型。</p></div>' +
+      '<div class="f1"><label class="label" for="lm-model">默认模型</label><input class="input mono" id="lm-model" value="' + esc(d.model || l.model) + '" placeholder="internal-fast"></div>' +
+      '<div class="f1"><label class="label" for="lm-key">API Key</label><input class="input mono" id="lm-key" type="password" autocomplete="new-password" value="' + esc(d.apiKey) + '" placeholder="' + (l.apiKeyConfigured ? '已配置 ' + l.apiKeyHint + '，留空则不修改' : '在此粘贴模型网关 API Key') + '">' +
+        '<p class="hint">留空表示保持现有密钥不变；如需替换，直接输入新 Key 后保存。</p></div>' +
+      (d.test ? '<div class="note ' + (d.test.ok ? '' : 'bad') + '" role="status" style="margin-top:16px;margin-bottom:0' + (d.test.ok ? ';border-color:var(--ok);background:var(--ok-soft);color:var(--ok)' : '') + '">' + ic(d.test.ok ? 'check' : 'x') +
+        '<div><div>' + esc(d.test.message) + '</div><div class="mono" style="font-size:12px;margin-top:4px">HTTP ' + (d.test.status == null ? '—' : d.test.status) + ' · 耗时 ' + d.test.latencyMs + 'ms</div></div></div>' : '') +
+      '<div style="display:flex;gap:8px;margin-top:20px;flex-wrap:wrap;align-items:center">' +
+        '<button class="btn primary" id="lm-save"' + (canManage() ? '' : ' disabled') + '>' + ic('server') + '保存配置</button>' +
+        '<button class="btn" id="lm-test"' + (canManage() ? '' : ' disabled') + '>' + ic('zap') + '测试连接</button>' +
+        (l.apiKeyConfigured ? '<button class="btn danger" id="lm-clear"' + (canManage() ? '' : ' disabled') + '>' + ic('key') + '清除 API Key</button>' : '') +
+        (canManage() ? '' : '<span class="muted" style="font-size:12.5px">仅平台管理员可修改</span>') +
+      '</div></div></div>' +
+    '<div class="card"><h2>当前生效配置</h2><div class="card-body">' +
+      '<dl style="margin:0">' +
+        kv('网关地址', '<span class="mono">' + esc(l.baseUrl || '（未配置，使用 Mock）') + '</span>') +
+        kv('默认模型', '<span class="mono">' + esc(l.model || '—') + '</span>') +
+        kv('API Key', l.apiKeyConfigured ? tag('已配置 ' + l.apiKeyHint, 'ok') : tag('未配置', 'guard')) +
+        kv('配置来源', tag(SOURCE_LABEL[l.source])) +
+      '</dl>' +
+      '<p class="hint" style="margin-top:16px">修改后立即作用于新发起的任务；已运行任务沿用其启动时读取的配置。</p>' +
+      '<p class="hint">若未配置网关，控制面会自动回退到确定性 Mock 模型，用于离线演示与流程校验。</p>' +
+    '</div></div></div>';
+  return h;
+}
+function kv(k, v){ return '<div style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--hair);font-size:13px"><dt class="muted">' + k + '</dt><dd style="text-align:right">' + v + '</dd></div>'; }
+function readLlmDraft(){
+  var d = S.llmDraft;
+  d.baseUrl = $('lm-url').value.trim();
+  d.model = $('lm-model').value.trim();
+  d.apiKey = $('lm-key').value;
+}
+function saveLlm(){
+  readLlmDraft();
+  var d = S.llmDraft, l = S.llm;
+  l.baseUrl = d.baseUrl;
+  l.model = d.model;
+  if (d.apiKey){
+    l.apiKeyConfigured = true;
+    l.apiKeyHint = '••••' + d.apiKey.slice(-4);
+  }
+  l.source = l.baseUrl ? 'database' : 'none';
+  d.apiKey = '';
+  d.test = null;
+  S.audit.unshift({ id:2000 + S.audit.length, action:'模型网关配置', source:'admin', actor:USER.email, targetType:'llm', targetId:l.baseUrl || 'mock', riskLevel:'medium',
+    detail:{ baseUrl:l.baseUrl, model:l.model, apiKeyUpdated:!!d.apiKey }, createdAt:new Date().toISOString() });
+  renderPage();
+  toast('模型网关配置已保存', 'ok');
+}
+function testLlm(){
+  readLlmDraft();
+  var d = S.llmDraft;
+  var t0 = Date.now();
+  setTimeout(function(){
+    if (d.baseUrl){
+      d.test = { ok:true, message:'模型网关连通正常（mock）', status:200, latencyMs:42 };
+      toast('模型网关连通正常', 'ok');
+    } else {
+      d.test = { ok:false, message:'尚未配置模型网关地址', status:null, latencyMs:Date.now() - t0 };
+      toast('尚未配置模型网关地址', 'warn');
+    }
+    renderPage();
+  }, 300);
+}
+
+/* ============================================================
+   全局审计日志
+   ============================================================ */
+var RISK_LABEL = { low:'低', medium:'中', high:'高' };
+var RISK_TONE = { low:'ok', medium:'guard', high:'bad' };
+function filteredAudit(){
+  var kw = S.auditKw.trim().toLowerCase();
+  var from = S.auditFrom ? new Date(S.auditFrom + 'T00:00:00').getTime() : null;
+  var to = S.auditTo ? new Date(S.auditTo + 'T23:59:59.999').getTime() : null;
+  return S.audit.filter(function(a){
+    if (S.auditSource !== 'all' && a.source !== S.auditSource) return false;
+    if (kw){
+      var hay = (a.action + ' ' + a.actor + ' ' + a.targetType + ' ' + (a.targetId || '')).toLowerCase();
+      if (hay.indexOf(kw) < 0) return false;
+    }
+    var t = new Date(a.createdAt).getTime();
+    if (from && t < from) return false;
+    if (to && t > to) return false;
+    return true;
+  });
+}
+function pageAudit(){
+  var dateErr = S.auditFrom && S.auditTo && S.auditFrom > S.auditTo;
+  var list = dateErr ? [] : filteredAudit();
+  var total = list.length;
+  var pages = Math.max(1, Math.ceil(total / S.auditLimit));
+  var page = Math.min(pages, Math.floor(S.auditOffset / S.auditLimit) + 1);
+  var rows = list.slice(S.auditOffset, S.auditOffset + S.auditLimit);
+  var start = total ? S.auditOffset + 1 : 0;
+  var end = Math.min(total, S.auditOffset + S.auditLimit);
+  var h = '<div class="card"><h2>全局审计日志<span class="sub">only-append 不可变事件流，合并 admin_audit_logs 与 session_events；覆盖策略下发、OTA、通知、Bug 与高风险动作</span>' +
+    '<span class="act">' + tag('不可篡改', 'bad') + '<button class="btn sm" id="au-refresh">' + ic('refresh') + '刷新</button></span></h2>' +
+    '<div class="filters">' +
+      '<div class="f"><span class="label">事件来源</span><div class="seg" role="group" aria-label="按事件来源筛选">' +
+        [['all','全部'],['admin','管理端'],['session','会话事件']].map(function(x){
+          return '<button data-ausrc="' + x[0] + '" aria-pressed="' + (S.auditSource === x[0]) + '">' + x[1] + '</button>';
+        }).join('') + '</div></div>' +
+      '<div class="f grow"><label class="label" for="au-kw">搜索摘要 / 操作人 / 目标</label><div class="search">' + ic('search') +
+        '<input class="input" id="au-kw" value="' + esc(S.auditKw) + '" placeholder="例如：策略下发、Bug、admin@corp.local">' +
+        (S.auditKw ? '<button class="clr" id="au-clr" aria-label="清空搜索">' + ic('x') + '</button>' : '') + '</div></div>' +
+      '<div class="f w150"><label class="label" for="au-from">开始日期</label><input class="input mono" type="date" id="au-from" value="' + esc(S.auditFrom) + '"></div>' +
+      '<div class="f w150"><label class="label" for="au-to">结束日期</label><input class="input mono" type="date" id="au-to" value="' + esc(S.auditTo) + '"></div>' +
+      '<div class="f w110"><label class="label" for="au-limit">每页</label><select class="input" id="au-limit">' +
+        '<option value="20"' + (S.auditLimit === 20 ? ' selected' : '') + '>20 条</option><option value="50"' + (S.auditLimit === 50 ? ' selected' : '') + '>50 条</option></select></div>' +
+      '<button class="btn ghost reset" id="au-reset">重置筛选</button>' +
+    '</div>' +
+    (dateErr ? '<div class="note bad" role="alert" style="margin:16px 20px">' + ic('alert') + '<span>开始日期不能晚于结束日期</span></div>' : '') +
+    '<div class="card-body tight">' + (rows.length ? '<div class="tw"><table><thead><tr><th>时间戳</th><th>来源 / 操作人</th><th>事件摘要 / 目标</th><th>风险等级</th><th style="text-align:right">详情</th></tr></thead><tbody>' +
+      rows.map(function(a){
+        var open = S.auditExpand === a.id;
+        var html = '<tr><td class="mono muted" style="font-size:12px;white-space:nowrap">' + fmtDT(a.createdAt) + '</td>' +
+          '<td>' + tag(a.source === 'admin' ? '管理端' : '会话事件', a.source === 'admin' ? 'soft' : '') + '<div class="s mono">' + esc(a.actor || 'System') + '</div></td>' +
+          '<td><div class="t">' + esc(a.action) + '</div><div class="s mono" style="max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(a.targetType) + ' · ' + esc(a.targetId || '—') + '</div></td>' +
+          '<td>' + tag(RISK_LABEL[a.riskLevel], RISK_TONE[a.riskLevel]) + ' <span class="muted" style="font-size:12px">' + RISK_LABEL[a.riskLevel] + '</span></td>' +
+          '<td><div class="acts"><button class="btn sm" data-auexp="' + a.id + '" aria-label="' + (open ? '收起' : '展开') + ' ' + esc(a.action) + ' 详情">' + (open ? '收起' : '详情') + ic('chevDown') + '</button></div></td></tr>';
+        if (open){
+          html += '<tr><td colspan="5" style="background:var(--sheet)"><pre class="code sm">' + esc(JSON.stringify(a.detail, null, 2)) + '</pre>' +
+            '<p class="hint" style="margin-top:8px">事件 ID ' + a.id + ' · only-append 不可修改/删除</p></td></tr>';
+        }
+        return html;
+      }).join('') + '</tbody></table></div>'
+      : '<div class="state"><h3>没有匹配的审计事件</h3><p>调整来源、搜索词或日期范围后重试。审计事件不可删除。</p><button class="btn" id="au-reset2">重置筛选</button></div>') +
+    '</div>' +
+    '<div class="pager"><span>' + start + '–' + end + ' / 共 ' + total + ' 条 · 第 ' + page + ' / ' + pages + ' 页</span>' +
+      '<span class="sp"><button class="btn sm" id="au-prev"' + (S.auditOffset <= 0 ? ' disabled' : '') + '>上一页</button>' +
+      '<button class="btn sm" id="au-next"' + (S.auditOffset + S.auditLimit >= total ? ' disabled' : '') + '>下一页</button></span></div>' +
+  '</div>';
+  return h;
+}
+
+/* ============================================================
+   连接器状态
+   ============================================================ */
+function pageConnectors(){
+  var mockCount = CONNECTORS.filter(function(c){ return c.mock; }).length;
+  var list = CONNECTORS.filter(function(c){
+    if (S.connectorFilter === 'mock') return c.mock;
+    if (S.connectorFilter === 'real') return !c.mock;
+    return true;
+  });
+  var h = '';
+  if (mockCount > 0){
+    h += '<div class="note guard" role="note">' + ic('flask') + '<span><b>' + mockCount + ' 个连接器当前为「模拟」状态。</b> Dify 商用版、Teams Bot 或 LiteLLM 未配置真实地址时，控制面会返回内置桩结果，并在接口中标记 mock: true。模拟连接器不可用于生产验收。</span></div>';
+  }
+  h += '<div class="kpis">' +
+    '<div class="kpi"><div class="k">连接器总数</div><div class="v">' + CONNECTORS.length + '</div></div>' +
+    '<div class="kpi ' + (mockCount ? 'guard' : 'ok') + '"><div class="k">模拟连接器</div><div class="v">' + mockCount + '</div></div>' +
+    '<div class="kpi"><div class="k">本地 stdio 连接器</div><div class="v">' + CONNECTORS.filter(function(c){ return c.transportType === 'local_stdio'; }).length + '</div></div>' +
+    '<div class="kpi bad"><div class="k">高风险连接器</div><div class="v">' + CONNECTORS.filter(function(c){ return c.riskLevel === 'high'; }).length + '</div></div>' +
+  '</div>';
+  h += '<div class="card"><h2>MCP 连接器与工具注册表<span class="sub">只读视图；连接器配置由控制面环境变量与 MCP Server 注册决定</span>' +
+    '<span class="act">' + tag('/api/admin/connectors') + '<div class="seg" role="group" aria-label="按连接器类型筛选">' +
+      [['all','全部'],['mock','模拟 ' + mockCount],['real','真实']].map(function(x){
+        return '<button data-cfilter="' + x[0] + '" aria-pressed="' + (S.connectorFilter === x[0]) + '">' + x[1] + '</button>';
+      }).join('') + '</div></span></h2>' +
+    '<div class="card-body tight">' + (list.length ? '<div class="tw"><table><thead><tr><th>连接器</th><th>传输方式</th><th>端点 / 启动命令</th><th>风险</th><th>状态</th><th>数据来源</th></tr></thead><tbody>' +
+      list.map(function(c){
+        var st = { active:['已启用','ok'], disabled:['已禁用',''], deprecated:['已弃用','guard'] }[c.status];
+        return '<tr class="' + (c.mock ? 'mock' : '') + '"><td><div class="t">' + esc(c.name) + (c.mock ? ' ' + tag('模拟', 'guard') : '') + (c.status !== 'active' ? ' ' + tag(st[0]) : '') + '</div>' +
+          '<div class="s mono">' + esc(c.toolKey) + '</div>' + (c.mock ? '<div class="s">未配置真实地址，当前使用内置桩；返回数据为模拟结果。</div>' : '') + '</td>' +
+          '<td class="mono" style="font-size:12.5px">' + esc(c.transportType) + '</td>' +
+          '<td class="mono" style="font-size:12.5px;word-break:break-all">' + esc(c.endpointOrCmd) + '</td>' +
+          '<td>' + tag(c.riskLevel === 'high' ? '高' : c.riskLevel === 'medium' ? '中' : '低', c.riskLevel === 'high' ? 'bad' : c.riskLevel === 'medium' ? 'guard' : 'ok') + '</td>' +
+          '<td>' + tag(st[0], st[1]) + '</td>' +
+          '<td>' + (c.mock ? '<b style="color:var(--guard);font-size:12.5px">模拟连接器</b>' : '<span class="muted" style="font-size:12.5px">真实连接</span>') + '</td></tr>';
+      }).join('') + '</tbody></table></div>'
+      : '<div class="state"><h3>没有符合筛选条件的连接器</h3><p>切换筛选查看其他连接器；模拟连接器会以橙色行高亮标注。</p></div>') +
+    '</div></div>';
+  return h;
+}
+
+var PAGES = { overview:pageOverview, policy:pagePolicy, ota:pageOta, notices:pageNotices, bugs:pageBugs, assets:pageAssets, users:pageUsers, model:pageModel, audit:pageAudit, connectors:pageConnectors };
+var PAGE_BIND = {};
+/* ============================================================
+   事件
+   ============================================================ */
+function go(route){
+  if (route === S.route) return;
+  S.route = route;
+  S.bugOpen = null;
+  bugDrawer();
+  renderShell();
+}
+document.addEventListener('click', function(e){
+  var t = e.target.closest('button,[data-route],[data-bug],[data-pscope],[data-plock],[data-rpct],[data-rforce],[data-rdept],[data-nfdept],[data-rfdept],[data-auexp],[data-closemodal],[data-closeveil],[data-bugclose]');
+  if (!t) return;
+  var d = t.dataset;
+  if (d.route){ go(d.route); return; }
+  if (d.closemodal != null){ S.modal = null; renderModal(); return; }
+  if (d.closeveil != null){
+    S.broadcast = null;
+    clearInterval(S.bcTimer);
+    S.bcTimer = null;
+    renderBroadcast();
+    renderShell();
+    return;
+  }
+  if (d.bugclose != null){ S.bugOpen = null; bugDrawer(); renderPage(); return; }
+
+  /* 主题 / 退出 */
+  if (t.id === 'themeBtn'){ S.theme = S.theme === 'light' ? 'dark' : 'light'; applyTheme(); return; }
+  if (t.id === 'logoutBtn'){ S.authed = false; S.modal = null; S.broadcast = null; renderModal(); renderShell(); toast('已退出登录', ''); return; }
+
+  /* 总览 */
+  if (t.id === 'ov-refresh'){ renderPage(); toast('已刷新总览数据', 'ok'); return; }
+
+  /* 策略 */
+  if (d.pscope){ S.policyScope = d.pscope; S.broadcast = null; S.draft.sig = null; S.policyErrors = {}; renderPage(); return; }
+  if (d.plock){
+    var k = d.plock, i = S.draft.locked.indexOf(k);
+    if (i >= 0) S.draft.locked.splice(i, 1); else S.draft.locked.push(k);
+    renderPage();
+    return;
+  }
+  if (d.pbool){
+    var f = null;
+    for (var fi=0;fi<POLICY_FIELDS.length;fi++){ if (POLICY_FIELDS[fi].key === d.pbool) f = POLICY_FIELDS[fi]; }
+    if (f && !t.disabled){
+      var cur = S.draft.policy[f.key];
+      S.draft.policy[f.key] = f.invert ? !!cur : !cur;
+      delete S.policyErrors[f.key];
+      renderPage();
+    }
+    return;
+  }
+  if (t.id === 'p-discard' || t.id === 'p-discard2'){ S.draft.sig = null; S.policyErrors = {}; ensureDraft(); renderPage(); toast('已放弃未下发的变更', ''); return; }
+  if (t.id === 'p-publish'){ publishPolicy(); return; }
+
+  /* OTA */
+  if (t.id === 'ota-new' || t.id === 'ota-new2'){ openModal('release'); return; }
+  if (t.id === 'ota-sync'){ openModal('sync'); return; }
+  if (d.rb){ S.modal = { kind:'rollback-pending', release:byId(S.releases, d.rb) }; openModal('rollback'); return; }
+  if (t.id === 'rb-confirm'){ doRollback(); return; }
+  if (d.rpause){ editOf(d.rpause).pct = 0; renderPage(); return; }
+  if (d.rfull){ editOf(d.rfull).pct = 100; renderPage(); return; }
+  if (d.rforce){ editOf(d.rforce).force = d.val === '1'; renderPage(); return; }
+  if (d.rsave){ saveRollout(d.rsave); return; }
+  if (d.rfpick){ pickFile(d.rfpick); return; }
+  if (d.rfrm){ delete S.modal.form.files[d.rfrm]; renderModal(); return; }
+  if (d.rfforce != null){ S.modal.form.force = d.val === '1'; renderModal(); return; }
+  if (t.id === 'rf-submit'){ submitRelease(); return; }
+  if (t.id === 'gs-go'){ doSync(); return; }
+
+  /* 通知 */
+  if (d.nffilter){ S.noticeFilter = d.nffilter; renderPage(); return; }
+  if (t.id === 'nf-send'){ sendNotice(); return; }
+  if (d.nfrecall){ recallDialog(d.nfrecall); return; }
+
+  /* Bug */
+  if (d.bsrc){ S.bugSource = d.bsrc; renderPage(); return; }
+  if (d.bst){ S.bugStatus = d.bst; renderPage(); return; }
+  if (d.bug){ S.bugOpen = d.bug; renderPage(); bugDrawer(); return; }
+  if (d.bugst){ setBugStatus(S.bugOpen, d.bugst); return; }
+  if (d.bugexport != null){
+    var b = byId2(S.bugs, 'fingerprint', S.bugOpen);
+    if (b){
+      var blob = new Blob([JSON.stringify(b, null, 2)], { type:'application/json' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = b.fingerprint + '_diag.json';
+      a.click();
+      toast('已导出脱敏诊断包 ' + b.fingerprint + '_diag.json', 'ok');
+    }
+    return;
+  }
+  if (d.bugcopy != null){
+    var b2 = byId2(S.bugs, 'fingerprint', S.bugOpen);
+    if (b2){
+      var md = bugIssueMd(b2);
+      if (navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(md).then(function(){ toast('已复制 GitHub Issue Markdown 模板到剪贴板', 'ok'); },
+          function(){ toast('复制失败，请检查浏览器剪贴板权限', 'bad'); });
+      } else { toast('复制失败，请检查浏览器剪贴板权限', 'bad'); }
+    }
+    return;
+  }
+
+  /* 资产 / 配额 */
+  if (d.afilter){ S.assetFilter = d.afilter; renderPage(); return; }
+  if (d.aapprove){ S.modal = { kind:'decision', decision:'approved', asset:byId(S.assets, d.aapprove), comment:'', error:null }; renderModal(); return; }
+  if (d.areject){ S.modal = { kind:'decision', decision:'rejected', asset:byId(S.assets, d.areject), comment:'', error:null }; renderModal(); return; }
+  if (t.id === 'dc-ok'){ decideAsset(); return; }
+  if (d.qedit){ S.modal = { kind:'quota', quota:byId(S.quotas, d.qedit), value:String(byId(S.quotas, d.qedit).monthlyBudgetCny), error:null }; renderModal(); return; }
+  if (t.id === 'qd-ok'){ saveQuota(); return; }
+
+  /* 用户 */
+  if (t.id === 'u-new'){ S.modal = { kind:'user', account:null, errors:{}, formError:null }; renderModal(); return; }
+  if (d.uedit){ S.modal = { kind:'user', account:byId(S.accounts, d.uedit), errors:{}, formError:null }; renderModal(); return; }
+  if (t.id === 'uf-ok'){ saveUser(); return; }
+  if (d.ureset){
+    var acc = byId(S.accounts, d.ureset);
+    if (acc){
+      S.modal = { kind:'password', email:acc.email, password:genPassword() };
+      renderModal();
+      renderPage();
+      toast('已重置 ' + acc.email + ' 的密码', 'ok');
+    }
+    return;
+  }
+  if (d.udelete){
+    var acc2 = byId(S.accounts, d.udelete);
+    if (acc2){
+      S.modal = { kind:'confirm', title:'删除账号',
+        body:'<p style="font-size:13.5px;line-height:1.7">确认删除账号 ' + esc(acc2.email) + '？该操作为软删除（置为禁用），账号将无法登录，但历史审计与任务记录保留。</p>',
+        confirmLabel:'删除（禁用）', tone:'danger', onConfirm:function(){
+          acc2.status = 'disabled';
+          S.audit.unshift({ id:2000 + S.audit.length, action:'账号创建', source:'admin', actor:USER.email, targetType:'account', targetId:acc2.id, riskLevel:'low', detail:{ disabled:true }, createdAt:new Date().toISOString() });
+          toast('账号 ' + acc2.email + ' 已删除（禁用）', 'ok');
+        } };
+      renderModal();
+    }
+    return;
+  }
+
+  /* 模型网关 */
+  if (t.id === 'lm-save'){ saveLlm(); return; }
+  if (t.id === 'lm-test'){ testLlm(); return; }
+  if (t.id === 'lm-clear'){
+    S.llm.apiKeyConfigured = false;
+    S.llm.apiKeyHint = '';
+    S.llmDraft.test = null;
+    renderPage();
+    toast('已清除保存的 API Key', 'ok');
+    return;
+  }
+
+  /* 审计 */
+  if (d.ausrc){ S.auditSource = d.ausrc; S.auditOffset = 0; renderPage(); return; }
+  if (d.auexp){ S.auditExpand = S.auditExpand === Number(d.auexp) ? null : Number(d.auexp); renderPage(); return; }
+  if (t.id === 'au-clr'){ clearTimeout(S.auditTimer); S.auditTimer = null; S.auditKw = ''; S.auditOffset = 0; renderPage(); return; }
+  if (t.id === 'au-reset' || t.id === 'au-reset2'){
+    clearTimeout(S.auditTimer);
+    S.auditTimer = null;
+    S.auditSource = 'all'; S.auditKw = ''; S.auditFrom = ''; S.auditTo = ''; S.auditLimit = 20; S.auditOffset = 0; S.auditExpand = null;
+    renderPage();
+    return;
+  }
+  if (t.id === 'au-prev'){ S.auditOffset = Math.max(0, S.auditOffset - S.auditLimit); renderPage(); return; }
+  if (t.id === 'au-next'){ S.auditOffset += S.auditLimit; renderPage(); return; }
+  if (t.id === 'au-refresh'){ renderPage(); toast('已刷新审计日志', 'ok'); return; }
+
+  /* 连接器 */
+  if (d.cfilter){ S.connectorFilter = d.cfilter; renderPage(); return; }
+
+  /* 通用确认 */
+  if (t.id === 'cf-ok'){
+    var m = S.modal;
+    S.modal = null;
+    renderModal();
+    if (m && m.onConfirm) m.onConfirm();
+    renderShell();
+    return;
+  }
+});
+function byId(list, id){ for (var i=0;i<list.length;i++){ if (list[i].id === id) return list[i]; } return null; }
+function byId2(list, key, val){ for (var i=0;i<list.length;i++){ if (list[i][key] === val) return list[i]; } return null; }
+
+document.addEventListener('input', function(e){
+  var el = e.target;
+  if (el.id === 'nf-title'){ S.noticeDraft.title = el.value; var c = $('nf-tc'); if (c) c.textContent = el.value.length + '/60'; livePreview(); return; }
+  if (el.id === 'nf-content'){ S.noticeDraft.content = el.value; var c2 = $('nf-cc'); if (c2) c2.textContent = el.value.length + '/500'; livePreview(); return; }
+  if (el.id === 'au-kw'){
+    S.auditKw = el.value; S.auditOffset = 0;
+    clearTimeout(S.auditTimer);
+    S.auditTimer = setTimeout(function(){ var pos = el.selectionStart; renderPage(); var n = $('au-kw'); if (n){ n.focus(); n.setSelectionRange(pos, pos); } }, 350);
+    return;
+  }  if (el.dataset && el.dataset.rpct){
+    var ed = editOf(el.dataset.rpct);
+    ed.pct = Number(el.value);
+    var lb = document.querySelector('[data-pctlabel="' + el.dataset.rpct + '"]');
+    if (lb) lb.textContent = ed.pct + '%';
+    return;
+  }
+  if (el.id === 'rf-ver' || el.id === 'rf-notes'){
+    if (!S.modal || S.modal.kind !== 'release') return;
+    if (el.id === 'rf-ver') S.modal.form.version = el.value;
+    if (el.id === 'rf-notes') S.modal.form.releaseNotes = el.value;
+    return;
+  }
+  if (el.id === 'rf-pct'){
+    S.modal.form.pct = Number(el.value);
+    var pv = $('rf-pctv');
+    if (pv) pv.textContent = el.value + '%';
+    return;
+  }
+});
+function livePreview(){
+  var d = S.noticeDraft;
+  var card = document.querySelector('.winmock');
+  if (card){
+    var wrap = card.parentElement;
+    var tmp = document.createElement('div');
+    tmp.innerHTML = noticePreview(d);
+    card.replaceWith(tmp.firstChild);
+  }
+  var act = document.querySelectorAll('.card>h2 .act .tag');
+  if (act.length) act[act.length - 1].textContent = DISPLAY_LABEL[d.displayType];
+}
+document.addEventListener('change', function(e){
+  var el = e.target;
+  if (el.id === 'p-dept'){ S.policyDept = el.value; S.draft.sig = null; S.policyErrors = {}; renderPage(); return; }
+  if (el.dataset && el.dataset.pkey){
+    var k = el.dataset.pkey;
+    var f = null;
+    for (var i=0;i<POLICY_FIELDS.length;i++){ if (POLICY_FIELDS[i].key === k) f = POLICY_FIELDS[i]; }
+    if (f && !el.disabled){
+      S.draft.policy[k] = f.kind === 'list' ? el.value.split(/[,，]/).map(function(x){ return x.trim(); }).filter(Boolean) : el.value;
+      delete S.policyErrors[k];
+      renderPage();
+    }
+    return;
+  }
+  if (el.dataset && el.dataset.rdept){
+    var ed = editOf(el.dataset.rdept);
+    var idx = ed.depts.indexOf(el.value);
+    if (el.checked && idx < 0) ed.depts.push(el.value);
+    if (!el.checked && idx >= 0) ed.depts.splice(idx, 1);
+    renderPage();
+    return;
+  }
+  if (el.dataset && el.dataset.rfdept != null){
+    var f2 = S.modal.form, j = f2.depts.indexOf(el.value);
+    if (el.checked && j < 0) f2.depts.push(el.value);
+    if (!el.checked && j >= 0) f2.depts.splice(j, 1);
+    return;
+  }
+  if (el.id === 'rf-ver' || el.id === 'rf-notes' || el.id === 'rf-ch'){
+    if (!S.modal || S.modal.kind !== 'release') return;
+    var fm = S.modal.form;
+    if (el.id === 'rf-ver') fm.version = el.value;
+    if (el.id === 'rf-notes') fm.releaseNotes = el.value;
+    if (el.id === 'rf-ch') fm.channel = el.value;
+    return;
+  }
+  if (el.id === 'gs-repo' || el.id === 'gs-tag'){
+    if (!S.modal || S.modal.kind !== 'sync') return;
+    if (el.id === 'gs-repo') S.modal.form.repo = el.value;
+    if (el.id === 'gs-tag') S.modal.form.tag = el.value;
+    return;
+  }
+  if (el.id === 'nf-display' || el.id === 'nf-sev' || el.id === 'nf-scope' || el.id === 'nf-exp'){
+    var d = S.noticeDraft;
+    if (el.id === 'nf-display') d.displayType = el.value;
+    if (el.id === 'nf-sev') d.severity = el.value;
+    if (el.id === 'nf-scope') d.targetScope = el.value;
+    if (el.id === 'nf-exp') d.expiresAt = el.value;
+    renderPage();
+    return;
+  }
+  if (el.dataset && el.dataset.nfdept != null){
+    var dd = S.noticeDraft, n = dd.targetDeptIds.indexOf(el.value);
+    if (el.checked && n < 0) dd.targetDeptIds.push(el.value);
+    if (!el.checked && n >= 0) dd.targetDeptIds.splice(n, 1);
+    return;
+  }
+  if (el.id === 'au-from'){ S.auditFrom = el.value; S.auditOffset = 0; renderPage(); return; }
+  if (el.id === 'au-to'){ S.auditTo = el.value; S.auditOffset = 0; renderPage(); return; }
+  if (el.id === 'au-limit'){ S.auditLimit = Number(el.value); S.auditOffset = 0; renderPage(); return; }
+});
+document.addEventListener('keydown', function(e){
+  if (e.key === 'Escape'){
+    if (S.modal){ S.modal = null; renderModal(); return; }
+    if (S.broadcast){
+      S.broadcast = null;
+      clearInterval(S.bcTimer);
+      S.bcTimer = null;
+      renderBroadcast();
+      renderShell();
+      return;
+    }
+    if (S.bugOpen){ S.bugOpen = null; bugDrawer(); renderPage(); return; }
+  }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('tr[data-bug]')){
+    e.preventDefault();
+    S.bugOpen = e.target.dataset.bug;
+    renderPage();
+    bugDrawer();
+  }
+});
+$('veil').addEventListener('click', function(e){
+  if (e.target === this && !S.broadcast){ S.modal = null; renderModal(); }
+});
+
+renderShell();
+
+})();
+</script>
+</body>
+</html>
