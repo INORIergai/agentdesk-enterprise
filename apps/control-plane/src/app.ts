@@ -95,9 +95,15 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     origin(origin, cb) {
       // Same-origin / non-browser clients send no Origin header.
       if (!origin) return cb(null, true);
-      // 打包的 Electron 客户端从 file:// / 自定义协议发起请求时 Origin 为字面量 "null"。
-      // CORS 不是鉴权边界（所有请求仍需 Bearer JWT），故放行 null 源以支持内网桌面端。
-      if (origin === 'null') return cb(null, true);
+      // 打包桌面端可能从 file:// 加载（Origin 为字面量 "null"），也可能从自定义
+      // app:// 协议加载（Origin 为 app://agentdesk）。两者都要放行，否则渲染层
+      // 带 Authorization 头的请求会在预检阶段被浏览器拦截，服务端看不到任何 GET。
+      // CORS 不是鉴权边界（所有请求仍需 Bearer JWT）。
+      if (origin === 'null' || origin === 'app://agentdesk') return cb(null, true);
+      // 开发模式放行 Vite 渲染层；生产环境仍只认显式配置的 CORS_ORIGINS。
+      if (config.nodeEnv !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)) {
+        return cb(null, true);
+      }
       if (config.corsOrigins.length === 0) return cb(null, false);
       cb(null, config.corsOrigins.includes(origin));
     },
