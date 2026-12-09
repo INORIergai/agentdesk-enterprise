@@ -319,7 +319,10 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: AppContext)
 
   app.put('/api/admin/settings/llm', { preHandler: pa }, async (request, reply) => {
     const body = parseWith(llmSettingsSchema, request.body);
-    return reply.send(await ctx.settings.updateLlm(request.user!, body, request.ip));
+    const result = await ctx.settings.updateLlm(request.user!, body, request.ip);
+    // 网关配置变更立即生效：广播新的有效策略，客户端热重载。
+    await ctx.ws.broadcastPolicyUpdate();
+    return reply.send(result);
   });
 
   app.post('/api/admin/settings/llm/test', { preHandler: pa }, async (_request, reply) => {

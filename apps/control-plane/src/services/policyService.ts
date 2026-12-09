@@ -34,8 +34,22 @@ function mapRecord(row: PolicyRow): ManagedPolicyRecord {
   };
 }
 
+export interface RuntimeLlmConfig {
+  source: 'database' | 'env' | 'none';
+  baseUrl: string | null;
+  model: string;
+}
+
 export class PolicyService {
-  constructor(private readonly pool: DbPool) {}
+  constructor(
+    private readonly pool: DbPool,
+    /**
+     * 运行期模型网关配置（唯一事实源：管理端「模型网关配置」写入的 app_settings）。
+     * 策略里的 llm.gatewayUrl 仅作为默认值；一旦管理端配置了数据库值，以数据库为准，
+     * 避免“管理端改了网关、客户端策略仍是旧地址”的双源不一致。
+     */
+    private readonly runtimeLlm?: () => Promise<RuntimeLlmConfig>,
+  ) {}
 
   private async publishedLayer(
     scopeType: 'company' | 'department',
@@ -68,7 +82,21 @@ export class PolicyService {
       this.publishedLayer('company'),
       departmentId ? this.publishedLayer('department', departmentId) : Promise.resolve(null),
     ]);
-    return mergePolicies({ company, department, userPrefs });
+    const effective = mergePolicies({ company, department, userPrefs });
+    if (this.runtimeLlm) {
+      try {
+        const llm = await this.runtimeLlm();
+        if (llm.source === 'database') {
+          if (llm.baseUrl) effective.policy['llm.gatewayUrl'] = llm.baseUrl;
+          if (llm.model) effective.policy['llm.defaultModel'] = llm.model;
+          effective.sources['llm.gatewayUrl'] = 'company';
+          effective.sources['llm.defaultModel'] = 'company';
+        }
+      } catch {
+        // 运行期配置不可用时回退到策略默认值，不能阻断策略下发。
+      }
+    }
+    return effective;
   }
 
   async list(): Promise<ManagedPolicyRecord[]> {

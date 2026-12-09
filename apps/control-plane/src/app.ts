@@ -117,14 +117,15 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   });
 
   const auth = new AuthService(pool, config);
-  const policies = new PolicyService(pool);
+  const settings = new SettingsService(pool, config);
+  // 模型网关以 app_settings 为唯一事实源，叠加到有效策略后再下发给客户端。
+  const policies = new PolicyService(pool, () => settings.resolveLlm());
   const notices = new NoticeService(pool);
   const bugs = new BugService(pool);
   const assets = new AssetService(pool, config);
   const ota = new OtaService(pool, config);
   const tasks = new TaskEngine(pool, config, policies, app.log);
   const stats = new StatsService(pool, config);
-  const settings = new SettingsService(pool, config);
   tasks.setSettings(settings);
   const ws = new WsGateway(config, pool, auth, policies, app.log);
 
