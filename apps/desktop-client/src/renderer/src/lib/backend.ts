@@ -41,14 +41,30 @@ async function authToken(): Promise<string> {
   }
 }
 
+/** 渲染层所有请求都必须落到已配置的控制面；空地址会导致相对路径请求（app:// 404）且服务端无日志。 */
+async function requireBaseUrl(): Promise<string> {
+  if (!info) info = await window.agentAPI.app.getInfo();
+  const base = info?.controlPlaneUrl?.replace(/\/+$/, '');
+  if (!base) throw new Error('尚未配置控制面地址，请在登录页填写后重试');
+  return base;
+}
+
 async function http<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const base = await requireBaseUrl();
   const token = await authToken();
   const headers: Record<string, string> = {
     authorization: `Bearer ${token}`,
     ...(init.body ? { 'content-type': 'application/json' } : {}),
     ...((init.headers as Record<string, string>) ?? {}),
   };
-  const res = await fetch(`${info?.controlPlaneUrl ?? ''}${path}`, { ...init, headers });
+  const res = await fetch(`${base}${path}`, { ...init, headers }).catch((error) => {
+    // 渲染层网络失败（CSP/地址不可达/证书）必须留痕，便于主进程日志排查。
+    console.error(`[api] ${init.method ?? 'GET'} ${base}${path} failed`, error);
+    throw error;
+  });
+  if (!res.ok) {
+    console.error(`[api] ${init.method ?? 'GET'} ${base}${path} -> HTTP ${res.status}`);
+  }
   if (!res.ok) {
     let message = `HTTP ${res.status}`;
     try {
@@ -141,8 +157,9 @@ export async function streamTask(
   signal: AbortSignal,
 ): Promise<void> {
   if (isMock()) return mockBackend.streamTask(taskId, onEvent, signal);
+  const base = await requireBaseUrl();
   const token = await authToken();
-  const res = await fetch(`${info?.controlPlaneUrl ?? ''}/api/tasks/${taskId}/stream`, {
+  const res = await fetch(`${base}/api/tasks/${taskId}/stream`, {
     headers: { authorization: `Bearer ${token}`, accept: 'text/event-stream' },
     signal,
   });

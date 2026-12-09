@@ -211,6 +211,17 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
           </div>
           <div className="flex flex-col">
             {employeesQ.isLoading ? <Spinner label="" /> : null}
+            {employeesQ.isError ? (
+              <div
+                className="rounded-[10px] p-2.5 text-[12px] leading-relaxed"
+                style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}
+              >
+                加载 AI 员工失败：{(employeesQ.error as Error)?.message ?? '网络错误'}
+                <button className="ml-1 underline" onClick={() => void employeesQ.refetch()}>
+                  重试
+                </button>
+              </div>
+            ) : null}
             {employees.slice(0, 6).map((e, i) => {
               const active = selectedKey === e.employeeKey;
               return (

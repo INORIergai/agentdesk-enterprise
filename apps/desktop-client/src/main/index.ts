@@ -100,7 +100,9 @@ function iconPath(): string {
 }
 
 function buildCsp(): string {
-  const connect = ["'self'", getControlPlaneUrl()];
+  // 控制面地址由用户在登录页填写（可能是任意内网 http/https 主机与端口），
+  // 因此 connect-src 不能只放行 localhost；脚本源仍严格限制为 'self'。
+  const connect = ["'self'", 'http:', 'https:', 'ws:', 'wss:'];
   if (isDev) connect.push('ws://localhost:*', 'http://localhost:*');
   return [
     "default-src 'self'",
@@ -163,7 +165,14 @@ function createWindow(): BrowserWindow {
     void bugs.capture(new Error(`Renderer gone: ${details.reason}`), 'renderer');
   });
   window.webContents.on('console-message', (_event, level, message) => {
-    if (level >= 3) bugs.addBreadcrumb('renderer-error', message.slice(0, 300));
+    if (level >= 3) {
+      bugs.addBreadcrumb('renderer-error', message.slice(0, 300));
+      // 渲染层错误（含 CSP 拦截、fetch 失败）同步写入 main.log，便于现场取证。
+      log.warn('renderer console:', message.slice(0, 500));
+    }
+  });
+  window.webContents.on('did-fail-load', (_event, code, description, url) => {
+    log.warn(`renderer load failed (${code}): ${description} ${url}`);
   });
 
   if (isDev) {

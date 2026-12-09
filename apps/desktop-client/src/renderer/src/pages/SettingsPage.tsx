@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { UpdateStatus } from '../../../shared/ipc';
-import { Cable, FolderOpen, Gauge, Info, KeyRound, Plus, Puzzle, ShieldCheck, Trash2 } from 'lucide-react';
+import { Cable, FolderOpen, Gauge, Info, KeyRound, Network, Plus, Puzzle, ShieldCheck, Trash2 } from 'lucide-react';
 import { listConnectors, listSkills, usageStats } from '../lib/backend';
 import { useAppStore } from '../store';
 import { Button, Pill, Progress, Spinner, cn } from '../components/ui';
 
-type Section = 'connectors' | 'skills' | 'plugins' | 'workspace' | 'browser' | 'usage' | 'about';
+type Section = 'connectors' | 'gateway' | 'skills' | 'plugins' | 'workspace' | 'browser' | 'usage' | 'about';
 
 const NAV: Array<{ key: Section; label: string; icon: React.ElementType }> = [
   { key: 'connectors', label: 'MCP 连接器', icon: Cable },
+  { key: 'gateway', label: '模型网关', icon: Network },
   { key: 'skills', label: '技能库', icon: KeyRound },
   { key: 'plugins', label: '插件 / 命令 / Hooks', icon: Puzzle },
   { key: 'workspace', label: '工作目录授权', icon: FolderOpen },
@@ -40,6 +41,7 @@ export function SettingsPage() {
       </aside>
       <div className="flex-1 overflow-auto p-5">
         {section === 'connectors' ? <Connectors /> : null}
+        {section === 'gateway' ? <ModelGateway /> : null}
         {section === 'skills' ? <Skills /> : null}
         {section === 'plugins' ? <Plugins /> : null}
         {section === 'workspace' ? <Workspace /> : null}
@@ -180,6 +182,39 @@ function Workspace() {
   );
 }
 
+function ModelGateway() {
+  const policy = useAppStore((s) => s.policy);
+  const gateway = String(policy?.policy['llm.gatewayUrl'] ?? '（未配置）');
+  const model = String(policy?.policy['llm.defaultModel'] ?? '—');
+  const locked = policy?.lockedFields.includes('llm.gatewayUrl');
+  return (
+    <Panel
+      title="模型网关"
+      desc="控制面调用模型服务的统一入口。地址、模型与 API Key 由企业管理员统一管理，客户端只读。"
+    >
+      <div className="card p-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[12px] muted">当前网关地址</div>
+            <div className="mono text-[13px] mt-0.5 break-all">{gateway}</div>
+          </div>
+          <Pill tone={locked ? 'warning' : 'success'}>{locked ? '由企业管理员托管' : '策略已下发'}</Pill>
+        </div>
+        <div className="mt-3 text-[12px] muted">
+          默认模型：<span className="mono" style={{ color: 'var(--text-secondary)' }}>{model}</span>
+        </div>
+        <div
+          className="mt-4 rounded-[10px] p-3 text-[12.5px] leading-relaxed"
+          style={{ background: 'var(--accent-soft)', color: 'var(--text-secondary)' }}
+        >
+          如需修改，请前往 <b>Bluejay Admin → 模型网关配置</b> 保存地址、模型与 API Key。
+          保存后会立即同步到本客户端的有效策略中，无需重新发布策略或手工改配置。
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
 function BrowserAllowlist() {
   const policy = useAppStore((s) => s.policy);
   const domains = (policy?.policy['browser.domainAllowlist'] as string[] | undefined) ?? [];
@@ -188,8 +223,15 @@ function BrowserAllowlist() {
     <Panel title="浏览器域名白名单" desc="本地浏览器沙箱仅能访问以下内网域名；公司托管策略锁定项客户端不可修改。">
       <div className="card p-3">
         {locked ? (
-          <div className="mb-2 inline-flex items-center gap-1 text-[12px]" style={{ color: 'var(--warning)' }}>
-            <ShieldCheck size={12} /> 该项由公司托管策略强制锁定
+          <div
+            className="mb-2 flex items-start gap-2 rounded-[10px] p-2.5 text-[12px] leading-relaxed"
+            style={{ background: 'var(--warning-soft)', color: 'var(--warning)' }}
+          >
+            <ShieldCheck size={13} className="mt-0.5 shrink-0" />
+            <span>
+              <b>由企业管理员托管</b> · 该白名单由公司策略强制锁定，客户端不可修改；
+              如需调整，请在管理端「策略中心」更新后重新发布。
+            </span>
           </div>
         ) : null}
         <div className="flex flex-wrap gap-1.5">
