@@ -18,6 +18,8 @@ export interface WsClientHandlers {
   onApprovalDecided: (approval: ApprovalDto) => void;
   onLocalToolCall: (call: Extract<ServerToClientWs, { t: 'local_tool_call' }>) => Promise<LocalToolResult>;
   onConnectionChange: (connected: boolean) => void;
+  /** 服务端返回 401（token 失效）时触发；用于停止重连并引导用户重新登录。 */
+  onAuthExpired?: () => void;
 }
 
 export interface WsClientOptions {
@@ -31,6 +33,7 @@ export class WsClient {
   private socket: WebSocket | null = null;
   private stopped = true;
   private attempt = 0;
+  private authExpired = false;
   private reconnectTimer: NodeJS.Timeout | null = null;
   private readonly options: WsClientOptions;
   private lastPresence: Presence = 'active';
@@ -42,6 +45,7 @@ export class WsClient {
   start(): void {
     if (!this.stopped) return;
     this.stopped = false;
+    this.authExpired = false;
     this.connect();
   }
 
@@ -85,11 +89,21 @@ export class WsClient {
         this.send({ t: 'heartbeat', presence: this.lastPresence });
       });
       socket.on('message', (raw) => void this.handleMessage(raw.toString()));
+      socket.on('unexpected-response', (_request, response) => {
+        if (response.statusCode === 401) {
+          this.authExpired = true;
+          this.stopped = true;
+          log.warn('ws unauthorized (401): token expired, stop reconnecting');
+          this.options.handlers.onConnectionChange(false);
+          this.options.handlers.onAuthExpired?.();
+        }
+      });
       socket.on('close', () => {
         this.options.handlers.onConnectionChange(false);
-        this.scheduleReconnect();
+        if (!this.authExpired) this.scheduleReconnect();
       });
       socket.on('error', (error) => {
+        if (this.authExpired) return;
         log.warn('ws error:', error.message);
         this.options.handlers.onConnectionChange(false);
       });
@@ -110,8 +124,12 @@ export class WsClient {
   }
 
   private send(message: unknown): void {
-    if (this.socket?.readyState === WebSocket.OPEN) {
+    if (this.socket?.readyState !== WebSocket.OPEN) return;
+    try {
       this.socket.send(JSON.stringify(message));
+    } catch (error) {
+      // 发送失败（含原生加速模块异常）不得冒泡为 uncaughtException，以免打断主进程初始化。
+      log.warn('ws send failed:', (error as Error).message);
     }
   }
 

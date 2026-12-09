@@ -1,3 +1,4 @@
+import './ws-env';
 import { app, BrowserWindow, Menu, Notification, Tray, nativeImage, net, protocol, session, shell } from 'electron';
 import os from 'node:os';
 import path from 'node:path';
@@ -253,7 +254,13 @@ function startRealtime(): void {
         showSystemNotification('审批状态已更新', `${approval.actionName}：${approval.status}`);
       },
       onLocalToolCall: (call) => host.execute(call),
-      onConnectionChange: (connected) => bugs.addBreadcrumb('ws', connected ? 'connected' : 'disconnected')
+      onConnectionChange: (connected) => bugs.addBreadcrumb('ws', connected ? 'connected' : 'disconnected'),
+      onAuthExpired: () => {
+        stopRealtime();
+        auth.logout();
+        broadcastAuth(ctx);
+        showSystemNotification('登录已失效', '会话已过期，请重新登录');
+      }
     }
   });
   ws.start();
