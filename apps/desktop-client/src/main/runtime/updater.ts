@@ -68,6 +68,11 @@ export class UpdateManager {
 
   async install(): Promise<void> {
     if (IS_MOCK) return;
+    // 下载未完成时 quitAndInstall 会抛 “No update filepath provided”，此处直接忽略。
+    if (this.status.state !== 'downloaded') {
+      log.warn(`install ignored: update not downloaded (state=${this.status.state})`);
+      return;
+    }
     autoUpdater.quitAndInstall(false, true);
   }
 }

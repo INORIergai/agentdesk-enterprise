@@ -344,10 +344,12 @@ function About() {
             <Progress value={status.progress} />
           </div>
         ) : null}
-        {status?.state === 'available' || status?.state === 'downloaded' ? (
+        {status?.state === 'downloaded' ? (
           <Button variant="primary" className="mt-2" onClick={() => window.agentAPI.updater.install()}>
             立即安装并重启
           </Button>
+        ) : status?.state === 'available' || status?.state === 'downloading' ? (
+          <div className="text-[12px] muted mt-2">正在后台下载更新，完成后可安装（退出应用时也会自动安装）。</div>
         ) : null}
       </div>
 

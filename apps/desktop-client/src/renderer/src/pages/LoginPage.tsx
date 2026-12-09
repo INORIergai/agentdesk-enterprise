@@ -23,15 +23,19 @@ export function LoginPage() {
     if (info?.controlPlaneUrl) setControlUrl(info.controlPlaneUrl);
   }, [info?.controlPlaneUrl]);
 
+  async function applyControlPlane() {
+    if (!info?.mock && controlUrl.trim()) {
+      await window.agentAPI.app.setControlPlane(controlUrl.trim());
+      await refreshBackend();
+    }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
     setBusy(true);
     try {
-      if (!info?.mock && controlUrl.trim()) {
-        await window.agentAPI.app.setControlPlane(controlUrl.trim());
-        await refreshBackend();
-      }
+      await applyControlPlane();
       const state = await window.agentAPI.auth.loginPassword(email.trim(), password);
       if (!state.authenticated) {
         setError('登录失败：请检查账号或密码');
@@ -48,6 +52,7 @@ export function LoginPage() {
   async function sso() {
     setError('');
     try {
+      await applyControlPlane();
       const state = await window.agentAPI.auth.loginSSO();
       if (state.authenticated) setAuth(state);
     } catch (err) {
