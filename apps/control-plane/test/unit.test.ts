@@ -12,6 +12,8 @@ import {
 import { checkRoi } from '../src/lib/roi.js';
 import { redactBreadcrumbs, redactText } from '../src/lib/redact.js';
 import { mandateIsActive, signMandate, verifyMandateSignature } from '../src/lib/mandate.js';
+import { PolicyService } from '../src/services/policyService.js';
+import type { DbPool } from '../src/db/pool.js';
 import type { MandateScope } from '@agentdesk/shared-types';
 
 describe('托管策略三层合并', () => {
@@ -201,5 +203,61 @@ describe('Mandate 签名', () => {
     expect(mandateIsActive(scope)).toBe(true);
     const expired = { ...scope, expiresAt: new Date(Date.now() - 1000).toISOString() };
     expect(mandateIsActive(expired)).toBe(false);
+  });
+});
+
+describe('有效策略与模型网关单一事实源', () => {
+  const companyRow = {
+    id: 'p1',
+    version: '1',
+    scope_type: 'company' as const,
+    department_id: null,
+    policy_json: {
+      'llm.gatewayUrl': 'http://litellm.agentdesk.internal/v1',
+      'llm.defaultModel': 'policy-model',
+    },
+    locked_fields: ['llm.gatewayUrl'],
+    is_published: true,
+    published_at: new Date('2026-12-01T00:00:00Z'),
+    published_by_name: 'admin',
+  };
+
+  function fakePool(): DbPool {
+    return {
+      query: async (_sql: string, params?: unknown[]) => ({
+        rows: params?.[0] === 'company' ? [companyRow] : [],
+        rowCount: 1,
+      }),
+    } as unknown as DbPool;
+  }
+
+  it('管理端 app_settings 的网关覆盖策略旧值，锁定字段仍标记为企业托管', async () => {
+    const service = new PolicyService(fakePool(), async () => ({
+      source: 'database',
+      baseUrl: 'https://gateway.example.com/v1',
+      model: 'auto/deepseek-v4.1-flash',
+    }));
+    const effective = await service.getEffective(null);
+    expect(effective.policy['llm.gatewayUrl']).toBe('https://gateway.example.com/v1');
+    expect(effective.policy['llm.defaultModel']).toBe('auto/deepseek-v4.1-flash');
+    expect(effective.sources['llm.gatewayUrl']).toBe('company');
+    expect(effective.lockedFields).toContain('llm.gatewayUrl');
+  });
+
+  it('未配置数据库网关或解析失败时回退到策略值', async () => {
+    const envService = new PolicyService(fakePool(), async () => ({
+      source: 'env',
+      baseUrl: 'https://env.example.com/v1',
+      model: 'env-model',
+    }));
+    const envEffective = await envService.getEffective(null);
+    expect(envEffective.policy['llm.gatewayUrl']).toBe('http://litellm.agentdesk.internal/v1');
+    expect(envEffective.policy['llm.defaultModel']).toBe('policy-model');
+
+    const brokenService = new PolicyService(fakePool(), async () => {
+      throw new Error('settings unavailable');
+    });
+    const brokenEffective = await brokenService.getEffective(null);
+    expect(brokenEffective.policy['llm.gatewayUrl']).toBe('http://litellm.agentdesk.internal/v1');
   });
 });
