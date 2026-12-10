@@ -135,12 +135,13 @@ export async function generateReview(
         body: JSON.stringify({
           model,
           temperature: 0,
+          max_tokens: 1800,
           messages: [
             { role: 'system', content: '你是企业内网 SF/DX 课题初审员，输出严谨的 Markdown 意见书。' },
             { role: 'user', content: prompt },
           ],
         }),
-        signal: AbortSignal.timeout(30_000),
+        signal: AbortSignal.timeout(config.llmTimeoutMs),
       });
       if (!res.ok) throw new Error(`LLM gateway ${res.status}`);
       const json = (await res.json()) as {

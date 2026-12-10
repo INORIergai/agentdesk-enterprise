@@ -60,6 +60,8 @@ export interface AppConfig {
   llmBaseUrl: string | null;
   llmApiKey: string | null;
   llmModel: string;
+  /** 单次模型调用超时（毫秒）；长文意见书常超过 30s */
+  llmTimeoutMs: number;
   llmCostPer1kPromptCny: number;
   llmCostPer1kCompletionCny: number;
   difyBaseUrl: string | null;
@@ -147,6 +149,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     llmBaseUrl: env.LLM_BASE_URL?.trim() || null,
     llmApiKey: env.LLM_API_KEY?.trim() || null,
     llmModel: env.LLM_MODEL?.trim() || 'internal-fast',
+    llmTimeoutMs: num(env.LLM_TIMEOUT_MS, 120_000),
     llmCostPer1kPromptCny: num(env.LLM_COST_PER_1K_PROMPT_CNY, 0.002),
     llmCostPer1kCompletionCny: num(env.LLM_COST_PER_1K_COMPLETION_CNY, 0.006),
     difyBaseUrl: env.DIFY_BASE_URL?.trim() || null,
