@@ -1261,6 +1261,7 @@ export class TaskEngine {
             turn: ctx.turn,
           };
           ctx.deliverables.push(deliverable);
+    await this.persistDeliverables(ctx);
           const sourceCount = ctx.fileExtractions.filter((f) => f.text).length;
           const reviewEvidence: Evidence = {
             summary: `基于 ${sourceCount} 份材料、${duplicateResult.matches.length} 条查重结果与 ROI 校验生成意见书`,
@@ -1326,6 +1327,7 @@ export class TaskEngine {
             turn: ctx.turn,
           };
           ctx.deliverables.push(stepDeliverable);
+          await this.persistDeliverables(ctx);
           await this.emitEvent(ctx.task, {
             eventType: 'skill_invoked',
             actorType: 'agent',
@@ -1487,6 +1489,16 @@ export class TaskEngine {
   }
 
   /** 续租：每次迭代把租约往后推，进程崩溃后租约过期即可判定任务中断。 */
+  /** 每步产出后立刻落库，避免执行中交付物面板为空、只能等终态才看到。 */
+  private async persistDeliverables(ctx: RunContext): Promise<void> {
+    await this.pool
+      .query('UPDATE tasks SET deliverables_json=$2 WHERE id=$1', [
+        ctx.task.id,
+        JSON.stringify(ctx.deliverables),
+      ])
+      .catch(() => undefined);
+  }
+
   private async renewLease(taskId: string): Promise<void> {
     await this.pool
       .query(`UPDATE tasks SET lease_until = NOW() + INTERVAL '3 minutes' WHERE id=$1`, [taskId])
@@ -1575,6 +1587,7 @@ export class TaskEngine {
         turn: ctx.turn,
       };
       ctx.deliverables.push(deliverable);
+    await this.persistDeliverables(ctx);
       await this.emitEvent(task, {
         eventType: 'skill_invoked',
         actorType: 'agent',
@@ -1649,6 +1662,7 @@ export class TaskEngine {
         turn: ctx.turn,
       };
       ctx.deliverables.push(deliverable);
+    await this.persistDeliverables(ctx);
       await this.emitEvent(task, {
         eventType: 'skill_invoked',
         actorType: 'agent',
