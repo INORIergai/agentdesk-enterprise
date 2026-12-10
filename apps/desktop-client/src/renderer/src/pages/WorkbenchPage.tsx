@@ -36,7 +36,7 @@ import { WorkbenchSidebar } from '../components/WorkbenchSidebar';
 import { WorkbenchConfig } from '../components/WorkbenchConfig';
 import { CommandPalette, type Command } from '../components/CommandPalette';
 import { BluejayMark } from '../components/BluejayMark';
-import { applyAgentTheme, paletteFor } from '../lib/agent-theme';
+import { applyAgentTheme } from '../lib/agent-theme';
 import {
   addSession,
   addWorkbench,
@@ -289,7 +289,6 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
   const budget = workbench.config.budgetCny;
   const maxLoops = workbench.config.maxLoops;
   const pendingCount = (approvalsQ.data ?? []).length;
-  const palette = paletteFor(effectiveKey);
 
   const commands: Command[] = useMemo(() => {
     const focusCmds: Command[] = [
@@ -334,7 +333,7 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
 
       <main className="wk-main">
         <div className="wk-topbar">
-          <div className="wk-top-id" style={{ background: palette.accent }}>
+          <div className="wk-top-id" style={{ background: 'var(--grad-accent)' }}>
             {workbench.emoji}
           </div>
           <div className="wk-top-meta">

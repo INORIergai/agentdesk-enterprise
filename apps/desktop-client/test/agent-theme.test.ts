@@ -26,6 +26,10 @@ describe('agent-theme family mapping', () => {
       const p = PALETTES[family];
       expect(p.accent).toMatch(/^#[0-9a-f]{6}$/i);
       expect(p.accent2).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(p.accent3).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(p.soft).toMatch(/^#[0-9a-f]{6}$/i);
+      // 三色必须互不相同，保证渐变是复合色而不是单色平涂
+      expect(new Set([p.accent, p.accent2, p.accent3]).size).toBe(3);
     }
     expect(paletteFor('unknown-x').accent).toMatch(/^#[0-9a-f]{6}$/i);
   });

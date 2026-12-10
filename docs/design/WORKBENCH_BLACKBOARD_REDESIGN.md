@@ -1,5 +1,7 @@
 # 工作台重设计 · 黑板式聚焦 + 多工作台/会话
 
+> 后续视觉迭代见 [`WORKBENCH_VISUAL_ITERATION.md`](./WORKBENCH_VISUAL_ITERATION.md)（v1.3.1：多色 / 复合渐变 / 光影 + 版本规则）。
+
 > 目标：解决「设计要素过多、无法聚焦」，并把桌面端工作方式对齐 Claude 这类 Agent 的使用习惯——
 > 多个工作台、每个工作台绑定自己的 AI 员工 / Skills / loop / agent.md，同时推进多项工作。
 

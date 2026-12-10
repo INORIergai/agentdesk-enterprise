@@ -67,6 +67,12 @@ export function Block({
           <span className="blk-name">{title}</span>
           {meta ? <span className="blk-meta">{meta}</span> : null}
         </button>
+        {isFocus ? (
+          <span className="blk-focus-chip" aria-hidden>
+            <span className="blk-focus-dot" />
+            聚焦中
+          </span>
+        ) : null}
         <div className="blk-actions">
           {actions}
           <button

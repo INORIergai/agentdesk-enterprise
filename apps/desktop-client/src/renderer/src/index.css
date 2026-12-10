@@ -25,6 +25,7 @@
   --text-muted: #657790;
   --accent-rgb: 37, 99, 235;
   --accent2-rgb: 56, 189, 248;
+  --accent3-rgb: 139, 92, 246;
   --accent: rgb(var(--accent-rgb));
   --accent2: rgb(var(--accent2-rgb));
   --accent-hover: color-mix(in srgb, rgb(var(--accent-rgb)) 84%, #000);
@@ -32,6 +33,18 @@
   --accent-border: rgba(var(--accent-rgb), 0.26);
   --agent: rgb(var(--accent-rgb));
   --agent-soft: rgba(var(--accent-rgb), 0.12);
+
+  /* 多色 / 渐变 / 光影体系：所有强调色都走三色渐变，避免单色平涂 */
+  --accent3: rgb(var(--accent3-rgb));
+  --grad-accent: linear-gradient(135deg, rgb(var(--accent-rgb)) 0%, rgb(var(--accent2-rgb)) 52%, rgb(var(--accent3-rgb)) 100%);
+  --grad-accent-v: linear-gradient(180deg, rgb(var(--accent2-rgb)), rgb(var(--accent-rgb)));
+  --grad-soft: linear-gradient(135deg, rgba(var(--accent-rgb), 0.16), rgba(var(--accent2-rgb), 0.1) 55%, rgba(var(--accent3-rgb), 0.08));
+  --grad-panel: linear-gradient(165deg, color-mix(in srgb, var(--bg-surface) 94%, rgb(var(--accent2-rgb)) 6%) 0%, var(--bg-surface) 48%, color-mix(in srgb, var(--bg-surface) 96%, rgb(var(--accent3-rgb)) 4%) 100%);
+  --ring-gradient: linear-gradient(135deg, rgba(var(--accent-rgb), 0.85), rgba(var(--accent2-rgb), 0.6) 50%, rgba(var(--accent3-rgb), 0.75));
+  --glow-accent: 0 0 0 1px rgba(var(--accent-rgb), 0.22), 0 24px 64px -24px rgba(var(--accent-rgb), 0.5), 0 12px 28px -16px rgba(var(--accent2-rgb), 0.42);
+  --glow-soft: 0 12px 34px -16px rgba(var(--accent-rgb), 0.38), 0 4px 14px -8px rgba(var(--accent3-rgb), 0.22);
+  --glow-inner: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  --text-grad: linear-gradient(115deg, var(--text-primary) 20%, color-mix(in srgb, var(--text-primary) 55%, rgb(var(--accent3-rgb))) 100%);
   --success: #047857;
   --success-soft: rgba(4, 120, 87, 0.1);
   --warning: #b45309;
@@ -65,6 +78,7 @@
   --text-muted: #8593a8;
   --accent-rgb: 59, 130, 246;
   --accent2-rgb: 56, 189, 248;
+  --accent3-rgb: 167, 139, 250;
   --accent: rgb(var(--accent-rgb));
   --accent2: rgb(var(--accent2-rgb));
   --accent-hover: color-mix(in srgb, rgb(var(--accent-rgb)) 82%, #fff);
@@ -72,6 +86,7 @@
   --accent-border: rgba(var(--accent-rgb), 0.34);
   --agent: rgb(var(--accent-rgb));
   --agent-soft: rgba(var(--accent-rgb), 0.18);
+  --glow-inner: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   --success: #10b981;
   --success-soft: rgba(16, 185, 129, 0.15);
   --warning: #f59e0b;
@@ -601,21 +616,27 @@
 /* ==========================================================================
    员工维度主题（Issue #3）：dataset 切换，只改这里一套 CSS 变量
    ========================================================================== */
-body[data-agent='sfdx'] {
+/* 注意：必须落在 :root（html）上。渐变/柔光令牌在 :root 求值，
+   若只改 body 的 RGB 三元组，继承下来的 --grad-accent 等不会重算。 */
+:root[data-agent='sfdx'] {
   --accent-rgb: 37, 99, 235;
   --accent2-rgb: 56, 189, 248;
+  --accent3-rgb: 139, 92, 246;
 }
-body[data-agent='code'] {
+:root[data-agent='code'] {
   --accent-rgb: 14, 165, 233;
   --accent2-rgb: 45, 212, 191;
+  --accent3-rgb: 167, 139, 250;
 }
-body[data-agent='office'] {
+:root[data-agent='office'] {
   --accent-rgb: 217, 119, 6;
   --accent2-rgb: 245, 158, 11;
+  --accent3-rgb: 251, 113, 133;
 }
-body[data-agent='research'] {
+:root[data-agent='research'] {
   --accent-rgb: 16, 185, 129;
   --accent2-rgb: 52, 211, 153;
+  --accent3-rgb: 132, 204, 22;
 }
 
 /* 漂移光斑：叠在 mica 之上，让背景不再是单一平面（尊重 reduced-motion） */
@@ -2288,6 +2309,401 @@ body::before {
   .wk-main {
     padding: 8px;
   }
+}
+
+/* ==========================================================================
+   迭代 2 · 多色 / 复合渐变 / 光影
+   原则：颜色与光只用来强化“当前焦点 / 可操作 / 状态”，不制造新的视觉噪音。
+   ========================================================================== */
+
+/* ---------- 背景：多色网格 + 双层极光 ---------- */
+body {
+  background-image:
+    radial-gradient(1200px 680px at 4% -12%, rgba(var(--accent-rgb), 0.26), transparent 58%),
+    radial-gradient(980px 620px at 104% -4%, rgba(var(--accent2-rgb), 0.24), transparent 55%),
+    radial-gradient(900px 640px at 62% 116%, rgba(var(--accent3-rgb), 0.18), transparent 62%),
+    radial-gradient(520px 420px at 84% 46%, rgba(var(--accent2-rgb), 0.08), transparent 70%),
+    linear-gradient(178deg, color-mix(in srgb, var(--bg-canvas) 90%, rgb(var(--accent2-rgb)) 10%), var(--bg-canvas) 54%);
+  transition: background-image 0.6s ease;
+}
+body::before {
+  background:
+    radial-gradient(closest-side at 30% 30%, rgba(var(--accent-rgb), 0.18), transparent 72%),
+    radial-gradient(closest-side at 72% 66%, rgba(var(--accent3-rgb), 0.14), transparent 74%);
+  animation-duration: 30s;
+}
+body::after {
+  content: '';
+  position: fixed;
+  inset: -18%;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(closest-side at 66% 38%, rgba(var(--accent2-rgb), 0.12), transparent 70%);
+  animation: auroraDrift 38s cubic-bezier(0.32, 0.72, 0, 1) infinite alternate-reverse;
+}
+@media (prefers-reduced-motion: reduce) {
+  body::after {
+    animation: none !important;
+  }
+}
+
+/* ---------- 功能块：渐变表面 / 顶部色脊 / 聚焦光环 / 收起去饱和 ---------- */
+.blk {
+  isolation: isolate;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 30%),
+    var(--grad-panel);
+  border-color: color-mix(in srgb, var(--border) 78%, rgb(var(--accent2-rgb)) 22%);
+  box-shadow: var(--shadow-sm), var(--glow-inner);
+  transition: box-shadow 0.35s ease, border-color 0.35s ease, background 0.35s ease, opacity 0.35s ease,
+    filter 0.35s ease;
+}
+[data-theme='dark'] .blk {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0) 32%),
+    var(--grad-panel);
+}
+.blk::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 2;
+  background: var(--grad-accent);
+  opacity: 0.5;
+  pointer-events: none;
+  transition: opacity 0.35s ease, height 0.35s ease, box-shadow 0.35s ease;
+}
+.blk::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  padding: 1px;
+  background: var(--ring-gradient);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+.blk:hover {
+  border-color: color-mix(in srgb, var(--accent-border) 62%, var(--border));
+  box-shadow: var(--shadow-md), var(--glow-soft), var(--glow-inner);
+}
+.blk.focus {
+  border-color: transparent;
+  background:
+    radial-gradient(120% 90% at 50% -18%, rgba(var(--accent2-rgb), 0.22), transparent 58%),
+    radial-gradient(90% 70% at 100% 110%, rgba(var(--accent3-rgb), 0.12), transparent 60%),
+    var(--grad-panel);
+  box-shadow: var(--glow-accent), var(--glow-inner);
+}
+.blk.focus::before {
+  height: 4px;
+  opacity: 1;
+  box-shadow: 0 0 18px rgba(var(--accent2-rgb), 0.55);
+}
+.blk.focus::after {
+  opacity: 1;
+}
+.blk.focus .blk-ic {
+  background: var(--grad-accent);
+  color: #fff;
+  box-shadow: 0 8px 20px -8px rgba(var(--accent-rgb), 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.blk.tuck {
+  opacity: 0.6;
+  filter: saturate(0.45) contrast(0.98);
+  background: var(--bg-panel);
+}
+.blk.tuck::before {
+  opacity: 0.22;
+  height: 2px;
+}
+.blk.tuck:hover {
+  opacity: 1;
+  filter: none;
+  background: var(--grad-panel);
+  border-color: var(--accent-border);
+  box-shadow: var(--glow-soft), var(--glow-inner);
+}
+.blk.tuck:hover::before {
+  opacity: 1;
+  height: 3px;
+}
+
+/* v1.3.0 的 is-focus 规则用更高优先级清掉了阴影；这里恢复聚焦光晕 */
+.board.is-focus > .blk.focus {
+  box-shadow: var(--glow-accent), var(--glow-inner);
+}
+.board.is-focus > .blk.focus::after {
+  opacity: 1;
+}
+.board.is-focus > .blk.tuck {
+  background: var(--bg-panel);
+}
+
+/* 聚焦提示：只在聚焦时出现，用渐变光点强调“当前主视觉” */
+.blk-focus-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 99px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: rgb(var(--accent-rgb));
+  background: var(--grad-soft);
+  border: 1px solid var(--accent-border);
+  box-shadow: 0 0 14px rgba(var(--accent2-rgb), 0.28);
+}
+.blk-focus-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 99px;
+  background: var(--grad-accent);
+  box-shadow: 0 0 8px rgba(var(--accent2-rgb), 0.9);
+  animation: chipPulse 1.8s ease-in-out infinite;
+}
+@keyframes chipPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(0.7);
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .blk-focus-dot {
+    animation: none;
+  }
+}
+
+/* ---------- 侧栏：工作台/会话的活动态用渐变与色脊 ---------- */
+.wk-side {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg-rail) 88%, rgb(var(--accent2-rgb)) 12%),
+    var(--bg-rail) 46%,
+    color-mix(in srgb, var(--bg-rail) 92%, rgb(var(--accent3-rgb)) 8%)
+  );
+}
+.wk-side-title {
+  background: var(--text-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.wk-wb {
+  position: relative;
+}
+.wk-wb.active {
+  background: var(--grad-soft), var(--bg-surface);
+  border-color: var(--accent-border);
+  box-shadow: var(--glow-soft), var(--glow-inner);
+}
+.wk-wb.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 99px;
+  background: var(--grad-accent);
+  box-shadow: 0 0 12px rgba(var(--accent2-rgb), 0.65);
+}
+.wk-new-session {
+  background: var(--grad-soft);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent2-rgb), 0.12);
+}
+.wk-new-session:hover {
+  box-shadow: var(--glow-soft);
+}
+.wk-sess.on {
+  background: var(--grad-soft);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent2-rgb), 0.18), 0 6px 16px -12px rgba(var(--accent-rgb), 0.55);
+}
+.wk-top-id {
+  box-shadow: 0 12px 28px -10px rgba(var(--accent-rgb), 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+.wk-top-line h1 {
+  background: var(--text-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.wk-badge {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.18), rgba(251, 113, 133, 0.1));
+  box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.22), 0 0 14px rgba(239, 68, 68, 0.18);
+}
+
+/* ---------- 按钮 / 标签 ---------- */
+.btn-primary {
+  background: var(--grad-accent);
+  border-color: transparent;
+  box-shadow: 0 10px 24px -12px rgba(var(--accent-rgb), 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+.btn-primary:hover {
+  background: var(--grad-accent);
+  filter: brightness(1.07) saturate(1.06);
+  box-shadow: 0 14px 30px -12px rgba(var(--accent-rgb), 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+.btn-success {
+  background: linear-gradient(135deg, #047857, #10b981 55%, #2dd4bf);
+  border-color: transparent;
+  box-shadow: 0 10px 24px -12px rgba(16, 185, 129, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+.btn-success:hover {
+  filter: brightness(1.06);
+}
+.pill {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+[data-theme='dark'] .pill {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.08), transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* ---------- 概览与进度 ---------- */
+.bar > i {
+  background: var(--grad-accent);
+  box-shadow: 0 0 12px rgba(var(--accent2-rgb), 0.6);
+}
+.bar.bad > i {
+  background: linear-gradient(90deg, #f59e0b, #ef4444);
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.5);
+}
+.fact-v .num {
+  background: var(--text-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* ---------- 时间线与步骤：状态用颜色 + 光表达 ---------- */
+.timeline-node.done {
+  background: linear-gradient(135deg, #059669, #34d399);
+  border-color: transparent;
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.12), 0 0 16px rgba(16, 185, 129, 0.55);
+}
+.timeline-node.active {
+  background: var(--grad-accent);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 0 0 5px rgba(var(--accent2-rgb), 0.14), 0 0 22px rgba(var(--accent2-rgb), 0.6);
+}
+/* running 状态的内部小点是内联 var(--accent)，在渐变底上反差不足，改白 */
+.timeline-node.active > span {
+  background: #fff !important;
+}
+.timeline-node.active::after {
+  border-color: rgba(var(--accent2-rgb), 0.8);
+}
+.step-card {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 40%),
+    var(--bg-surface);
+}
+[data-theme='dark'] .step-card {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 40%),
+    var(--bg-surface);
+}
+.step-card:hover {
+  box-shadow: var(--shadow-md), var(--glow-soft);
+}
+.step-card.active {
+  background: linear-gradient(
+    135deg,
+    rgba(var(--accent-rgb), 0.14),
+    rgba(var(--accent2-rgb), 0.08) 55%,
+    rgba(var(--accent3-rgb), 0.06)
+  );
+  box-shadow: inset 0 0 0 1px rgba(var(--accent2-rgb), 0.3), 0 12px 30px -18px rgba(var(--accent-rgb), 0.6);
+}
+.step-card.active::before {
+  background: var(--grad-accent);
+  box-shadow: 0 0 10px rgba(var(--accent2-rgb), 0.8);
+}
+
+/* ---------- 审批：琥珀 → 翡翠 / 驳回红 的渐变与光 ---------- */
+.approval-card {
+  background: linear-gradient(
+    135deg,
+    rgba(245, 158, 11, 0.16),
+    rgba(251, 191, 36, 0.08) 45%,
+    var(--bg-surface) 85%
+  );
+  border-color: rgba(245, 158, 11, 0.35);
+  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.18), 0 18px 42px -24px rgba(245, 158, 11, 0.55);
+}
+.approval-card.appr-approved {
+  background: linear-gradient(
+    135deg,
+    rgba(16, 185, 129, 0.18),
+    rgba(45, 212, 191, 0.1) 45%,
+    var(--bg-surface) 85%
+  );
+  border-color: rgba(16, 185, 129, 0.4);
+  box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.2), 0 18px 42px -22px rgba(16, 185, 129, 0.5);
+}
+.approval-card.appr-rejected {
+  background: linear-gradient(
+    135deg,
+    rgba(239, 68, 68, 0.16),
+    rgba(251, 113, 133, 0.08) 45%,
+    var(--bg-surface) 85%
+  );
+  border-color: rgba(239, 68, 68, 0.4);
+  box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.2), 0 18px 42px -22px rgba(239, 68, 68, 0.45);
+}
+
+/* ---------- 输入 / 命令面板 / 配置 ---------- */
+.composer-box {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 40%),
+    var(--bg-surface);
+}
+[data-theme='dark'] .composer-box {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 40%),
+    var(--bg-surface);
+}
+.composer-box:focus-within {
+  border-color: transparent;
+  box-shadow: 0 0 0 1.5px rgba(var(--accent-rgb), 0.55), 0 0 0 5px rgba(var(--accent2-rgb), 0.14),
+    0 16px 36px -20px rgba(var(--accent-rgb), 0.6);
+}
+.cmdk {
+  box-shadow: var(--shadow-xl), 0 0 0 1px rgba(var(--accent2-rgb), 0.22),
+    0 40px 100px -36px rgba(var(--accent-rgb), 0.6);
+}
+.cmdk-item.on {
+  background: var(--grad-soft);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent2-rgb), 0.16);
+}
+.cfg-chip.on {
+  background: var(--grad-soft);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent2-rgb), 0.2);
+}
+.cfg-textarea:focus {
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.5), 0 0 0 4px rgba(var(--accent2-rgb), 0.12);
+}
+.live-dot {
+  background: var(--grad-accent);
 }
 
 

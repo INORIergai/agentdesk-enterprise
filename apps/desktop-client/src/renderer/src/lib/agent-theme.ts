@@ -17,18 +17,21 @@ const EXPLICIT: Record<string, AgentFamily> = {
 export const FAMILIES: AgentFamily[] = ['sfdx', 'code', 'office', 'research'];
 
 export interface AgentPalette {
-  /** 主强调色（六位 hex，供内联 --c 使用） */
+  /** 主强调色（六位 hex） */
   accent: string;
+  /** 辅色：渐变中段与光晕 */
   accent2: string;
+  /** 点睛色：渐变末端，制造复合色而不是单色渐变 */
+  accent3: string;
   soft: string;
 }
 
-/** 与 index.css 中 body[data-agent] 的 RGB 三元组保持一致。 */
+/** 与 index.css 中 :root[data-agent] 的 RGB 三元组保持一致（必须落在 html 上，渐变令牌才会随主题重算）。 */
 const PALETTES: Record<AgentFamily, AgentPalette> = {
-  sfdx: { accent: '#2563eb', accent2: '#38bdf8', soft: '#e8eefd' },
-  code: { accent: '#0ea5e9', accent2: '#2dd4bf', soft: '#e0f2fe' },
-  office: { accent: '#f59e0b', accent2: '#fbbf24', soft: '#fdf3e0' },
-  research: { accent: '#10b981', accent2: '#6ee7b7', soft: '#e3f4ec' },
+  sfdx: { accent: '#2563eb', accent2: '#38bdf8', accent3: '#8b5cf6', soft: '#e8eefd' },
+  code: { accent: '#0ea5e9', accent2: '#2dd4bf', accent3: '#a78bfa', soft: '#e0f2fe' },
+  office: { accent: '#d97706', accent2: '#f59e0b', accent3: '#fb7185', soft: '#fdf3e0' },
+  research: { accent: '#10b981', accent2: '#34d399', accent3: '#84cc16', soft: '#e3f4ec' },
 };
 
 export function familyFor(key: string | null | undefined): AgentFamily {
