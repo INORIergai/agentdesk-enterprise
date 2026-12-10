@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { BroadcastNotice, EffectivePolicy, UserProfile } from '@agentdesk/shared-types';
+import type { UploadInspection } from '../shared/sensitivity';
 import type {
   AgentDesktopAPI,
   AppInfo,
@@ -47,6 +48,8 @@ const api: AgentDesktopAPI = {
       ipcRenderer.invoke(IPC.workspaceListFolder, folder) as Promise<WorkspaceEntry[]>,
     readTextFile: (filePath: string) =>
       ipcRenderer.invoke(IPC.workspaceReadText, filePath) as Promise<string>,
+    inspectUpload: (input: { name: string; text?: string }) =>
+      ipcRenderer.invoke(IPC.workspaceInspectUpload, input) as Promise<UploadInspection>,
     getPathForFile: (file: File) => {
       try {
         return webUtils.getPathForFile(file);

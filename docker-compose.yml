@@ -85,6 +85,10 @@ services:
       OTA_GITHUB_AUTO_SYNC: ${OTA_GITHUB_AUTO_SYNC:-false}
       OTA_GITHUB_AUTO_PUBLISH: ${OTA_GITHUB_AUTO_PUBLISH:-false}
       OTA_GITHUB_SYNC_HOURS: ${OTA_GITHUB_SYNC_HOURS:-6}
+      # 托管策略握手：true 时，含锁定字段的公司策略要求客户端已加载同版本才允许派发任务
+      POLICY_HANDSHAKE_REQUIRED: ${POLICY_HANDSHAKE_REQUIRED:-false}
+      # 桩查重（未配置 Dify）时仍请用户确认查重口径，避免把桩结果当定性证据
+      CLARIFY_ON_STUB_MATCH: ${CLARIFY_ON_STUB_MATCH:-true}
     volumes:
       - ota_data:/data/ota
       # 新增 AI 员工只需放入 YAML 后重启控制面，无需重建镜像

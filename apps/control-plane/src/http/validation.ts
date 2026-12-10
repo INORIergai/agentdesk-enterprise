@@ -135,7 +135,18 @@ export const taskCreateSchema = z.object({
   context: z.string().max(20000).optional(),
   mode: z.enum(['ask', 'auto', 'full']).default('auto'),
   workspace: z.string().max(1024).optional(),
+  /** 客户端已加载的托管策略版本（可选；开启 POLICY_HANDSHAKE_REQUIRED 后为必填口径） */
+  policyVersion: z.number().int().min(0).optional(),
 });
+
+export const elicitationAnswerSchema = z
+  .object({
+    value: z.string().max(200).optional(),
+    text: z.string().max(4000).optional(),
+  })
+  .refine((v) => Boolean((v.value ?? '').trim() || (v.text ?? '').trim()), {
+    message: '至少提供 value 或 text',
+  });
 
 export const taskMessageSchema = z.object({
   content: z.string().max(20000).default(''),

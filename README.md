@@ -79,13 +79,13 @@ pnpm --filter @agentdesk/desktop-client dev     # 桌面端（Electron）
 ## 测试
 
 ```bash
-pnpm --filter @agentdesk/control-plane test   # 32 · 集成 + 单测（隔离 PG schema）
+pnpm --filter @agentdesk/control-plane test   # 45 + 集成 · 单测（集成用例需 DATABASE_URL）与隔离 PG schema
 pnpm --filter @agentdesk/admin-web test       # 42 · 页面/交互
 pnpm --filter @agentdesk/manifest-ast test    # 16 · Manifest AST/校验
-pnpm --filter @agentdesk/desktop-client test  # 89 · 安全沙箱/策略/脱敏/Guard
+pnpm --filter @agentdesk/desktop-client test  # 145 · 安全沙箱/策略/脱敏/Guard/运行态洞察/密级安检
 ```
 
-合计 **183** 项自动化测试。（评测结论与得分见 [`docs/SCORECARD.md`](./docs/SCORECARD.md)。）
+合计 **239** 项自动化测试（control-plane 的集成用例需本地 PostgreSQL + `DATABASE_URL`，另行计入）。（评测结论与得分见 [`docs/SCORECARD.md`](./docs/SCORECARD.md)。）
 
 ## 安全与合规要点
 
@@ -93,6 +93,10 @@ pnpm --filter @agentdesk/desktop-client test  # 89 · 安全沙箱/策略/脱敏
 - 桌面端强制 `contextIsolation` / `nodeIntegration:false` / `sandbox`；Preload 仅暴露类型化白名单；SSO Token 经 `safeStorage`（DPAPI）加密。
 - 本地文件/浏览器/CLI 三重沙箱；写操作默认仅限 `_agent_output/`；CLI 使用 `spawn(shell:false)` 数组传参。
 - 高风险写操作走 `SUSPENDED_WAITING_APPROVAL` 业务挂起 + `approvals.version` 乐观锁；`session_events` 数据库不可变触发器（only-append）。
+- 澄清追问（v1.7）：查重落在灰区（60%–90%）、前两名差距 < 5 个百分点、或仅有内置桩结果（重合度 ≥ 15%）时，任务进入 `SUSPENDED_WAITING_INPUT` 并挂起决策卡；回答写回本轮 `input_json.clarificationAnswer` 后从同一轮续跑，不新增轮次、不写 `approvals`。
+- 托管策略握手（v1.7，可选）：`POLICY_HANDSHAKE_REQUIRED=true` 时，含锁定字段的公司策略要求客户端已加载同版本才允许派发任务（`POLICY_NOT_LOADED` / `POLICY_STALE`）。
+- 上传前密级安检（v1.7）：附件进入模型上下文前由主进程扫描，密级标记与身份证号阻断、手机号/银行卡号告警；只记录类型与数量，不落原始值（Office/PDF 正文暂不解析，仅按文件名判定）。
+- 评测飞轮（v1.7）：审批驳回自动写入 `eval_samples`（`human_verdict='rejected'`）并记 `observe_feedback`，与交付物采纳/修正/点踩共用同一份黄金评测集。
 
 ## 目录补充
 

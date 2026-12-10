@@ -247,11 +247,15 @@ export interface CreateTaskInput {
   mode?: TaskMode;
   /** 工作目录（沙箱）：任务只能在该目录内读写 */
   workspace?: string;
+  /** 客户端已加载的托管策略版本；用于 `POLICY_HANDSHAKE_REQUIRED` 握手校验 */
+  policyVersion?: number;
 }
 export type TaskStatus =
   | 'CREATED'
   | 'RUNNING'
   | 'SUSPENDED_WAITING_APPROVAL'
+  /** 工具提出澄清追问，等待用户补充口径（非高风险审批） */
+  | 'SUSPENDED_WAITING_INPUT'
   | 'RESUMING'
   | 'COMPLETED'
   | 'FAILED'
@@ -338,6 +342,36 @@ export interface ApprovalDto {
   expiresAt: string;
   decisionComment: string | null;
 }
+/** MCP Elicitation：工具执行中遇到歧义时暂停，向用户要一次结构化输入（非高风险审批）。 */
+export type ElicitationKind = 'single' | 'multi' | 'form';
+export interface ElicitationOption {
+  value: string;
+  label: string;
+  description?: string;
+  /** 工具建议的默认项；界面高亮但不自动代选 */
+  recommended?: boolean;
+}
+export interface ElicitationField {
+  key: string;
+  label: string;
+  placeholder?: string;
+  required?: boolean;
+}
+export interface ElicitationDto {
+  id: string;
+  taskId: string;
+  kind: ElicitationKind;
+  title: string;
+  prompt: string;
+  /** 发起方连接器/工具，例如 mcp:dify-workflow:sfdx-kb-search */
+  source: string;
+  options?: ElicitationOption[];
+  fields?: ElicitationField[];
+  /** 允许「其他」自由输入，缺省视为允许 */
+  allowOther?: boolean;
+  createdAt: string;
+  expiresAt?: string;
+}
 export type SessionEventType =
   | 'task_started'
   | 'skill_invoked'
@@ -347,7 +381,9 @@ export type SessionEventType =
   | 'approval_decided'
   | 'observe_feedback'
   | 'task_completed'
-  | 'error';
+  | 'error'
+  | 'elicitation_requested'
+  | 'elicitation_answered';
 export interface SessionEventDto {
   seqNo: number;
   eventType: SessionEventType;
@@ -385,6 +421,8 @@ export type StreamEvent =
   /** 新一轮执行开始（task_started），客户端据此把后续步骤归入该轮 */
   | { type: 'turn'; seqNo: number; turn: number }
   | { type: 'approval'; seqNo: number; approval: ApprovalDto }
+  /** 澄清追问：任务挂起等待用户选择/填写，应答后作为新一轮追问继续执行 */
+  | { type: 'elicitation'; seqNo: number; elicitation: ElicitationDto }
   | { type: 'deliverable'; seqNo: number; deliverable: Deliverable }
   | { type: 'status'; seqNo: number; status: TaskStatus };
 

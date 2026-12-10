@@ -4,6 +4,7 @@ export const STATUS_LABEL: Record<string, string> = {
   CREATED: '已创建',
   RUNNING: '执行中',
   SUSPENDED_WAITING_APPROVAL: '等待审批',
+  SUSPENDED_WAITING_INPUT: '等待澄清',
   RESUMING: '恢复中',
   COMPLETED: '已完成',
   FAILED: '失败',
@@ -19,7 +20,7 @@ export function statusLabel(status: string): string {
 
 export function statusTone(status: string): StatusTone {
   if (status === 'COMPLETED') return 'success';
-  if (status === 'SUSPENDED_WAITING_APPROVAL') return 'warning';
+  if (status === 'SUSPENDED_WAITING_APPROVAL' || status === 'SUSPENDED_WAITING_INPUT') return 'warning';
   if (status === 'REJECTED' || status === 'FAILED') return 'danger';
   if (status === 'RUNNING' || status === 'RESUMING') return 'accent';
   return 'muted';

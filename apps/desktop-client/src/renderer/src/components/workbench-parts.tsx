@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { ApprovalDto, Deliverable, Evidence } from '@agentdesk/shared-types';
+import type { ApprovalDto, Deliverable, ElicitationDto, Evidence } from '@agentdesk/shared-types';
 import {
   Check,
   ChevronDown,
@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   FileText,
   ShieldCheck,
+  Layers,
   Lightbulb,
   PenLine,
   ThumbsDown,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 import { Pill, Button, cn } from './ui';
 import { Markdown } from './Markdown';
+import { summarizeTrail } from '../lib/run-insights';
 
 export interface StepState {
   key: string;
@@ -164,6 +166,181 @@ export function StepCard({ step }: { step: StepState }) {
             </div>
           </div>
         ) : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 折叠执行轨迹：同一轮的 SOP 步骤收敛成一行摘要（完成 X/Y、耗时、成本），
+ * 展开才看逐步骤依据。执行中默认展开，结束后默认收起，避免对话被过程日志淹没。
+ */
+export function ExecutionTrail({
+  steps,
+  running,
+  label = '执行轨迹',
+}: {
+  steps: StepState[];
+  running?: boolean;
+  label?: string;
+}) {
+  const summary = summarizeTrail(steps);
+  const [manual, setManual] = useState<boolean | null>(null);
+  const open = manual ?? Boolean(running || summary.running);
+  if (!steps.length) return null;
+
+  return (
+    <div className={cn('chat-trail', open && 'is-open', summary.running > 0 && 'is-live')}>
+      <button
+        type="button"
+        className="chat-trail-h"
+        onClick={() => setManual(!open)}
+        aria-expanded={open}
+        aria-label={`${label}：${summary.headline}`}
+      >
+        <span className={cn('chat-trail-ic', summary.running > 0 && 'is-live')}>
+          <Layers size={12} />
+        </span>
+        <span className="chat-trail-title">{label}</span>
+        <Pill tone={summary.tone}>{summary.headline}</Pill>
+        <span className="chat-trail-meta mono">{summary.meta}</span>
+        <ChevronDown size={13} className={cn('muted transition-transform shrink-0', open && 'rotate-180')} />
+      </button>
+      {open ? (
+        <div className="chat-trail-body timeline">
+          {steps.map((s) => (
+            <StepCard key={s.key} step={s} />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * MCP Elicitation 决策卡：工具在歧义处暂停，向用户要一次结构化回答。
+ * 与高风险 ApprovalCard 区分——这里不写库、不产生不可逆动作，回答后作为一次追问继续同一任务。
+ */
+export function ElicitationCard({
+  elicitation,
+  onAnswer,
+  busy,
+}: {
+  elicitation: ElicitationDto;
+  onAnswer: (answer: { value?: string; text?: string }) => void;
+  busy?: boolean;
+}) {
+  const options = elicitation.options ?? [];
+  const fields = elicitation.fields ?? [];
+  const allowOther = elicitation.allowOther !== false;
+  const recommended = options.find((o) => o.recommended)?.value;
+  const [picked, setPicked] = useState<string[]>(recommended ? [recommended] : []);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [other, setOther] = useState('');
+
+  function toggle(value: string) {
+    if (elicitation.kind === 'single') {
+      setPicked([value]);
+      return;
+    }
+    setPicked((prev) => (prev.includes(value) ? prev.filter((v) => v !== value) : [...prev, value]));
+  }
+
+  const filledFields = fields.filter((f) => Boolean((answers[f.key] ?? '').trim()));
+  const requiredMissing = fields.some((f) => f.required && !(answers[f.key] ?? '').trim());
+  const hasContent = picked.length > 0 || Boolean(other.trim()) || filledFields.length > 0;
+  const canSubmit = !busy && !requiredMissing && hasContent;
+
+  function submit() {
+    const pickedOptions = options.filter((o) => picked.includes(o.value));
+    const lines: string[] = [];
+    if (pickedOptions.length) lines.push(`选择：${pickedOptions.map((o) => o.label).join('、')}`);
+    for (const f of filledFields) lines.push(`${f.label}：${(answers[f.key] ?? '').trim()}`);
+    if (other.trim()) lines.push(`其他：${other.trim()}`);
+    // value 传结构化取值（引擎据此写口径），text 保留可读描述用于审计与后续提示词。
+    onAnswer({
+      value: pickedOptions.length ? pickedOptions.map((o) => o.value).join(',') : undefined,
+      text: lines.join('\n') || undefined,
+    });
+  }
+
+  return (
+    <div className="elicit-card" role="group" aria-label="需要补充信息">
+      <div className="elicit-head">
+        <span className="elicit-ic">
+          <Lightbulb size={15} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="elicit-title">{elicitation.title}</div>
+          <div className="elicit-src mono">{elicitation.source}</div>
+        </div>
+        <Pill tone="accent">需要你补充</Pill>
+      </div>
+      <p className="elicit-prompt">{elicitation.prompt}</p>
+
+      {options.length ? (
+        <div className="elicit-opts" role="group" aria-label="可选项">
+          {options.map((o) => {
+            const on = picked.includes(o.value);
+            return (
+              <button
+                key={o.value}
+                type="button"
+                className={cn('elicit-opt', on && 'on')}
+                aria-pressed={on}
+                disabled={busy}
+                onClick={() => toggle(o.value)}
+              >
+                <span className="elicit-opt-main">
+                  <span className="elicit-opt-label">{o.label}</span>
+                  {o.description ? <span className="elicit-opt-desc">{o.description}</span> : null}
+                </span>
+                {o.recommended ? <span className="elicit-opt-tag">建议</span> : null}
+                <span className={cn('elicit-opt-box', on && 'on')}>{on ? <Check size={10} strokeWidth={3} /> : null}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {fields.length ? (
+        <div className="elicit-fields">
+          {fields.map((f) => (
+            <label key={f.key} className="elicit-field">
+              <span className="elicit-field-label">
+                {f.label}
+                {f.required ? <span className="elicit-req">必填</span> : null}
+              </span>
+              <input
+                className="input"
+                value={answers[f.key] ?? ''}
+                placeholder={f.placeholder}
+                disabled={busy}
+                onChange={(ev) => setAnswers((prev) => ({ ...prev, [f.key]: ev.target.value }))}
+              />
+            </label>
+          ))}
+        </div>
+      ) : null}
+
+      {allowOther ? (
+        <input
+          className="input elicit-other"
+          value={other}
+          placeholder="其他答案（可选，直接写你的要求）"
+          disabled={busy}
+          onChange={(ev) => setOther(ev.target.value)}
+          aria-label="其他答案"
+        />
+      ) : null}
+
+      <div className="elicit-foot">
+        <span className="elicit-hint">
+          回答后会从本轮继续执行，不新增轮次；SOP、审批与预算边界不变。
+        </span>
+        <Button className="btn-sm" variant="primary" disabled={!canSubmit} onClick={submit}>
+          提交回答
+        </Button>
       </div>
     </div>
   );

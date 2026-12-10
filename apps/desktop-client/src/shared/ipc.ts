@@ -3,6 +3,7 @@ import type {
   EffectivePolicy,
   UserProfile
 } from '@agentdesk/shared-types';
+import type { UploadInspection } from './sensitivity';
 
 export type Unsubscribe = () => void;
 
@@ -105,6 +106,8 @@ export interface AgentDesktopAPI {
     listFolder: (folder: string) => Promise<WorkspaceEntry[]>;
     /** 读取已授权目录内文本文件（≤ 2MB，仅用于附件正文） */
     readTextFile: (filePath: string) => Promise<string>;
+    /** 上传前密级安检：主进程执行，命中密级标记或身份证号时阻止添加附件 */
+    inspectUpload: (input: { name: string; text?: string }) => Promise<UploadInspection>;
     getPathForFile: (file: File) => string;
   };
   localMcp: {
@@ -159,6 +162,7 @@ export const IPC = {
   workspaceExportArtifact: 'workspace:export-artifact',
   workspaceListFolder: 'workspace:list-folder',
   workspaceReadText: 'workspace:read-text',
+  workspaceInspectUpload: 'workspace:inspect-upload',
   localMcpHealth: 'local-mcp:health',
   localMcpAbort: 'local-mcp:abort',
   localMcpLog: 'local-mcp:log',

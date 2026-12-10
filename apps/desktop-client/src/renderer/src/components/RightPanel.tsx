@@ -11,8 +11,10 @@ import {
   FileText,
   History,
   Layers,
+  Lock,
   MessageSquare,
   Settings2,
+  ShieldCheck,
   ThumbsDown,
   ThumbsUp,
   X,
@@ -22,8 +24,11 @@ import { Markdown } from './Markdown';
 import { StepCard, type FeedbackVerdict, type StepState } from './workbench-parts';
 import { WorkbenchConfig } from './WorkbenchConfig';
 import type { WorkbenchConfig as WbConfig } from '../lib/workbench-store';
+import { PolicyProvenanceView } from './PolicyProvenance';
+import { useAppStore } from '../store';
+import { manifestBoundaryRows, runLimits, runtimeBoundaryRows } from '../lib/run-insights';
 
-export type RightTab = string; // 'timeline' | 'audit' | 'config' | `d:<id>`
+export type RightTab = string; // 'timeline' | 'boundary' | 'audit' | 'config' | `d:<id>`
 
 const EVENT_LABEL: Record<string, string> = {
   task_started: '任务开始',
@@ -112,6 +117,15 @@ export function RightPanel({
         </button>
         <button
           role="tab"
+          aria-selected={tab === 'boundary'}
+          className={cn('dock-tab', tab === 'boundary' && 'on')}
+          onClick={() => onTab('boundary')}
+        >
+          <ShieldCheck size={12} />
+          边界
+        </button>
+        <button
+          role="tab"
           aria-selected={tab === 'audit'}
           className={cn('dock-tab', tab === 'audit' && 'on')}
           onClick={() => onTab('audit')}
@@ -170,6 +184,8 @@ export function RightPanel({
             </div>
           )
         ) : null}
+
+        {tab === 'boundary' ? <BoundaryView manifest={manifest} config={config} /> : null}
 
         {tab === 'audit' ? (
           events.length ? (
@@ -296,6 +312,76 @@ function DeliverableView({
           </>
         )}
       </footer>
+    </div>
+  );
+}
+
+/**
+ * 「边界」检查器：把 AI 员工 Manifest 硬边界、托管策略三层来源、当前工作台生效上限放在一处，
+ * 回答用户最常问的一句「它到底能做什么、我能不能改」。
+ */
+function BoundaryView({ manifest, config }: { manifest?: RoleManifest; config: WbConfig }) {
+  const policy = useAppStore((s) => s.policy);
+  const limits = runLimits(manifest, config);
+  const manifestRows = manifestBoundaryRows(manifest);
+  const runtimeRows = runtimeBoundaryRows(config, limits);
+
+  return (
+    <div className="bnd-view">
+      <section className="bnd-sec">
+        <div className="bnd-sec-h">
+          <ShieldCheck size={13} />
+          <b>AI 员工硬边界</b>
+          <span className="bnd-sec-sub">Manifest 声明 · 前端不可覆盖</span>
+        </div>
+        {manifest ? (
+          <dl className="bnd-rows">
+            {manifestRows.map((r) => (
+              <div className="bnd-row" key={r.label}>
+                <dt>{r.label}</dt>
+                <dd>
+                  {r.value}
+                  {r.hint ? <span className="bnd-hint">{r.hint}</span> : null}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <p className="bnd-empty">未加载 AI 员工 Manifest：无法确认工具白名单与写权限，请先选择员工。</p>
+        )}
+      </section>
+
+      <section className="bnd-sec">
+        <div className="bnd-sec-h">
+          <Lock size={13} />
+          <b>托管策略（三层）</b>
+          <span className="bnd-sec-sub">公司强制 &gt; 部门默认 &gt; 本地偏好</span>
+        </div>
+        <PolicyProvenanceView policy={policy} />
+      </section>
+
+      <section className="bnd-sec">
+        <div className="bnd-sec-h">
+          <Settings2 size={13} />
+          <b>当前工作台生效边界</b>
+        </div>
+        <dl className="bnd-rows">
+          {runtimeRows.map((r) => (
+            <div className="bnd-row" key={r.label}>
+              <dt>{r.label}</dt>
+              <dd>
+                {r.value}
+                {r.hint ? <span className="bnd-hint">{r.hint}</span> : null}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <p className="bnd-note">
+        高风险写操作始终走 SUSPENDED_WAITING_APPROVAL，并以 approvals.version 乐观锁保证双端幂等；
+        本页只读，任何策略改动需由管理员在管理端下发。
+      </p>
     </div>
   );
 }

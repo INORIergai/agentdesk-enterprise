@@ -1,9 +1,11 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { Deliverable } from '@agentdesk/shared-types';
 import {
+  Activity,
   ArrowUp,
   ChevronRight,
+  Coins,
   Command as CommandIcon,
   FileText,
   Layers,
@@ -28,7 +30,13 @@ import {
   listTasks,
 } from '../lib/backend';
 import { Button, Pill, Spinner, cn } from '../components/ui';
-import { ApprovalCard, StepCard, type FeedbackVerdict } from '../components/workbench-parts';
+import {
+  ApprovalCard,
+  ElicitationCard,
+  ExecutionTrail,
+  type FeedbackVerdict,
+} from '../components/workbench-parts';
+import { PolicyChip } from '../components/PolicyProvenance';
 import { WorkbenchSidebar } from '../components/WorkbenchSidebar';
 import { ComposerPlus, type SpaceEntry } from '../components/ComposerPlus';
 import { ModePicker, WorkspacePicker, type AgentMode } from '../components/ComposerPickers';
@@ -62,6 +70,8 @@ import { buildSopSteps } from '../lib/sop';
 import { isTerminalStatus, statusLabel, statusTone } from '../lib/task-status';
 import { createSkill, deleteSkill, loadSkills, type LocalSkill } from '../lib/skill-store';
 import { togglePluginSelection } from '../lib/capability-pack';
+import { backgroundRuns, budgetUsage, runLimits } from '../lib/run-insights';
+import { useAppStore } from '../store';
 
 interface AttachedFile {
   name: string;
@@ -109,6 +119,8 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
   const tasks = tasksQ.data ?? [];
   const workbench = findWorkbench(wbState, wbState.activeWorkbenchId) ?? wbState.workbenches[0]!;
   const run = useRun(activeSessionId);
+  const policy = useAppStore((s) => s.policy);
+  const allRuns = useRunsStore((s) => s.runs);
 
   // 绑定的员工优先；若绑定的 key 在当前市场不存在则回退到第一个员工。
   const boundKey = workbench.config.employeeKeys.find((k) => employees.some((e) => e.employeeKey === k));
@@ -364,8 +376,20 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
     } catch {
       text = undefined;
     }
+    // 密级安检在主进程执行：命中密级标记或身份证号时直接拦下，不进模型上下文。
+    const inspection = await window.agentAPI.workspace.inspectUpload({ name: entry.name, text });
+    if (!inspection.allowed) {
+      showToast(inspection.reason);
+      return;
+    }
     setFiles((prev) => [...prev, { name: entry.name, path: entry.path, text }]);
-    showToast(text ? `已添加 ${entry.name}` : `已添加 ${entry.name}（仅路径引用）`);
+    showToast(
+      inspection.level === 'warn'
+        ? inspection.reason
+        : text
+          ? `已添加 ${entry.name}`
+          : `已添加 ${entry.name}（仅路径引用）`,
+    );
   }
 
   function insertGoal(text: string) {
@@ -431,6 +455,7 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
         config: workbench.config,
         manifest,
         pluginNames,
+        policyVersion: policy?.version,
       });
       if (id) {
         setWbState((prev) => addSession(prev, workbench.id, id));
@@ -477,6 +502,12 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
       } catch {
         text = undefined;
       }
+      const inspection = await window.agentAPI.workspace.inspectUpload({ name: file.name, text });
+      if (!inspection.allowed) {
+        showToast(inspection.reason);
+        continue;
+      }
+      if (inspection.level === 'warn') showToast(inspection.reason);
       added.push({ name: file.name, path, text });
     }
     setFiles((prev) => [...prev, ...added]);
@@ -500,6 +531,12 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
   // ---------- 派生数据 ----------
   const previewSteps = useMemo(() => buildSopSteps(manifest), [manifest]);
   const steps = run?.steps.length ? run.steps : activeSessionId ? [] : previewSteps;
+  const limits = useMemo(() => runLimits(manifest, workbench.config), [manifest, workbench.config]);
+  const budget = useMemo(() => budgetUsage(steps, limits.budgetCapCny), [steps, limits.budgetCapCny]);
+  const bgRuns = useMemo(
+    () => backgroundRuns(allRuns, activeSessionId, workbench.sessionIds),
+    [allRuns, activeSessionId, workbench.sessionIds],
+  );
   const deliverables = run?.deliverables ?? [];
   const events = run?.events ?? [];
   const approval = run?.approval ?? null;
@@ -508,7 +545,9 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
   const status = run?.status ?? '';
   const messages = run?.messages ?? [];
   const hasConversation = messages.length > 0;
-  const canContinue = Boolean(activeSessionId && run && isTerminalStatus(status) && !running && !approval);
+  const canContinue = Boolean(
+    activeSessionId && run && isTerminalStatus(status) && !running && !approval && !run.elicitation,
+  );
   const total = Math.max(manifest?.process?.length ?? 0, steps.length);
   const done = steps.filter((s) => s.status === 'success').length;
   const progress = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
@@ -523,6 +562,7 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
       { id: 'open-timeline', label: '打开：会话时间线', icon: Layers, keywords: 'timeline 执行', run: () => { setRightOpen(true); setRightTab('timeline'); } },
       { id: 'open-audit', label: '打开：留痕', icon: FileText, keywords: 'audit 审计', run: () => { setRightOpen(true); setRightTab('audit'); } },
       { id: 'open-config', label: '打开：工作台设定', icon: Settings2, keywords: 'agent.md skills 预算', run: () => { setRightOpen(true); setRightTab('config'); } },
+      { id: 'open-boundary', label: '打开：边界与托管策略', icon: ShieldAlert, keywords: 'boundary policy 边界 策略 锁定 预算', run: () => { setRightOpen(true); setRightTab('boundary'); } },
     ];
     const wbCmds: Command[] = wbState.workbenches.map((w) => ({
       id: `wb-${w.id}`,
@@ -656,6 +696,27 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
                 <ChevronRight size={12} />
               </button>
             ) : null}
+            {activeSessionId ? (
+              <button
+                type="button"
+                className={cn('tl-capsule', budget.over && 'is-alert')}
+                onClick={() => {
+                  setRightTab('boundary');
+                  setRightOpen(true);
+                }}
+                title={`单任务预算 ${budget.label} · 循环上限 ${limits.loopCap} 次`}
+              >
+                <Coins size={11} />
+                <span className="tl-capsule-txt">{budget.label}</span>
+              </button>
+            ) : null}
+            <PolicyChip
+              policy={policy}
+              onOpenBoundary={() => {
+                setRightTab('boundary');
+                setRightOpen(true);
+              }}
+            />
             <Button className="btn-sm" onClick={newSession} title="新会话">
               <Plus size={13} /> 新会话
             </Button>
@@ -771,13 +832,10 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
 
                       {isUser && turnSteps.length ? (
                         <div className="chat-exec">
-                          <div className="timeline">
-                            {turnSteps.map((s) => (
-                              <Fragment key={s.key}>
-                                <StepCard step={s} />
-                              </Fragment>
-                            ))}
-                          </div>
+                          <ExecutionTrail
+                            steps={turnSteps}
+                            running={running && m.turnNo === run?.turn}
+                          />
                         </div>
                       ) : null}
 
@@ -826,11 +884,7 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
 
               {!hasConversation && steps.length ? (
                 <div className="chat-exec is-solo">
-                  <div className="timeline">
-                    {steps.map((s) => (
-                      <StepCard key={s.key} step={s} />
-                    ))}
-                  </div>
+                  <ExecutionTrail steps={steps} running={running} />
                 </div>
               ) : null}
 
@@ -848,6 +902,20 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
                   busy
                   resolved={resolved.decision}
                   decisionComment={resolved.comment}
+                />
+              ) : null}
+              {run?.elicitation ? (
+                <ElicitationCard
+                  elicitation={run.elicitation}
+                  busy={running}
+                  onAnswer={(answer) =>
+                    activeSessionId &&
+                    void useRunsStore.getState().answerElicitation(
+                      activeSessionId,
+                      run.elicitation!.id,
+                      answer,
+                    )
+                  }
                 />
               ) : null}
               {run?.error ? (
@@ -872,6 +940,33 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
         </div>
 
         <div className="composer-wrap">
+          {bgRuns.length ? (
+            <div className="bg-tray" role="status">
+              <span className="bg-tray-h">
+                <Activity size={12} /> {bgRuns.length} 个会话在后台执行
+              </span>
+              <div className="bg-tray-list">
+                {bgRuns.map((r) => {
+                  const owner = wbState.workbenches.find((w) => w.sessionIds.includes(r.taskId));
+                  return (
+                    <button
+                      key={r.taskId}
+                      type="button"
+                      className="bg-tray-item"
+                      title="切到该会话查看进度"
+                      onClick={() => {
+                        if (owner) setWbState((prev) => setActiveWorkbench(prev, owner.id));
+                        setActiveSessionId(r.taskId);
+                      }}
+                    >
+                      <span className="bg-tray-dot" />
+                      {employees.find((e) => e.employeeKey === r.employeeKey)?.name ?? '会话'} · 第{r.turn}轮
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
           <div className="composer-card">
             {editingTurn ? (
               <div className="composer-edit-banner" role="status">
@@ -917,7 +1012,9 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
                       ? '继续追问，或要求修改本轮结果…'
                       : approval
                         ? '请先处理上方审批，再继续本轮会话…'
-                        : '本轮执行中…'
+                        : run?.elicitation
+                          ? '请先回答上方的澄清问题，再继续本轮会话…'
+                          : '本轮执行中…'
                     : effectiveEmployee
                       ? `告诉「${effectiveEmployee.name}」你要完成什么…`
                       : '点击 + 选择 AI 员工，然后说出你的需求…'

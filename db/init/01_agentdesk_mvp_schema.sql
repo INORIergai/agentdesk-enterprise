@@ -186,6 +186,7 @@ CREATE TABLE tasks (
     status              VARCHAR(32) NOT NULL DEFAULT 'CREATED'
                         CHECK (status IN (
                             'CREATED', 'RUNNING', 'SUSPENDED_WAITING_APPROVAL',
+                            'SUSPENDED_WAITING_INPUT',
                             'RESUMING', 'COMPLETED', 'FAILED', 'REJECTED', 'CANCELLED'
                         )),
     client_device_id    UUID,
@@ -374,7 +375,8 @@ CREATE TABLE session_events (
     event_type              VARCHAR(32) NOT NULL CHECK (event_type IN (
                                 'task_started', 'skill_invoked', 'tool_called',
                                 'guard_blocked', 'approval_requested', 'approval_decided',
-                                'observe_feedback', 'task_completed', 'error'
+                                'observe_feedback', 'task_completed', 'error',
+                                'elicitation_requested', 'elicitation_answered'
                             )),
     actor_type              VARCHAR(16) NOT NULL CHECK (actor_type IN ('agent', 'user', 'guard', 'system')),
     actor_id                VARCHAR(128),

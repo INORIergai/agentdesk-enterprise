@@ -147,6 +147,10 @@ export function toStreamEvent(row: SessionEventRow): StreamEvent {
         status: (p.taskStatus as TaskStatus) ?? 'RESUMING',
       };
     }
+    case 'elicitation_requested':
+      return { type: 'elicitation', seqNo, elicitation: p.elicitation as never };
+    case 'elicitation_answered':
+      return { type: 'status', seqNo, status: 'RUNNING' };
     case 'task_started':
       return { type: 'turn', seqNo, turn: Number(p.turn ?? 1) || 1 };
     case 'task_completed':

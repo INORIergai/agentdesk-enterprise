@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { AppInfo, DesktopNotificationPayload } from '../shared/ipc';
 import { IPC } from '../shared/ipc';
+import { inspectUpload } from '../shared/sensitivity';
 import { IS_MOCK } from './config';
 import { assertWithinRoot, outputPathFor } from './security/path-sandbox';
 import type { AuthManager } from './auth/auth-manager';
@@ -118,6 +119,18 @@ export function registerIpc(ctx: IpcContext): void {
   ipcMain.handle(IPC.workspaceCheckPath, (_event, filePath: string) => ctx.folders.check(filePath));
   ipcMain.handle(IPC.workspaceListFolder, (_event, folder: string) => ctx.folders.listFolder(folder));
   ipcMain.handle(IPC.workspaceReadText, (_event, filePath: string) => ctx.folders.readTextFile(filePath));
+  // 上传前密级安检：只记录命中类型与数量，不写原始敏感值。
+  ipcMain.handle(IPC.workspaceInspectUpload, (_event, input: { name?: string; text?: string }) => {
+    const result = inspectUpload({
+      name: typeof input?.name === 'string' ? input.name : '',
+      text: typeof input?.text === 'string' ? input.text.slice(0, 2_000_000) : undefined
+    });
+    ctx.bugs.addBreadcrumb(
+      'sensitivity',
+      result.level === 'block' ? 'upload blocked' : result.level === 'warn' ? 'upload warned' : 'upload inspected'
+    );
+    return result;
+  });
   ipcMain.handle(IPC.workspaceSingleAuth, async (_event, filePath: string) => {
     const allowed = await ctx.folders.requestSingle(ctx.getWindow(), filePath);
     if (allowed) ctx.bugs.addBreadcrumb('workspace', 'single-path authorization granted');

@@ -65,6 +65,10 @@ export interface AppConfig {
   difyBaseUrl: string | null;
   difyApiKey: string | null;
   teamsConfigured: boolean;
+  /** 托管策略握手：为 true 时，含锁定字段的公司策略要求客户端已加载同版本 */
+  policyHandshakeRequired: boolean;
+  /** 桩查重（Dify 未配置）时是否仍请用户确认查重口径；默认 true，避免把桩结果当定性证据 */
+  clarifyOnStubMatch: boolean;
   localToolTimeoutMs: number;
   repoRoot: string;
   schemaSqlPath: string;
@@ -148,6 +152,8 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     difyBaseUrl: env.DIFY_BASE_URL?.trim() || null,
     difyApiKey: env.DIFY_API_KEY?.trim() || null,
     teamsConfigured: Boolean(env.TEAMS_BOT_APP_ID?.trim()),
+    policyHandshakeRequired: bool(env.POLICY_HANDSHAKE_REQUIRED),
+    clarifyOnStubMatch: bool(env.CLARIFY_ON_STUB_MATCH, true),
     localToolTimeoutMs: num(env.LOCAL_TOOL_TIMEOUT_MS, 3000),
     repoRoot,
     schemaSqlPath: path.resolve(

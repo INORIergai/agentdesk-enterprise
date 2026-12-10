@@ -50,24 +50,32 @@
 | GET `/market/skills` | `SkillSummary[]` |
 | POST `/employees` / PUT `/employees/:id` | Studio 保存草稿，服务端按 `specs/schemas/role-manifest.schema.json`（ajv）校验 |
 | POST `/employees/:id/submit` | 提交审核，生成 `asset_reviews` |
-| POST `/tasks` | `{employeeKey,inputFiles:[{name,path,text?}],prompt,context?,mode?:'ask'|'auto'|'full',workspace?}` → `TaskSummary`；签发 Mandate（HMAC-SHA256），异步启动执行。`text` 为可选内联文本：桌面端不在线或 `local_tool_call` 超时时作为兜底，事件标注 `simulated`。`context` 承载工作台级 agent.md / Skills / 插件 / 自建技能 / 工作目录与自主度，只进入 LLM 提示词，不进入对话气泡。`workspace` 为沙箱目录，读写限制在其内（写操作只落 `_agent_output/`）。`mode=ask` 时先挂起任务，交人确认执行计划后再按 SOP 执行；任何模式都不能绕过高风险审批。 |
+| POST `/tasks` | `{employeeKey,inputFiles:[{name,path,text?}],prompt,context?,mode?:'ask'|'auto'|'full',workspace?}` → `TaskSummary`；签发 Mandate（HMAC-SHA256），异步启动执行。`text` 为可选内联文本：桌面端不在线或 `local_tool_call` 超时时作为兜底，事件标注 `simulated`。`context` 承载工作台级 agent.md / Skills / 插件 / 自建技能 / 工作目录与自主度，只进入 LLM 提示词，不进入对话气泡。`workspace` 为沙箱目录，读写限制在其内（写操作只落 `_agent_output/`）。`mode=ask` 时先挂起任务，交人确认执行计划后再按 SOP 执行；任何模式都不能绕过高风险审批。`policyVersion` 为客户端已加载的托管策略版本：开启 `POLICY_HANDSHAKE_REQUIRED` 且公司策略含 `locked_fields` 时，缺失或落后将被拒（`POLICY_NOT_LOADED` / `POLICY_STALE`）。 |
 | GET `/tasks` / GET `/tasks/:id` | `TaskSummary[]` / `TaskDetail`（`TaskDetail.messages` 为当前有效轮次消息） |
+| POST `/tasks/:id/elicitation/:elicitationId/answer` | `{value?,text?}` → `{task,messages}`；回答澄清追问：**不新增轮次**，把口径写回本轮 `input_json.clarificationAnswer` 后从同一轮续跑；非等待态返回 `TASK_NOT_WAITING_INPUT` |
 | POST `/tasks/:id/messages` | `{content?,inputFiles?,mode?:'followup'|'edit'|'regenerate'}` → `{task,messages}`；任务内多轮，追加新轮次并重跑同一条 Mandate/SOP/审批边界。不提供自由聊天。 |
-| GET `/tasks/:id/stream` | SSE `StreamEvent`，`id:`=seqNo，支持 `Last-Event-ID`；`task_started` 映射为 `{type:'turn',turn}`，`step` 携带 `turn` |
+| GET `/tasks/:id/stream` | SSE `StreamEvent`，`id:`=seqNo，支持 `Last-Event-ID`；`task_started` 映射为 `{type:'turn',turn}`，`step` 携带 `turn`；`{type:'elicitation',elicitation}` 为澄清追问（见下「澄清追问」） |
 | POST `/tasks/:id/cancel` | 取消 |
 | GET `/approvals?status=PENDING` | 当前用户待审批 |
-| POST `/approvals/:id/decide` | `{decision,comment,version}`，`version` 乐观锁，冲突 409；通过后校验 Mandate → `RESUMING` → 完成 |
+| POST `/approvals/:id/decide` | `{decision,comment,version}`，`version` 乐观锁，冲突 409；通过后校验 Mandate → `RESUMING` → 完成。驳回时自动写 `eval_samples`（`human_verdict='rejected'`，dataset 取 `manifest.eval.golden_dataset_id`）并记 `observe_feedback(source='approval_reject')`，采样失败不影响驳回 |
 | POST `/tasks/:id/observe` | `{verdict:'accepted'|'corrected'|'rejected',correction?,deliverableId?,stepRef?}` → 写 `eval_samples`（含 `deliverable_id`/`step_skill`/`employee_version`）与 `observe_feedback` 事件 |
 | GET `/usage/stats` | 个人使用统计（热力图 + 趋势） |
 | GET `/connectors` | 只读连接器列表；仅返回管理员对全员开放的连接器，关闭后桌面端 `+` 菜单不再出现 |
 | GET `/plugins` | `PluginSummary[]`；只返回管理员已对全员开放的插件，桌面端 `+` 菜单据此展示 |
+
+## 上传前密级安检（桌面主进程，v1.7）
+- IPC：`workspace:inspect-upload`（`{name,text?}` → `{allowed,level,reason,hits}`），只经 `contextBridge` 白名单暴露，渲染层无法绕过。
+- 阻断：文件名或正文出现「绝密 / 机密 / 密级：/ 商业秘密 / CONFIDENTIAL / TOP SECRET」，或正文含校验合法的 18 位身份证号。
+- 告警（仍可上传）：「秘密」字样、`INTERNAL ONLY`、手机号、银行卡号。
+- 隐私：`hits` 只记录「类型×数量」，提示语与本地日志都不出现原始敏感值。
+- 已知边界：只做文本扫描；Office/PDF 等二进制正文无法在此解析，仅按文件名判定，正文需接入企业文档解析服务。
 
 ## WebSocket
 - `/ws/client?token=` 桌面端：`ServerToClientWs` / `ClientToServerWs`，30s 心跳，90s 无心跳置 offline。
 - `/ws/admin?token=` 管理端：`AdminWsEvent`。
 
 ## 任务执行引擎（SF/DX 课题初审员）
-状态机 `CREATED → RUNNING → SUSPENDED_WAITING_APPROVAL → RESUMING → COMPLETED/REJECTED/FAILED`。
+状态机 `CREATED → RUNNING →（澄清挂起 SUSPENDED_WAITING_INPUT ⇄ RUNNING）→ SUSPENDED_WAITING_APPROVAL → RESUMING → COMPLETED/REJECTED/FAILED`。
 按 manifest.process 依次执行 4 个 Skill：
 1. `local-doc-extract@1.1.0`：经 WS `local_tool_call` 让桌面端 Local MCP Host 读取授权目录文件（桌面端未在线时，服务端用任务附带的文本内容兜底，事件标注 `simulated`）。
 2. `sfdx-duplicate-and-align@1.0.2`：调用 Dify 连接器（未配置→内置桩，`mock:true`）。
@@ -82,3 +90,11 @@
 - `mode=edit` / `mode=regenerate`：追加一轮并替代上一轮的全部消息与交付物，避免同一轮事件在重放时混在一起。
 - 每轮重新执行同一 Mandate、SOP、预算与审批边界；高风险动作仍需人工审批，不做自由聊天。
 - 每次追加都会产生新的 `task_started` 事件（`payload.turn`），客户端据此把步骤/交付物归属到轮次，并用 `Last-Event-ID` 续传，避免旧终态事件中断新一轮。
+
+## 澄清追问（MCP Elicitation，v1.7）
+- 共享契约：`ElicitationDto`（`kind: 'single'|'multi'|'form'`，含 `options`/`fields`/`allowOther`/`source`），SSE 新增 `{type:'elicitation', elicitation}`，事件类型 `elicitation_requested` / `elicitation_answered`。
+- 触发口径（确定性，`lib/elicitation.ts`）：历史查重最高相似度落在灰区（60%–90%），或前两名差距 < 5 个百分点且最高 ≥ 60%；此时引擎写 `SUSPENDED_WAITING_INPUT` 并挂起决策卡。若查重连接器未配置（内置桩）且最高重合度 ≥ 15%，同样请用户确认口径（`CLARIFY_ON_STUB_MATCH`，默认开）——桩结果不应被当作定性证据。
+- 应答：`POST /tasks/:id/elicitation/:id/answer` 把 `{value,text}` 写进本轮 `input_json.clarificationAnswer`，清掉 `suspend_checkpoint.awaitingInput`，状态回到 `CREATED` 后从同一轮续跑——不新增轮次、不换 prompt。
+- 可追溯：问题、理由与前 3 条候选持久化在 `input_json.clarificationAsked`；SSE 重放与 `GET /tasks/:id` 的审计流都能重建“尚未回答的问题”，客户端重启后决策卡不丢。
+- 与高风险审批的区别：不写 `approvals`、不产生不可逆动作、不占用 `approvals.version` 乐观锁；真正写回仍走 `SUSPENDED_WAITING_APPROVAL`。
+- 策略握手：`POLICY_HANDSHAKE_REQUIRED=true` 且公司策略含 `locked_fields` 时，`POST /tasks` 必须带上不低于当前版本的 `policyVersion`，否则 `POLICY_NOT_LOADED` / `POLICY_STALE`；默认关闭以兼容 POC 期旧客户端。

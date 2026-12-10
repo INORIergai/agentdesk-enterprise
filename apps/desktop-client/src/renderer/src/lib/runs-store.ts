@@ -3,13 +3,22 @@ import type {
   AppendTaskMessageInput,
   ApprovalDto,
   Deliverable,
+  ElicitationDto,
   RoleManifest,
   SessionEventDto,
   StreamEvent,
   TaskMessage,
   TaskMessageMode,
 } from '@agentdesk/shared-types';
-import { appendTaskMessage, createTask, decideApproval, getTask, observe, streamTask } from './backend';
+import {
+  answerElicitation as answerElicitationApi,
+  appendTaskMessage,
+  createTask,
+  decideApproval,
+  getTask,
+  observe,
+  streamTask,
+} from './backend';
 import { buildSopSteps, mergeStepEvent } from './sop';
 import type { FeedbackVerdict, StepState } from '../components/workbench-parts';
 import type { WorkbenchConfig } from './workbench-store';
@@ -34,6 +43,8 @@ export interface RunState {
   steps: StepState[];
   deliverables: Deliverable[];
   approval: ApprovalDto | null;
+  /** MCP Elicitation：工具在歧义处暂停，等待一次结构化输入（非高风险审批） */
+  elicitation: ElicitationDto | null;
   resolved: ResolvedDecision | null;
   events: SessionEventDto[];
   running: boolean;
@@ -58,6 +69,8 @@ export interface StartArgs {
   manifest?: RoleManifest;
   /** 已加载插件的展示名，用于把能力包写进任务上下文 */
   pluginNames?: string[];
+  /** 客户端已加载的托管策略版本（握手校验用） */
+  policyVersion?: number;
 }
 
 const controllers = new Map<string, AbortController>();
@@ -108,6 +121,12 @@ interface RunsStore {
     mode?: TaskMessageMode,
   ) => Promise<void>;
   load: (taskId: string) => Promise<void>;
+  /** 应答 MCP Elicitation：把口径写回本轮后从同一轮继续执行（不新增轮次） */
+  answerElicitation: (
+    taskId: string,
+    elicitationId: string,
+    input: { value?: string; text?: string },
+  ) => Promise<void>;
   stop: (taskId: string) => void;
   decide: (taskId: string, decision: 'approved' | 'rejected', comment: string) => Promise<void>;
   feedback: (
@@ -133,7 +152,8 @@ export const useRunsStore = create<RunsStore>((set, get) => {
   function handleEvent(taskId: string, ev: StreamEvent, ac: AbortController): void {
     patch(taskId, (r) => ({ lastSeq: Math.max(r.lastSeq, ev.seqNo) }));
     if (ev.type === 'turn') {
-      patch(taskId, { turn: ev.turn, status: 'RUNNING' });
+      // 新一轮开始：上一轮的澄清追问自然失效。
+      patch(taskId, { turn: ev.turn, status: 'RUNNING', elicitation: null });
     } else if (ev.type === 'step') {
       patch(taskId, (r) => ({ steps: mergeStepEvent(r.steps, { ...ev, turn: ev.turn ?? r.turn }) }));
     } else if (ev.type === 'deliverable') {
@@ -150,6 +170,9 @@ export const useRunsStore = create<RunsStore>((set, get) => {
           ? { approval: ev.approval, status: 'SUSPENDED_WAITING_APPROVAL', running: false }
           : { approval: null },
       );
+    } else if (ev.type === 'elicitation') {
+      // 澄清追问不是高风险审批：不写 approval，也不改任务状态，只挂一张待应答卡。
+      patch(taskId, { elicitation: ev.elicitation, running: false });
     } else if (ev.type === 'status') {
       patch(taskId, { status: ev.status });
       if (isTerminal(ev.status)) ac.abort();
@@ -196,6 +219,7 @@ export const useRunsStore = create<RunsStore>((set, get) => {
         context,
         mode: args.config.mode ?? 'auto',
         workspace: args.config.workspaceDir,
+        policyVersion: args.policyVersion,
       });
       const id = task.id;
       const startedAt = new Date().toISOString();
@@ -209,6 +233,7 @@ export const useRunsStore = create<RunsStore>((set, get) => {
             steps: buildSopSteps(args.manifest).map((st) => ({ ...st, turn: 1 })),
             deliverables: [],
             approval: null,
+            elicitation: null,
             resolved: null,
             events: [],
             running: true,
@@ -254,6 +279,7 @@ export const useRunsStore = create<RunsStore>((set, get) => {
         steps: current.steps.filter((s) => keepTurn(s.turn)),
         deliverables: current.deliverables.filter((d) => keepTurn(d.turn)),
         approval: null,
+        elicitation: null,
         resolved: null,
         error: undefined,
         status: res.task.status,
@@ -286,6 +312,19 @@ export const useRunsStore = create<RunsStore>((set, get) => {
           }
         }
         const currentTurn = (d.messages ?? []).reduce((max, m) => Math.max(max, m.turnNo), 1);
+        const replaySeq = Math.max(
+          get().runs[taskId]?.lastSeq ?? 0,
+          (d.events ?? []).reduce((max, e) => Math.max(max, e.seqNo), 0),
+        );
+        // 澄清追问：从审计事件重建「尚未回答的问题」，否则重启客户端后决策卡会消失。
+        let pendingElicitation: ElicitationDto | null = null;
+        for (const ev of d.events ?? []) {
+          if (ev.eventType === 'elicitation_requested') {
+            pendingElicitation = ((ev.payload as Record<string, unknown>).elicitation as ElicitationDto) ?? null;
+          } else if (ev.eventType === 'elicitation_answered' || ev.eventType === 'task_started') {
+            pendingElicitation = null;
+          }
+        }
         set((s) => {
           const cur = s.runs[taskId];
           // 服务端事件是已发生步骤的权威来源；本地预置的 SOP 预览只在还没有任何事件时保留。
@@ -304,6 +343,7 @@ export const useRunsStore = create<RunsStore>((set, get) => {
             steps,
             deliverables,
             approval: d.pendingApproval ?? null,
+            elicitation: (d.events ?? []).length ? pendingElicitation : (cur?.elicitation ?? null),
             resolved: cur?.resolved ?? null,
             events: d.events ?? [],
             running: cur?.running ?? false,
@@ -313,19 +353,37 @@ export const useRunsStore = create<RunsStore>((set, get) => {
               '',
             startedAt: d.createdAt,
             error: cur?.error,
-            lastSeq: Math.max(
-              cur?.lastSeq ?? 0,
-              (d.events ?? []).reduce((max, e) => Math.max(max, e.seqNo), 0),
-            ),
+            lastSeq: replaySeq,
             turn: currentTurn,
             messages,
             feedbacks: cur?.feedbacks ?? {},
           };
           return { runs: { ...s.runs, [taskId]: next } };
         });
+        // 断点续传：仍处于执行/等待态的会话重新接上 SSE，从已收到的最大 seqNo 续拉，
+        // 避免“关掉客户端再打开后任务停在半路、界面不再更新”。
+        if (
+          ['CREATED', 'RUNNING', 'RESUMING', 'SUSPENDED_WAITING_INPUT'].includes(d.status) &&
+          !controllers.has(taskId)
+        ) {
+          void attachStream(taskId, replaySeq);
+        }
       } catch {
         /* 任务可能已不存在，静默 */
       }
+    },
+
+    async answerElicitation(taskId, elicitationId, input) {
+      const r = get().runs[taskId];
+      if (!r?.elicitation) return;
+      try {
+        await answerElicitationApi(taskId, elicitationId, input);
+      } catch (err) {
+        patch(taskId, { error: (err as Error).message || '应答失败' });
+        return;
+      }
+      patch(taskId, { elicitation: null, running: true, approval: null, resolved: null, error: undefined });
+      void attachStream(taskId, get().runs[taskId]?.lastSeq ?? 0);
     },
 
     stop(taskId) {

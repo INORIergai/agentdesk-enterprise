@@ -79,4 +79,25 @@ export async function runAppendOnlyMigrations(pool: DbPool): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_task_messages_live
       ON task_messages(task_id, created_at) WHERE superseded_by IS NULL
   `);
+
+  // v1.7：澄清追问成为一等状态（SUSPENDED_WAITING_INPUT）与独立事件类型。
+  // 约束名由 PostgreSQL 按 table_column_check 规则自动生成；先 DROP IF EXISTS 保证重复执行安全。
+  await pool.query('ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_status_check');
+  await pool.query(`
+    ALTER TABLE tasks ADD CONSTRAINT tasks_status_check CHECK (status IN (
+      'CREATED', 'RUNNING', 'SUSPENDED_WAITING_APPROVAL', 'SUSPENDED_WAITING_INPUT',
+      'RESUMING', 'COMPLETED', 'FAILED', 'REJECTED', 'CANCELLED'
+    ))
+  `);
+  await pool.query(
+    'ALTER TABLE session_events DROP CONSTRAINT IF EXISTS session_events_event_type_check',
+  );
+  await pool.query(`
+    ALTER TABLE session_events ADD CONSTRAINT session_events_event_type_check CHECK (event_type IN (
+      'task_started', 'skill_invoked', 'tool_called',
+      'guard_blocked', 'approval_requested', 'approval_decided',
+      'observe_feedback', 'task_completed', 'error',
+      'elicitation_requested', 'elicitation_answered'
+    ))
+  `);
 }

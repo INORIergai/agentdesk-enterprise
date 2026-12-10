@@ -9,6 +9,7 @@ import { makeAuthGuard } from '../http/authGuard.js';
 import {
   approvalDecisionSchema,
   bugReportSchema,
+  elicitationAnswerSchema,
   employeeSaveSchema,
   observeSchema,
   parseWith,
@@ -187,6 +188,22 @@ export async function registerClientRoutes(app: FastifyInstance, ctx: AppContext
     const body = parseWith(taskMessageSchema, request.body);
     return reply.status(201).send(await ctx.tasks.appendMessage(request.user!, id, body, request.ip));
   });
+
+  /**
+   * 回答澄清追问：与 /messages 不同，这里不新增轮次，
+   * 只把口径写回本轮并从同一轮继续执行。
+   */
+  app.post(
+    '/api/tasks/:id/elicitation/:elicitationId/answer',
+    { preHandler: [auth] },
+    async (request, reply) => {
+      const { id, elicitationId } = request.params as { id: string; elicitationId: string };
+      const body = parseWith(elicitationAnswerSchema, request.body);
+      return reply.send(
+        await ctx.tasks.answerElicitation(request.user!, id, elicitationId, body, request.ip),
+      );
+    },
+  );
 
   app.post('/api/tasks/:id/cancel', { preHandler: [auth] }, async (request, reply) => {
     const { id } = request.params as { id: string };

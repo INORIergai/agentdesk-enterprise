@@ -5,6 +5,7 @@ import type {
   ApprovalDto,
   CreateTaskInput,
   Deliverable,
+  ElicitationDto,
   Evidence,
   MandateScope,
   RoleManifest,
@@ -23,6 +24,14 @@ import { hasRole } from '../lib/jwt.js';
 import { checkBudget, checkHighRisk, checkLoop, checkToolAllowed } from '../lib/guard.js';
 import { mandateIsActive, signMandate, verifyMandateSignature } from '../lib/mandate.js';
 import { checkRoi } from '../lib/roi.js';
+import {
+  decideDuplicateClarification,
+  clarificationContext,
+  type ClarifyPlan,
+  type DuplicateCandidate,
+} from '../lib/elicitation.js';
+import { checkPolicyFreshness } from '../lib/policyGate.js';
+import { buildRejectionSample } from '../lib/evalSample.js';
 import { appendSessionEvent, toSessionEventDto, toStreamEvent, type SessionEventRow } from '../db/events.js';
 import { withTransaction, type DbPool } from '../db/pool.js';
 import { writeAudit } from '../db/audit.js';
@@ -70,6 +79,17 @@ interface TaskRow {
     mode?: TaskMode;
     workspace?: string;
     planApproved?: boolean;
+    /** 本轮挂起的澄清追问（持久化，重启后可重放） */
+    clarificationAsked?: {
+      id: string;
+      at: string;
+      question: string;
+      reason: string;
+      skillRef: string;
+      candidates: DuplicateCandidate[];
+    };
+    /** 用户已给出的澄清口径；存在即表示本轮不再追问 */
+    clarificationAnswer?: { value?: string; text?: string; at: string; elicitationId: string };
   };
   suspend_checkpoint: Record<string, unknown> | null;
   deliverables_json: Deliverable[];
@@ -261,6 +281,19 @@ export class TaskEngine {
 
     const manifest = employee.manifest_json;
     const effective = await this.policyService.getEffective(user.departmentId);
+    // 托管策略握手：公司策略含锁定字段时，客户端必须已加载不低于该版本，否则拒绝派发。
+    const policyGate = checkPolicyFreshness({
+      required: this.config.policyHandshakeRequired,
+      effectiveVersion: effective.version,
+      lockedFields: effective.lockedFields,
+      clientVersion: input.policyVersion ?? null,
+    });
+    if (!policyGate.ok) {
+      throw conflict(policyGate.code, policyGate.reason, {
+        effectiveVersion: effective.version,
+        clientVersion: input.policyVersion ?? null,
+      });
+    }
     const taskId = randomUUID();
     const mandateId = randomUUID();
     const expiresAt = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString();
@@ -392,6 +425,9 @@ export class TaskEngine {
     if (task.status === 'SUSPENDED_WAITING_APPROVAL' || task.status === 'RESUMING') {
       throw conflict('TASK_WAITING_APPROVAL', '任务正在等待审批，请先处理审批后再继续');
     }
+    if (task.status === 'SUSPENDED_WAITING_INPUT') {
+      throw conflict('TASK_WAITING_INPUT', '任务正在等待澄清回答，请先在决策卡中回答');
+    }
     if (task.status === 'CREATED' || task.status === 'RUNNING' || this.running.has(taskId)) {
       throw conflict('TASK_RUNNING', '任务正在执行，请等待本轮结束后再继续');
     }
@@ -481,6 +517,73 @@ export class TaskEngine {
     return { task: mapTaskSummary(fresh), messages: await this.listMessages(taskId) };
   }
 
+  /**
+   * 回答澄清追问：不新增会话轮次、不换 prompt，只把口径写回本轮 input_json，
+   * 清掉挂起标记后从同一轮继续执行。这样 SOP / 预算 / 审批边界完全不变。
+   */
+  async answerElicitation(
+    user: UserProfile,
+    taskId: string,
+    elicitationId: string,
+    input: { value?: string; text?: string },
+    ip?: string,
+  ): Promise<AppendTaskMessageResult> {
+    const task = await this.loadTask(taskId);
+    this.assertAccess(user, task);
+    const asked = task.input_json.clarificationAsked;
+    if (!asked || asked.id !== elicitationId) {
+      throw notFound('澄清问题不存在或已失效');
+    }
+    if (task.status !== 'SUSPENDED_WAITING_INPUT') {
+      throw conflict('TASK_NOT_WAITING_INPUT', '任务不在等待澄清状态', { status: task.status });
+    }
+    const value = (input.value ?? '').trim();
+    const text = (input.text ?? '').trim();
+    if (!value && !text) throw badRequest('ANSWER_REQUIRED', '至少提供 value 或 text');
+    const at = new Date().toISOString();
+    const inputJson = {
+      ...task.input_json,
+      clarificationAnswer: { value: value || undefined, text: text || undefined, at, elicitationId },
+    };
+    await this.pool.query(
+      `UPDATE tasks SET status='CREATED', input_json=$2, suspend_checkpoint=$3 WHERE id=$1`,
+      [
+        taskId,
+        JSON.stringify(inputJson),
+        JSON.stringify({ ...(task.suspend_checkpoint ?? {}), awaitingInput: null }),
+      ],
+    );
+    await this.emitEvent(task, {
+      eventType: 'elicitation_answered',
+      actorType: 'user',
+      actorId: user.id,
+      skillRef: asked.skillRef,
+      payload: {
+        elicitationId,
+        value: value || null,
+        answer: text,
+        reason: asked.reason,
+      },
+    });
+    await writeAudit(this.pool, {
+      actorId: user.id,
+      actorName: user.name,
+      action: 'task.elicitation.answer',
+      targetType: 'task',
+      targetId: taskId,
+      riskLevel: 'low',
+      detail: { elicitationId, value: value || null, hasText: Boolean(text) },
+      ipAddress: ip,
+    });
+    setImmediate(() => {
+      void this.runTask(taskId).catch((err) => {
+        this.log.error({ taskId, error: (err as Error).message }, 'task resume after clarification failed');
+      });
+    });
+    const fresh = await this.loadTask(taskId);
+    return { task: mapTaskSummary(fresh), messages: await this.listMessages(taskId) };
+  }
+
   private async listMessages(taskId: string): Promise<TaskMessage[]> {
     const res = await this.pool.query<TaskMessageRow>(
       `SELECT id, task_id, turn_no, role, content, input_files, superseded_by, created_at
@@ -530,7 +633,7 @@ export class TaskEngine {
     }
     const res = await this.pool.query<TaskRow>(
       `UPDATE tasks SET status='CANCELLED', completed_at=NOW()
-       WHERE id=$1 AND status IN ('CREATED','RUNNING','SUSPENDED_WAITING_APPROVAL','RESUMING')
+       WHERE id=$1 AND status IN ('CREATED','RUNNING','SUSPENDED_WAITING_APPROVAL','SUSPENDED_WAITING_INPUT','RESUMING')
        RETURNING *`,
       [id],
     );
@@ -748,6 +851,56 @@ export class TaskEngine {
         });
       });
     } else {
+      // 评测飞轮：审批驳回是带人工标注的负样本，直接沉淀进黄金评测集候选池。
+      // 采样失败不能影响驳回本身，因此独立 try/catch。
+      let rejectionSampleId: string | null = null;
+      try {
+        const sample = buildRejectionSample({
+          taskId: task.id,
+          employeeKey: task.employee_key,
+          employeeVersion: task.employee_version,
+          manifest: task.manifest_json,
+          inputSnapshot: (task.input_json ?? {}) as Record<string, unknown>,
+          deliverables: (task.deliverables_json ?? []) as Deliverable[],
+          comment: input.comment ?? '',
+          reviewerId: user.id,
+        });
+        const inserted = await this.pool.query<{ id: string }>(
+          `INSERT INTO eval_samples
+             (dataset_id, ai_employee_key, source_task_id, input_snapshot, agent_output,
+              human_verdict, human_correction, deliverable_id, step_skill, employee_version, reviewer_id)
+           VALUES ($1,$2,$3,$4,$5,'rejected',$6,NULL,NULL,$7,$8)
+           RETURNING id`,
+          [
+            sample.datasetId,
+            sample.employeeKey,
+            sample.taskId,
+            JSON.stringify(sample.inputSnapshot),
+            JSON.stringify(sample.agentOutput),
+            JSON.stringify(sample.humanCorrection),
+            sample.employeeVersion,
+            sample.reviewerId,
+          ],
+        );
+        rejectionSampleId = inserted.rows[0]?.id ?? null;
+      } catch (err) {
+        this.log.warn(
+          { taskId: task.id, error: (err as Error).message },
+          'failed to record rejection sample',
+        );
+      }
+      await this.emitEvent(task, {
+        eventType: 'observe_feedback',
+        actorType: 'user',
+        actorId: user.id,
+        payload: {
+          verdict: 'rejected',
+          source: 'approval_reject',
+          approvalId,
+          sampleId: rejectionSampleId,
+          hasComment: Boolean(input.comment?.trim()),
+        },
+      });
       await this.emitEvent(task, {
         eventType: 'task_completed',
         actorType: 'system',
@@ -821,6 +974,7 @@ export class TaskEngine {
         workbenchContext: [
           task.input_json.context ?? '',
           task.input_json.workspace ? `工作目录（沙箱，读写限制在此目录内）：${task.input_json.workspace}` : '',
+          clarificationContext(task.input_json.clarificationAnswer ?? null),
         ]
           .filter(Boolean)
           .join('\n\n'),
@@ -929,6 +1083,18 @@ export class TaskEngine {
               evidence: duplicateEvidence,
             },
           });
+
+          // 澄清门：查重落在灰区、或前两名过于接近时，不替业务拍板“是否重复立项”。
+          // 判定是确定性的（只看分数），因此可审计、可回归，不依赖 LLM 自由发挥。
+          const candidates = (duplicateResult.matches ?? []) as DuplicateCandidate[];
+          const clarify = decideDuplicateClarification(candidates, {
+            alreadyAnswered: Boolean(ctx.task.input_json.clarificationAnswer),
+            stubUnverified: this.config.clarifyOnStubMatch && duplicateResult.mock,
+          });
+          if (clarify.needed && clarify.elicitation) {
+            await this.suspendForClarification(ctx, step.skill, clarify, candidates);
+            return;
+          }
         } else if (skillKey === 'sfdx-roi-sanity-check') {
           roiResult = checkRoi(`${ctx.task.input_json.prompt ?? ''}\n${ctx.extractedText}`);
           const roiBasis = [
@@ -1185,6 +1351,60 @@ export class TaskEngine {
       [task.mandate_id],
     );
     return res.rows[0]?.signature ?? null;
+  }
+
+  /**
+   * 挂起一次澄清追问：写状态 + 持久化问题与候选，再发事件。
+   * 与审批挂起不同，这里不写 approvals、不产生不可逆动作，也不调用外部系统。
+   */
+  private async suspendForClarification(
+    ctx: RunContext,
+    skillRef: string,
+    plan: ClarifyPlan,
+    candidates: DuplicateCandidate[],
+  ): Promise<void> {
+    const spec = plan.elicitation!;
+    const elicitation: ElicitationDto = {
+      id: randomUUID(),
+      taskId: ctx.task.id,
+      kind: spec.kind,
+      title: spec.title,
+      prompt: spec.prompt,
+      source: spec.source,
+      options: spec.options,
+      allowOther: spec.allowOther,
+      createdAt: new Date().toISOString(),
+    };
+    const inputJson = {
+      ...ctx.task.input_json,
+      clarificationAsked: {
+        id: elicitation.id,
+        at: elicitation.createdAt,
+        question: elicitation.prompt,
+        reason: plan.reason,
+        skillRef,
+        candidates: candidates.slice(0, 3),
+      },
+    };
+    await this.pool.query(
+      `UPDATE tasks
+         SET status='SUSPENDED_WAITING_INPUT', suspend_checkpoint=$2, input_json=$3
+       WHERE id=$1`,
+      [
+        ctx.task.id,
+        JSON.stringify({
+          ...(ctx.task.suspend_checkpoint ?? {}),
+          awaitingInput: { id: elicitation.id, skillRef, reason: plan.reason },
+        }),
+        JSON.stringify(inputJson),
+      ],
+    );
+    await this.emitEvent(ctx.task, {
+      eventType: 'elicitation_requested',
+      actorType: 'agent',
+      skillRef,
+      payload: { elicitation, reason: plan.reason },
+    });
   }
 
   private async suspendForApproval(

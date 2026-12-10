@@ -106,6 +106,8 @@ export async function createTask(input: {
   context?: string;
   mode?: 'ask' | 'auto' | 'full';
   workspace?: string;
+  /** 客户端已加载的托管策略版本；控制面开启握手校验时用于比对 */
+  policyVersion?: number;
 }): Promise<TaskSummary> {
   if (isMock()) return mockBackend.createTask(input);
   return http('/api/tasks', { method: 'POST', body: JSON.stringify(input) });
@@ -124,6 +126,21 @@ export async function getTask(id: string): Promise<TaskDetail> {
 export async function cancelTask(id: string): Promise<TaskSummary> {
   if (isMock()) return mockBackend.cancelTask(id);
   return http(`/api/tasks/${id}/cancel`, { method: 'POST' });
+}
+
+/** 回答澄清追问：不新增轮次，只把口径写回本轮后从同一轮继续执行。 */
+export async function answerElicitation(
+  id: string,
+  elicitationId: string,
+  input: { value?: string; text?: string },
+): Promise<AppendTaskMessageResult> {
+  if (isMock()) {
+    return mockBackend.appendTaskMessage(id, { content: input.text ?? input.value ?? '' });
+  }
+  return http(`/api/tasks/${id}/elicitation/${encodeURIComponent(elicitationId)}/answer`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
 }
 
 /** 任务内多轮：追加追问 / 编辑上一条 / 重新生成。 */
