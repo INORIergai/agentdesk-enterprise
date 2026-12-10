@@ -15,6 +15,7 @@ import { BugService } from './services/bugService.js';
 import { AssetService } from './services/assetService.js';
 import { OtaService } from './services/otaService.js';
 import { TaskEngine } from './services/taskEngine.js';
+import { AgentRuntimeService } from './services/agentRuntimeService.js';
 import { StatsService } from './services/statsService.js';
 import { EvalService } from './services/evalService.js';
 import { SettingsService } from './services/settingsService.js';
@@ -23,6 +24,7 @@ import { WsGateway } from './services/wsGateway.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerAdminRoutes } from './routes/admin.js';
 import { registerClientRoutes } from './routes/client.js';
+import { isOriginAllowed } from './lib/cors.js';
 import { registerOtaRoutes } from './routes/ota.js';
 import type { AppContext } from './context.js';
 
@@ -95,19 +97,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
 
   await app.register(cors, {
     origin(origin, cb) {
-      // Same-origin / non-browser clients send no Origin header.
-      if (!origin) return cb(null, true);
-      // 打包桌面端可能从 file:// 加载（Origin 为字面量 "null"），也可能从自定义
-      // app:// 协议加载（Origin 为 app://agentdesk）。两者都要放行，否则渲染层
-      // 带 Authorization 头的请求会在预检阶段被浏览器拦截，服务端看不到任何 GET。
-      // CORS 不是鉴权边界（所有请求仍需 Bearer JWT）。
-      if (origin === 'null' || origin === 'app://agentdesk') return cb(null, true);
-      // 开发模式放行 Vite 渲染层；生产环境仍只认显式配置的 CORS_ORIGINS。
-      if (config.nodeEnv !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)) {
-        return cb(null, true);
-      }
-      if (config.corsOrigins.length === 0) return cb(null, false);
-      cb(null, config.corsOrigins.includes(origin));
+      // 放行策略集中在 lib/cors.ts：SSE 直写响应头时复用同一份判定。
+      cb(null, isOriginAllowed(origin, config));
     },
     credentials: false,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -133,6 +124,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   const assets = new AssetService(pool, config);
   const ota = new OtaService(pool, config);
   const tasks = new TaskEngine(pool, config, policies, app.log);
+  const agentRuntime = new AgentRuntimeService(pool);
+  tasks.setAgentRuntime(agentRuntime);
   const stats = new StatsService(pool, config);
   const evals = new EvalService(pool);
   const plugins = new PluginService(pool);
@@ -160,6 +153,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     assets,
     ota,
     tasks,
+    agentRuntime,
     stats,
     evals,
     settings,

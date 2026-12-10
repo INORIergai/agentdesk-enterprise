@@ -20,6 +20,7 @@ import {
   streamTask,
 } from './backend';
 import { buildSopSteps, mergeStepEvent } from './sop';
+import { isWaitingForHuman } from './run-insights';
 import type { FeedbackVerdict, StepState } from '../components/workbench-parts';
 import type { WorkbenchConfig } from './workbench-store';
 import { customSkillContext } from './skill-store';
@@ -79,6 +80,15 @@ const streamSeq = new Map<string, number>();
 
 function isTerminal(status: string): boolean {
   return status === 'COMPLETED' || status === 'FAILED' || status === 'REJECTED' || status === 'CANCELLED';
+}
+
+/** 把 fetch 层的 TypeError 折成可读提示：浏览器只会说 Failed to fetch，员工看不懂。 */
+function describeError(err: unknown, fallback: string): string {
+  const msg = err instanceof Error ? err.message : '';
+  if ((err instanceof TypeError && /fetch/i.test(msg)) || /failed to fetch/i.test(msg)) {
+    return '与控制面的连接被中断（跨域/网络/控制面未启动），请刷新后重试';
+  }
+  return msg || fallback;
 }
 
 function payloadText(e: SessionEventDto): string {
@@ -186,7 +196,10 @@ export const useRunsStore = create<RunsStore>((set, get) => {
     const ac = new AbortController();
     controllers.set(taskId, ac);
     const lastEventId = afterSeq ?? get().runs[taskId]?.lastSeq ?? 0;
-    patch(taskId, { running: true });
+    // 等待人工介入的任务（澄清/审批）虽然会重连 SSE，但并没有在执行，
+    // 不能把 running 置 true——否则决策卡会被锁成不可点。
+    const waiting = isWaitingForHuman(get().runs[taskId]?.status);
+    patch(taskId, { running: !waiting });
     try {
       await streamTask(
         taskId,
@@ -196,7 +209,7 @@ export const useRunsStore = create<RunsStore>((set, get) => {
       );
     } catch (err) {
       if ((err as Error).name !== 'AbortError') {
-        patch(taskId, { error: (err as Error).message || '任务执行失败' });
+        patch(taskId, { error: describeError(err, '任务执行失败') });
       }
     } finally {
       if (streamSeq.get(taskId) !== gen) return;
@@ -379,7 +392,7 @@ export const useRunsStore = create<RunsStore>((set, get) => {
       try {
         await answerElicitationApi(taskId, elicitationId, input);
       } catch (err) {
-        patch(taskId, { error: (err as Error).message || '应答失败' });
+        patch(taskId, { error: describeError(err, '应答失败') });
         return;
       }
       patch(taskId, { elicitation: null, running: true, approval: null, resolved: null, error: undefined });

@@ -115,6 +115,13 @@ export function summarizeTrail(steps: readonly StepState[]): TrailSummary {
   };
 }
 
+/** 等待人工介入的状态：任务没有在跑，UI 不能把卡片/输入框锁成“执行中”。 */
+export const WAITING_STATUSES = ['SUSPENDED_WAITING_INPUT', 'SUSPENDED_WAITING_APPROVAL'] as const;
+
+export function isWaitingForHuman(status?: string | null): boolean {
+  return Boolean(status) && (WAITING_STATUSES as readonly string[]).includes(status as string);
+}
+
 export interface BudgetUsage {
   usedCny: number;
   capCny: number;

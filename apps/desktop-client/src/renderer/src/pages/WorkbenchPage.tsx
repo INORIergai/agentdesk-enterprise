@@ -70,7 +70,7 @@ import { buildSopSteps } from '../lib/sop';
 import { isTerminalStatus, statusLabel, statusTone } from '../lib/task-status';
 import { createSkill, deleteSkill, loadSkills, type LocalSkill } from '../lib/skill-store';
 import { togglePluginSelection } from '../lib/capability-pack';
-import { backgroundRuns, budgetUsage, runLimits } from '../lib/run-insights';
+import { backgroundRuns, budgetUsage, isWaitingForHuman, runLimits } from '../lib/run-insights';
 import { useAppStore } from '../store';
 
 interface AttachedFile {
@@ -545,6 +545,15 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
   const status = run?.status ?? '';
   const messages = run?.messages ?? [];
   const hasConversation = messages.length > 0;
+  // 上下文额度：按字符估算 token（中文约 1 字 ≈ 1.5 token 的保守估计），对比常见 128k 窗口。
+  const ctxChars = messages.reduce(
+    (n, m) =>
+      n +
+      m.content.length +
+      (m.inputFiles?.reduce((s, file) => s + (file.text?.length ?? 0), 0) ?? 0),
+    0,
+  );
+  const ctxTokens = Math.ceil(ctxChars / 1.5);
   const canContinue = Boolean(
     activeSessionId && run && isTerminalStatus(status) && !running && !approval && !run.elicitation,
   );
@@ -907,7 +916,7 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
               {run?.elicitation ? (
                 <ElicitationCard
                   elicitation={run.elicitation}
-                  busy={running}
+                  busy={running && !isWaitingForHuman(status)}
                   onAnswer={(answer) =>
                     activeSessionId &&
                     void useRunsStore.getState().answerElicitation(
@@ -1164,6 +1173,9 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
                 ? '按 Enter 发送 · 工作目录内的读写都受沙箱限制'
                 : '开始前请先选择工作目录（沙箱）'}
             {progress ? ` · 本轮 ${progress}%` : ''}
+            {activeSessionId && ctxTokens
+              ? ` · 上下文 ≈ ${(ctxTokens / 1000).toFixed(1)}k / 128k`
+              : ''}
           </p>
         </div>
         </div>

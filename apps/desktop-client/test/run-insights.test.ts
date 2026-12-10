@@ -5,6 +5,7 @@ import {
   budgetUsage,
   formatCny,
   formatDuration,
+  isWaitingForHuman,
   manifestBoundaryRows,
   policyHeadline,
   policyRows,
@@ -119,6 +120,16 @@ describe('run-insights · policy provenance', () => {
     expect(policyHeadline(policy).label).toBe('策略 v7 · 1 项锁定');
     expect(policyHeadline(null).hasPolicy).toBe(false);
     expect(policyRows(null)).toEqual([]);
+  });
+});
+
+describe('run-insights · waiting states', () => {
+  it('never treats a suspended-for-human task as running', () => {
+    expect(isWaitingForHuman('SUSPENDED_WAITING_INPUT')).toBe(true);
+    expect(isWaitingForHuman('SUSPENDED_WAITING_APPROVAL')).toBe(true);
+    expect(isWaitingForHuman('RUNNING')).toBe(false);
+    expect(isWaitingForHuman(null)).toBe(false);
+    expect(isWaitingForHuman(undefined)).toBe(false);
   });
 });
 

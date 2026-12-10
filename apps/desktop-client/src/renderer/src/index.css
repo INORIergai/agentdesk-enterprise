@@ -5235,4 +5235,114 @@ body::after {
   min-width: 0;
 }
 
+/* ---------- 审批卡按钮：hover 不能被 .btn:hover 的浅色背景覆盖（白底白字） ---------- */
+.btn.btn-success {
+  background: linear-gradient(135deg, #047857, #10b981 55%, #2dd4bf);
+  border-color: transparent;
+  color: #fff;
+}
+.btn.btn-success:hover {
+  background: linear-gradient(135deg, #036b4f, #0ea371 55%, #22bba5);
+  border-color: transparent;
+  color: #fff;
+  filter: brightness(1.04);
+}
+.btn.btn-success:disabled {
+  color: #fff;
+  opacity: 0.5;
+}
+.btn.btn-danger-soft:hover {
+  background: var(--danger-soft);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: var(--danger);
+}
+/* ---------- 左侧栏：账号菜单 + 通知弹层 ---------- */
+.rail-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+.rail-pop {
+  position: fixed;
+  left: 80px;
+  top: 52px;
+  z-index: 41;
+  width: 260px;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 8px;
+  border-radius: 14px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  box-shadow: 0 26px 60px -30px rgba(12, 30, 58, 0.5), var(--shadow-sm);
+}
+.rail-pop-h {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px 8px;
+  font-size: 13px;
+  font-weight: 650;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+}
+.rail-pop-h span {
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.rail-sec {
+  padding: 8px 8px 4px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+.rail-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  text-align: left;
+}
+.rail-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.rail-item-col {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+}
+.rail-item-title {
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+.rail-item-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+.rail-sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--border);
+}
+.rail-empty {
+  padding: 10px 8px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.rail-dot {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 2px var(--bg-rail);
+}
+
 

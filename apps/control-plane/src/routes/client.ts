@@ -4,10 +4,13 @@ import type {
   StreamEvent,
   Visibility,
 } from '@agentdesk/shared-types';
-import { badRequest } from '../lib/errors.js';
+import { badRequest, notFound } from '../lib/errors.js';
+import { isOriginAllowed } from '../lib/cors.js';
+import { writeAudit } from '../db/audit.js';
 import { makeAuthGuard } from '../http/authGuard.js';
 import {
   approvalDecisionSchema,
+  approverSettingSchema,
   bugReportSchema,
   elicitationAnswerSchema,
   employeeSaveSchema,
@@ -19,6 +22,42 @@ import {
 import type { AppContext } from '../context.js';
 
 const VISIBILITIES: Visibility[] = ['private', 'department', 'company'];
+
+/** 审批人设置：当前值 + 可选候选人（同部门同事 + 平台管理员，排除自己）。 */
+async function approverPayload(ctx: AppContext, userId: string, departmentId: string) {
+  const self = await ctx.pool.query<{ approver_id: string | null; approver_name: string | null }>(
+    `SELECT a.approver_id, b.name AS approver_name
+       FROM accounts a LEFT JOIN accounts b ON b.id = a.approver_id
+      WHERE a.id=$1`,
+    [userId],
+  );
+  const candidates = await ctx.pool.query<{
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    department_name: string;
+  }>(
+    `SELECT a.id, a.name, a.email, a.role, d.name AS department_name
+       FROM accounts a JOIN departments d ON d.id = a.department_id
+      WHERE a.status='active' AND a.id <> $1
+        AND (a.department_id = $2 OR a.role = 'platform_admin')
+      ORDER BY CASE a.role WHEN 'dept_admin' THEN 0 WHEN 'platform_admin' THEN 1 ELSE 2 END, a.name
+      LIMIT 100`,
+    [userId, departmentId],
+  );
+  return {
+    approverId: self.rows[0]?.approver_id ?? null,
+    approverName: self.rows[0]?.approver_name ?? null,
+    candidates: candidates.rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      email: r.email,
+      role: r.role,
+      departmentName: r.department_name,
+    })),
+  };
+}
 
 function parseScope(value: string | undefined): Visibility | undefined {
   if (!value) return undefined;
@@ -61,6 +100,36 @@ export async function registerClientRoutes(app: FastifyInstance, ctx: AppContext
         channel: q.channel === 'beta' ? 'beta' : 'stable',
       }),
     );
+  });
+
+  // ---- 审批人：选择权归员工自己（管理端可代设） ----
+  app.get('/api/client/approver', { preHandler: [auth] }, async (request, reply) => {
+    return reply.send(await approverPayload(ctx, request.user!.id, request.user!.departmentId));
+  });
+
+  app.put('/api/client/approver', { preHandler: [auth] }, async (request, reply) => {
+    const body = parseWith(approverSettingSchema, request.body);
+    if (body.approverId) {
+      const candidate = await ctx.pool.query("SELECT 1 FROM accounts WHERE id=$1 AND status='active'", [
+        body.approverId,
+      ]);
+      if (!candidate.rows[0]) throw notFound('审批人不存在或已停用');
+    }
+    await ctx.pool.query('UPDATE accounts SET approver_id=$2 WHERE id=$1', [
+      request.user!.id,
+      body.approverId,
+    ]);
+    await writeAudit(ctx.pool, {
+      actorId: request.user!.id,
+      actorName: request.user!.name,
+      action: 'account.approver.self',
+      targetType: 'account',
+      targetId: request.user!.id,
+      riskLevel: 'low',
+      detail: { approverId: body.approverId },
+      ipAddress: request.ip,
+    });
+    return reply.send(await approverPayload(ctx, request.user!.id, request.user!.departmentId));
   });
 
   app.get('/api/client/notices/pending', { preHandler: [auth] }, async (request, reply) => {
@@ -146,12 +215,18 @@ export async function registerClientRoutes(app: FastifyInstance, ctx: AppContext
     const lastRaw = Array.isArray(headerLast) ? headerLast[0] : headerLast ?? queryLast ?? '0';
     const last = Math.max(0, Number(lastRaw) || 0);
 
+    // reply.hijack() 之后 Fastify 的响应管线（含 @fastify/cors 注入的响应头）被绕过，
+    // 渲染层跨域订阅 SSE 时会拿到没有 Access-Control-Allow-Origin 的响应，
+    // 浏览器直接报 TypeError: Failed to fetch。这里按同一份策略自己补头。
+    const origin = request.headers.origin;
+    const allowOrigin = origin && isOriginAllowed(origin, ctx.config) ? origin : null;
     reply.hijack();
     reply.raw.writeHead(200, {
       'content-type': 'text/event-stream; charset=utf-8',
       'cache-control': 'no-cache, no-transform',
       connection: 'keep-alive',
       'x-accel-buffering': 'no',
+      ...(allowOrigin ? { 'access-control-allow-origin': allowOrigin, vary: 'Origin' } : {}),
     });
     let lastSent = last;
     const writeEvent = (event: StreamEvent) => {
