@@ -194,6 +194,22 @@ export interface AssetReview {
   reviewComment: string | null;
   createdAt: string;
 }
+/** 插件：一组技能与连接器的打包，由管理员决定是否对全员开放。 */
+export interface PluginSummary {
+  pluginKey: string;
+  name: string;
+  description: string;
+  category: string;
+  /** 插件包含的技能（skillKey） */
+  skillKeys: string[];
+  /** 插件依赖的连接器（toolKey） */
+  connectorKeys: string[];
+  /** 管理员是否对全员开启（默认开启） */
+  enabledForAll: boolean;
+  /** 对当前用户是否可用 */
+  enabled: boolean;
+}
+
 export interface McpToolRecord {
   id: string;
   toolKey: string;
@@ -206,6 +222,11 @@ export interface McpToolRecord {
   mock?: boolean;
 }
 
+/** 连接器 + 管理员「对全员开放」状态（默认开启）。 */
+export interface ConnectorSummary extends McpToolRecord {
+  enabledForAll: boolean;
+}
+
 // ---------- 任务 / 审批 / 事件 ----------
 /** POST /api/tasks 的输入文件；text 为桌面端离线/超时时的内联文本兜底 */
 export interface TaskInputFile {
@@ -213,12 +234,19 @@ export interface TaskInputFile {
   path: string;
   text?: string;
 }
+/** 任务自主度：询问=先确认计划再执行；自主=常规步骤直接执行；完全=沙箱内不再逐步询问（高风险仍需审批） */
+export type TaskMode = 'ask' | 'auto' | 'full';
+
 export interface CreateTaskInput {
   employeeKey: string;
   inputFiles: TaskInputFile[];
   prompt: string;
   /** 工作台级 agent.md / Skills / 预算约束；与用户消息分开保存，避免污染会话气泡 */
   context?: string;
+  /** 本次任务的自主度；缺省 auto */
+  mode?: TaskMode;
+  /** 工作目录（沙箱）：任务只能在该目录内读写 */
+  workspace?: string;
 }
 export type TaskStatus =
   | 'CREATED'

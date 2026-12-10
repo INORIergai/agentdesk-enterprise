@@ -18,6 +18,7 @@ import { TaskEngine } from './services/taskEngine.js';
 import { StatsService } from './services/statsService.js';
 import { EvalService } from './services/evalService.js';
 import { SettingsService } from './services/settingsService.js';
+import { PluginService } from './services/pluginService.js';
 import { WsGateway } from './services/wsGateway.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerAdminRoutes } from './routes/admin.js';
@@ -134,6 +135,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   const tasks = new TaskEngine(pool, config, policies, app.log);
   const stats = new StatsService(pool, config);
   const evals = new EvalService(pool);
+  const plugins = new PluginService(pool);
   tasks.setSettings(settings);
   const ws = new WsGateway(config, pool, auth, policies, app.log);
 
@@ -161,6 +163,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     stats,
     evals,
     settings,
+    plugins,
     ws,
   };
 

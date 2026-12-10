@@ -116,6 +116,8 @@ export function registerIpc(ctx: IpcContext): void {
     ctx.folders.revoke(folder);
   });
   ipcMain.handle(IPC.workspaceCheckPath, (_event, filePath: string) => ctx.folders.check(filePath));
+  ipcMain.handle(IPC.workspaceListFolder, (_event, folder: string) => ctx.folders.listFolder(folder));
+  ipcMain.handle(IPC.workspaceReadText, (_event, filePath: string) => ctx.folders.readTextFile(filePath));
   ipcMain.handle(IPC.workspaceSingleAuth, async (_event, filePath: string) => {
     const allowed = await ctx.folders.requestSingle(ctx.getWindow(), filePath);
     if (allowed) ctx.bugs.addBreadcrumb('workspace', 'single-path authorization granted');

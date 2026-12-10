@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   BarChart3,
+  Blocks,
   Bug,
   Cpu,
   FileCheck2,
@@ -40,6 +41,7 @@ const NAV_ITEMS = [
   { id: 'model', path: '/model', label: '模型网关配置', icon: Cpu },
   { id: 'audit', path: '/audit', label: '全局审计日志', icon: ScrollText },
   { id: 'connectors', path: '/connectors', label: '连接器状态', icon: PlugZap },
+  { id: 'plugins', path: '/plugins', label: '插件授权', icon: Blocks },
 ] as const;
 
 const ROLE_LABEL: Record<string, string> = {

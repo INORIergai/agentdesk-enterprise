@@ -6,6 +6,7 @@ import type {
   ApprovalDto,
   Deliverable,
   McpToolRecord,
+  PluginSummary,
   RoleManifest,
   SessionEventDto,
   SkillSummary,
@@ -126,6 +127,59 @@ const CONNECTORS: McpToolRecord[] = [
   { id: 'c5', toolKey: 'litellm-gateway', name: 'LiteLLM 统一网关', transportType: 'cloud_http', riskLevel: 'medium', status: 'active', endpointOrCmd: 'https://litellm.corp.internal/v1' },
 ];
 
+const PLUGINS: PluginSummary[] = [
+  {
+    pluginKey: 'doc-suite',
+    name: '文档处理套件',
+    description: '授权目录内的 Word/PDF/文本解析、结构化抽取与 Markdown 导出。',
+    category: '文档',
+    skillKeys: ['local-doc-extract'],
+    connectorKeys: ['mcp:local-filesystem:readonly'],
+    enabledForAll: true,
+    enabled: true,
+  },
+  {
+    pluginKey: 'dx-review-suite',
+    name: '课题评审套件',
+    description: '历史查重、ROI 确定性校验与结构化初审意见书生成。',
+    category: '评审',
+    skillKeys: ['sfdx-duplicate-and-align', 'sfdx-roi-sanity-check', 'sfdx-review-report-gen'],
+    connectorKeys: ['mcp:dify-workflow:sfdx-kb-search'],
+    enabledForAll: true,
+    enabled: true,
+  },
+  {
+    pluginKey: 'contract-suite',
+    name: '合同风控套件',
+    description: '模板对照、偏离条款标注与风险等级建议。',
+    category: '法务',
+    skillKeys: ['local-doc-extract', 'sfdx-review-report-gen'],
+    connectorKeys: ['mcp:dify-workflow:contract-kb'],
+    enabledForAll: true,
+    enabled: true,
+  },
+  {
+    pluginKey: 'meeting-suite',
+    name: '会议协同套件',
+    description: '会议材料解析、结构化纪要与行动项清单。',
+    category: '协同',
+    skillKeys: ['local-doc-extract'],
+    connectorKeys: [],
+    enabledForAll: true,
+    enabled: true,
+  },
+  {
+    pluginKey: 'knowledge-suite',
+    name: '知识检索套件',
+    description: '内网资料查重、相似度比对与引用溯源。',
+    category: '知识',
+    skillKeys: ['sfdx-duplicate-and-align'],
+    connectorKeys: ['mcp:dify-workflow:sfdx-kb-search', 'mcp:local-filesystem:readonly'],
+    enabledForAll: true,
+    enabled: true,
+  },
+];
+
 interface MockTask extends TaskSummary {
   inputFiles: TaskInputFile[];
   deliverables: Deliverable[];
@@ -133,6 +187,11 @@ interface MockTask extends TaskSummary {
   messages: TaskMessage[];
   /** 演示模式也保留事件流，便于多轮重放与历史会话恢复步骤 */
   streamEvents: StreamEvent[];
+  /** 任务级自主度与工作目录（沙箱） */
+  mode?: 'ask' | 'auto' | 'full';
+  workspace?: string;
+  /** 询问模式下「先审计划」的进度 */
+  planState?: 'pending' | 'approved' | 'rejected';
 }
 
 /** 把演示事件映射成持久化事件 DTO，使 getTask 与真实控制面结构一致。 */
@@ -298,10 +357,16 @@ export const mockBackend = {
   async listConnectors(): Promise<McpToolRecord[]> {
     return CONNECTORS;
   },
+  async listPlugins(): Promise<PluginSummary[]> {
+    // 与真实控制面一致：只返回管理员已对全员开放的插件。
+    return PLUGINS.filter((p) => p.enabledForAll);
+  },
   async createTask(input: {
     employeeKey: string;
     inputFiles: Array<{ name: string; path: string; text?: string }>;
     prompt: string;
+    mode?: 'ask' | 'auto' | 'full';
+    workspace?: string;
   }): Promise<TaskSummary> {
     seq += 1;
     const emp = EMPLOYEES.find((e) => e.employeeKey === input.employeeKey) ?? EMPLOYEES[0]!;
@@ -316,6 +381,8 @@ export const mockBackend = {
       totalCostCny: 0,
       createdAt: nowIso(),
       completedAt: null,
+      mode: input.mode ?? 'auto',
+      workspace: input.workspace ?? '',
       inputFiles: input.inputFiles,
       deliverables: [],
       pendingApproval: null,
@@ -398,6 +465,21 @@ export const mockBackend = {
   async decideApproval(id: string, decision: 'approved' | 'rejected'): Promise<ApprovalDto> {
     for (const t of tasks.values()) {
       if (t.pendingApproval && t.pendingApproval.id === id) {
+        const isPlan = Boolean((t.pendingApproval.actionPayload as Record<string, unknown>).plan);
+        const a = t.pendingApproval;
+        if (isPlan) {
+          // 询问模式的计划确认：通过后继续执行，不结束任务。
+          a.status = decision === 'approved' ? 'APPROVED' : 'REJECTED';
+          t.pendingApproval = null;
+          t.planState = decision === 'approved' ? 'approved' : 'rejected';
+          t.status = decision === 'approved' ? 'RUNNING' : 'REJECTED';
+          if (decision === 'rejected') t.completedAt = nowIso();
+          t.streamEvents.push(
+            { type: 'approval', seqNo: t.streamEvents.length + 1, approval: { ...a } },
+            { type: 'status', seqNo: t.streamEvents.length + 2, status: t.status },
+          );
+          return a;
+        }
         t.pendingApproval.status = decision === 'approved' ? 'APPROVED' : 'REJECTED';
         t.status = decision === 'approved' ? 'COMPLETED' : 'REJECTED';
         t.completedAt = nowIso();
@@ -412,7 +494,6 @@ export const mockBackend = {
               : '本轮审批未通过。可以修改要求后重新执行。',
           createdAt: nowIso(),
         });
-        const a = t.pendingApproval;
         t.pendingApproval = null;
         // 与真实控制面一致：审批决策也写入事件流，多轮重放时不会残留 PENDING。
         t.streamEvents.push(
@@ -451,6 +532,44 @@ export const mockBackend = {
     t.status = 'RUNNING';
     const turnNo = Math.max(1, ...t.messages.filter((m) => m.role === 'user').map((m) => m.turnNo));
     await emit({ type: 'turn', turn: turnNo });
+
+    // 询问模式：先把执行计划交给人确认，通过后继续；拒绝则终止本轮。
+    if (t.mode === 'ask' && t.planState !== 'approved') {
+      const planApproval: ApprovalDto = {
+        id: `mock-plan-${t.id}-${turnNo}`,
+        taskId: t.id,
+        actionName: '确认执行计划（询问模式）',
+        actionPayload: {
+          targetSystem: '任务执行计划',
+          mode: 'ask',
+          plan: true,
+          summary: [
+            '1. 读取工作目录内的输入材料',
+            '2. 按岗位 SOP 执行查重 / 校验',
+            '3. 生成结构化交付物',
+            '4. 高风险写回前再次审批',
+          ].join('\n'),
+        },
+        riskLevel: 'medium',
+        status: 'PENDING',
+        version: 1,
+        targetSystem: '任务执行计划',
+        expiresAt: new Date(Date.now() + 86400_000).toISOString(),
+        decisionComment: null,
+      };
+      t.pendingApproval = planApproval;
+      t.planState = 'pending';
+      t.status = 'SUSPENDED_WAITING_APPROVAL';
+      await emit({ type: 'approval', approval: planApproval });
+      while (t.planState === 'pending') {
+        if (signal.aborted) throw new DOMException('aborted', 'AbortError');
+        await sleep(300);
+      }
+      if (t.planState === 'rejected') return;
+      t.status = 'RUNNING';
+      await emit({ type: 'status', status: 'RUNNING' });
+    }
+
     const citations = (t.inputFiles ?? []).map((f, i) => ({
       marker: `[${i + 1}]`,
       file: f.name,

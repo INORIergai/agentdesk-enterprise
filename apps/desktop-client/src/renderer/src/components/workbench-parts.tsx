@@ -299,21 +299,36 @@ export function ApprovalCard({
     );
   }
 
+  const payload = (approval.actionPayload ?? {}) as Record<string, unknown>;
+  const isPlan = payload.plan === true;
+  const planText = typeof payload.summary === 'string' ? payload.summary : '';
+
   return (
     <div className="approval-card mt-4">
       <div className="flex items-center gap-2.5 mb-2">
         <ShieldAlert size={17} style={{ color: 'var(--warning)' }} />
-        <strong className="text-[15px] font-semibold">需要人工审批</strong>
-        <Pill tone="warning">{approval.riskLevel === 'high' ? '高风险' : '中风险'}</Pill>
+        <strong className="text-[15px] font-semibold">{isPlan ? '确认执行计划' : '需要人工审批'}</strong>
+        <Pill tone="warning">{isPlan ? '询问模式' : approval.riskLevel === 'high' ? '高风险' : '中风险'}</Pill>
         <span className="muted text-[12px] ml-auto">审批单 v{approval.version}</span>
       </div>
       <div className="text-[13.5px] secondary">
-        拟执行动作：<strong style={{ color: 'var(--text-primary)' }}>{approval.actionName}</strong>
+        {isPlan ? '计划：' : '拟执行动作：'}
+        <strong style={{ color: 'var(--text-primary)' }}>{approval.actionName}</strong>
       </div>
       <div className="text-[12px] muted mt-1">目标系统：{approval.targetSystem}</div>
+      {isPlan && planText ? <pre className="approval-plan">{planText}</pre> : null}
       <p className="text-[12px] muted mt-1.5 leading-relaxed">
-        该动作命中 Manifest 的高风险边界，任务已挂起（<span className="mono">SUSPENDED_WAITING_APPROVAL</span>
-        ），不会继续写入。批准后从检查点恢复并回写，驳回则终止并保留交付物。
+        {isPlan ? (
+          <>
+            这是询问模式下的执行计划，任务已挂起（<span className="mono">SUSPENDED_WAITING_APPROVAL</span>
+            ），尚未开始执行。确认后按 SOP 推进；其中任何高风险写回仍会再次单独审批，驳回则终止并保留已有交付物。
+          </>
+        ) : (
+          <>
+            该动作命中 Manifest 的高风险边界，任务已挂起（<span className="mono">SUSPENDED_WAITING_APPROVAL</span>
+            ），不会继续写入。批准后从检查点恢复并回写，驳回则终止并保留交付物。
+          </>
+        )}
       </p>
       <textarea
         className="input mt-3 h-16 resize-none"
@@ -324,7 +339,7 @@ export function ApprovalCard({
       />
       <div className="mt-3 flex items-center gap-2.5">
         <Button variant="success" disabled={busy} onClick={() => onDecide('approved', comment)}>
-          <Check size={14} /> 批准并继续
+          <Check size={14} /> {isPlan ? '确认计划并执行' : '批准并继续'}
         </Button>
         <Button variant="danger-soft" disabled={busy} onClick={() => onDecide('rejected', comment)}>
           驳回

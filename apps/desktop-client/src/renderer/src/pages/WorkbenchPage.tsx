@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { Deliverable } from '@agentdesk/shared-types';
 import {
@@ -7,6 +7,7 @@ import {
   Command as CommandIcon,
   FileText,
   Layers,
+  PanelLeftOpen,
   Paperclip,
   Pencil,
   Plus,
@@ -22,13 +23,16 @@ import {
   listApprovals,
   listConnectors,
   listEmployees,
+  listPlugins,
   listSkills,
   listTasks,
 } from '../lib/backend';
 import { Button, Pill, Spinner, cn } from '../components/ui';
 import { ApprovalCard, StepCard, type FeedbackVerdict } from '../components/workbench-parts';
 import { WorkbenchSidebar } from '../components/WorkbenchSidebar';
-import { ComposerPlus } from '../components/ComposerPlus';
+import { ComposerPlus, type SpaceEntry } from '../components/ComposerPlus';
+import { ModePicker, WorkspacePicker, type AgentMode } from '../components/ComposerPickers';
+import { SkillManagerDialog } from '../components/SkillManagerDialog';
 import { RightPanel, type RightTab } from '../components/RightPanel';
 import { CommandPalette, type Command } from '../components/CommandPalette';
 import { BluejayMark } from '../components/BluejayMark';
@@ -56,6 +60,8 @@ import {
 import { useRun, useRunsStore } from '../lib/runs-store';
 import { buildSopSteps } from '../lib/sop';
 import { isTerminalStatus, statusLabel, statusTone } from '../lib/task-status';
+import { createSkill, deleteSkill, loadSkills, type LocalSkill } from '../lib/skill-store';
+import { togglePluginSelection } from '../lib/capability-pack';
 
 interface AttachedFile {
   name: string;
@@ -73,6 +79,7 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
   const employeesQ = useQuery({ queryKey: ['employees'], queryFn: () => listEmployees() });
   const skillsQ = useQuery({ queryKey: ['skills'], queryFn: listSkills });
   const connectorsQ = useQuery({ queryKey: ['connectors'], queryFn: listConnectors });
+  const pluginsQ = useQuery({ queryKey: ['plugins'], queryFn: listPlugins });
   const tasksQ = useQuery({ queryKey: ['tasks'], queryFn: listTasks, refetchInterval: 5000 });
   const approvalsQ = useQuery({ queryKey: ['approvals'], queryFn: () => listApprovals(), refetchInterval: 5000 });
 
@@ -87,6 +94,10 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
   const [editingTurn, setEditingTurn] = useState(false);
+  const [customSkills, setCustomSkills] = useState<LocalSkill[]>(() => loadSkills());
+  const [folders, setFolders] = useState<string[]>([]);
+  const [skillDialogOpen, setSkillDialogOpen] = useState(false);
+  const [skillCreating, setSkillCreating] = useState(false);
 
   const fileInput = useRef<HTMLInputElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -94,6 +105,7 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
   const employees = employeesQ.data ?? [];
   const skills = skillsQ.data ?? [];
   const connectors = connectorsQ.data ?? [];
+  const plugins = pluginsQ.data ?? [];
   const tasks = tasksQ.data ?? [];
   const workbench = findWorkbench(wbState, wbState.activeWorkbenchId) ?? wbState.workbenches[0]!;
   const run = useRun(activeSessionId);
@@ -154,6 +166,18 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
     applyAgentTheme(effectiveKey ?? null);
   }, [effectiveKey]);
   useEffect(() => () => applyAgentTheme(null), []);
+
+  const refreshFolders = useCallback(async () => {
+    try {
+      setFolders(await window.agentAPI.workspace.getAuthorizedFolders());
+    } catch {
+      /* 目录读取失败不阻塞对话 */
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshFolders();
+  }, [refreshFolders]);
 
   // 选中历史会话时按需加载详情到 runs store。
   useEffect(() => {
@@ -273,6 +297,81 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
     });
   }
 
+  function setMode(mode: AgentMode) {
+    updateCfg({ mode });
+    showToast(
+      mode === 'ask' ? '已切换到询问模式：执行前先确认计划' : mode === 'full' ? '已切换到完全模式：尽量减少打断' : '已切换到自主模式',
+    );
+  }
+
+  /** 加载插件 = 启用其技能；关闭时只移除没有其他已加载插件依赖的技能。 */
+  function togglePlugin(key: string) {
+    const plugin = plugins.find((p) => p.pluginKey === key);
+    if (!plugin) return;
+    const on = (workbench.config.pluginKeys ?? []).includes(key);
+    const next = togglePluginSelection(
+      plugins,
+      {
+        pluginKeys: workbench.config.pluginKeys ?? [],
+        skillKeys: workbench.config.skillKeys,
+      },
+      key,
+    );
+    updateCfg(next);
+    showToast(on ? `已关闭插件：${plugin.name}` : `已加载插件：${plugin.name}`);
+  }
+
+  function toggleCustomSkill(key: string) {
+    const loaded = workbench.config.customSkillKeys ?? [];
+    updateCfg({
+      customSkillKeys: loaded.includes(key) ? loaded.filter((k) => k !== key) : [...loaded, key],
+    });
+  }
+
+  function createCustomSkill(input: { name: string; description: string; instructions: string }) {
+    const skill = createSkill(input);
+    setCustomSkills(loadSkills());
+    updateCfg({ customSkillKeys: [...(workbench.config.customSkillKeys ?? []), skill.key] });
+    showToast(`已创建并加载技能：${skill.name}`);
+  }
+
+  function deleteCustomSkill(key: string) {
+    deleteSkill(key);
+    setCustomSkills(loadSkills());
+    updateCfg({ customSkillKeys: (workbench.config.customSkillKeys ?? []).filter((k) => k !== key) });
+  }
+
+  async function chooseWorkspace() {
+    try {
+      const picked = await window.agentAPI.workspace.selectFolder();
+      if (!picked) return;
+      updateCfg({ workspaceDir: picked });
+      await refreshFolders();
+      showToast(`工作目录（沙箱）：${picked}`);
+    } catch (err) {
+      showToast((err as Error).message || '选择工作目录失败');
+    }
+  }
+
+  const listSpaceFiles = useCallback(async (folder: string): Promise<SpaceEntry[]> => {
+    return window.agentAPI.workspace.listFolder(folder);
+  }, []);
+
+  async function addSpaceFile(entry: SpaceEntry) {
+    let text: string | undefined;
+    try {
+      text = await window.agentAPI.workspace.readTextFile(entry.path);
+    } catch {
+      text = undefined;
+    }
+    setFiles((prev) => [...prev, { name: entry.name, path: entry.path, text }]);
+    showToast(text ? `已添加 ${entry.name}` : `已添加 ${entry.name}（仅路径引用）`);
+  }
+
+  function insertGoal(text: string) {
+    setDraft((d) => (d.trim() ? `${d.trim()}\n\n${text}` : text));
+  }
+
   async function send() {
     const text = draft.trim();
     if (!text && files.length === 0) {
@@ -314,7 +413,14 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
       setPlusOpen(true);
       return;
     }
+    if (!workbench.config.workspaceDir) {
+      showToast('请先选择工作目录（沙箱），再开始任务');
+      return;
+    }
     const captured = files;
+    const pluginNames = plugins
+      .filter((p) => (workbench.config.pluginKeys ?? []).includes(p.pluginKey))
+      .map((p) => p.name);
     setDraft('');
     setFiles([]);
     try {
@@ -324,11 +430,14 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
         files: captured,
         config: workbench.config,
         manifest,
+        pluginNames,
       });
       if (id) {
         setWbState((prev) => addSession(prev, workbench.id, id));
         setActiveSessionId(id);
         setRightTab('timeline');
+        // 侧栏会话依赖任务列表；新建后立即刷新，避免几秒内显示“还没有会话”。
+        void tasksQ.refetch();
       }
     } catch (err) {
       setDraft(text);
@@ -454,6 +563,18 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
 
   return (
     <div className="wk">
+      {layout.railCollapsed ? (
+        <button
+          type="button"
+          className="wk-rail-open"
+          onClick={() => setLayout((l) => ({ ...l, railCollapsed: false }))}
+          title="展开左侧工作台"
+          aria-label="展开左侧工作台"
+        >
+          <PanelLeftOpen size={16} />
+        </button>
+      ) : (
+        <>
       <WorkbenchSidebar
         state={wbState}
         activeSessionId={activeSessionId}
@@ -475,6 +596,7 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
         onRenameSession={renameSessionTitle}
         onTogglePinSession={pinSession}
         onDeleteSession={deleteSession}
+        onCollapse={() => setLayout((l) => ({ ...l, railCollapsed: true }))}
       />
       <Splitter
         side="left"
@@ -483,6 +605,8 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
           setLayout((l) => ({ ...l, railW: clampWidth('left', l.railW + dx) }))
         }
       />
+        </>
+      )}
 
       <main className="chat-main">
         <header className="chat-top">
@@ -507,6 +631,10 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
                 {workbench.config.skillKeys.length
                   ? ` · ${workbench.config.skillKeys.length} Skills`
                   : ''}
+                {workbench.config.pluginKeys?.length ? ` · ${workbench.config.pluginKeys.length} 插件` : ''}
+                {workbench.config.workspaceDir
+                  ? ` · 📁 ${workbench.config.workspaceDir.split(/[\\/]/).filter(Boolean).at(-1) ?? ''}`
+                  : ' · 未选工作目录'}
               </p>
             </div>
           </div>
@@ -560,6 +688,7 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
           </div>
         ) : null}
 
+        <div className={cn('chat-body', !activeSessionId && 'is-centered')}>
         <div className="chat-scroll" ref={scrollRef}>
           {activeSessionId && !run ? <Spinner /> : null}
 
@@ -832,6 +961,15 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
               >
                 <Paperclip size={14} />
               </button>
+              <WorkspacePicker
+                value={workbench.config.workspaceDir}
+                folders={folders}
+                onChoose={chooseWorkspace}
+                onSelect={(folder) => updateCfg({ workspaceDir: folder })}
+                onClear={() => updateCfg({ workspaceDir: undefined })}
+                disabled={running}
+              />
+              <ModePicker value={workbench.config.mode ?? 'auto'} onChange={setMode} disabled={running} />
               <span className="composer-agent">
                 <span className="composer-agent-dot" style={{ background: 'var(--grad-accent)' }} />
                 {effectiveEmployee?.name ?? '未选择专家'}
@@ -866,9 +1004,17 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
                 <button
                   type="button"
                   className="composer-send"
-                  disabled={activeSessionId ? !canContinue : !effectiveKey}
+                  disabled={activeSessionId ? !canContinue : !effectiveKey || !workbench.config.workspaceDir}
                   onClick={() => void send()}
-                  title={editingTurn ? '重新执行' : canContinue ? '继续' : '发送'}
+                  title={
+                    editingTurn
+                      ? '重新执行'
+                      : canContinue
+                        ? '继续'
+                        : !workbench.config.workspaceDir && !activeSessionId
+                          ? '请先选择工作目录（沙箱）'
+                          : '发送'
+                  }
                   aria-label={editingTurn ? '重新执行' : canContinue ? '继续' : '发送'}
                 >
                   {editingTurn ? <Repeat size={15} /> : <ArrowUp size={16} />}
@@ -882,18 +1028,47 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
               employees={employees}
               skills={skills}
               connectors={connectors}
+              plugins={plugins}
+              customSkills={customSkills}
               employeeKey={effectiveKey}
               skillKeys={workbench.config.skillKeys}
+              pluginKeys={workbench.config.pluginKeys ?? []}
+              customSkillKeys={workbench.config.customSkillKeys ?? []}
               onPickEmployee={pickEmployee}
               onToggleSkill={toggleSkill}
+              onTogglePlugin={togglePlugin}
+              onToggleCustomSkill={toggleCustomSkill}
+              onAddFiles={() => fileInput.current?.click()}
+              folders={folders}
+              onListFiles={listSpaceFiles}
+              onAddSpaceFile={addSpaceFile}
+              onInsertGoal={insertGoal}
+              onOpenPlan={() => {
+                setRightTab('timeline');
+                setRightOpen(true);
+              }}
+              onSetAskMode={() => setMode('ask')}
+              onCreateSkill={() => {
+                setPlusOpen(false);
+                setSkillCreating(true);
+                setSkillDialogOpen(true);
+              }}
+              onManageSkills={() => {
+                setPlusOpen(false);
+                setSkillCreating(false);
+                setSkillDialogOpen(true);
+              }}
             />
           </div>
           <p className="composer-hint">
             {activeSessionId
               ? `同一任务内多轮 · 复用 ${effectiveEmployee?.name ?? '当前员工'} 的 SOP、审批与预算`
-              : `按 Enter 发送 · agent.md、Skills 与预算可在右侧「设定」中调整`}
+              : workbench.config.workspaceDir
+                ? '按 Enter 发送 · 工作目录内的读写都受沙箱限制'
+                : '开始前请先选择工作目录（沙箱）'}
             {progress ? ` · 本轮 ${progress}%` : ''}
           </p>
+        </div>
         </div>
       </main>
 
@@ -935,6 +1110,15 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
       ) : null}
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={commands} />
+
+      <SkillManagerDialog
+        open={skillDialogOpen}
+        skills={customSkills}
+        defaultCreating={skillCreating}
+        onClose={() => setSkillDialogOpen(false)}
+        onCreate={createCustomSkill}
+        onDelete={deleteCustomSkill}
+      />
 
       {toast ? (
         <div className="wb-toast anim-enter" role="status" aria-live="polite">

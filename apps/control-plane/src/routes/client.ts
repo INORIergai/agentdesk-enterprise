@@ -240,6 +240,16 @@ export async function registerClientRoutes(app: FastifyInstance, ctx: AppContext
   });
 
   app.get('/api/connectors', { preHandler: [auth] }, async (_request, reply) => {
-    return reply.send(await ctx.stats.connectors());
+    // 只暴露管理员对全员开放的连接器；关闭后客户端 + 菜单不再出现。
+    const [list, disabled] = await Promise.all([
+      ctx.stats.connectors(),
+      ctx.plugins.disabledConnectors(),
+    ]);
+    return reply.send(list.filter((c) => !disabled.has(c.toolKey)));
+  });
+
+  // 插件目录：仅返回管理员已对全员开放的插件（默认全开）。
+  app.get('/api/plugins', { preHandler: [auth] }, async (_request, reply) => {
+    return reply.send(await ctx.plugins.list());
   });
 }

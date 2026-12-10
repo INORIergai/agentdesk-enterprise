@@ -3,6 +3,7 @@ import type { TaskSummary } from '@agentdesk/shared-types';
 import {
   Check,
   ChevronDown,
+  PanelLeftClose,
   Pencil,
   Pin,
   PinOff,
@@ -17,10 +18,20 @@ import type { SessionMeta, Workbench, WorkbenchState } from '../lib/workbench-st
 import { sessionTitle } from '../lib/workbench-store';
 import { isActiveStatus, statusLabel, statusTone } from '../lib/task-status';
 
+const COLLAPSE_KEY = ['bluejay', 'workbench.collapsed', 'v1'].join('.');
+
+function loadCollapsed(): string[] {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(COLLAPSE_KEY) ?? '[]') as unknown;
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
- * 工作台导航：左侧列出所有工作台（即不同黑板），当前工作台展开其会话历史。
- * 交互对齐 Claude：顶部「新建工作台」，每个工作台下「新会话」+ 历史会话，
- * 支持会话搜索、重命名、置顶与从工作台移除。
+ * 工作台导航：左侧按项目分栏收纳会话，当前项目展开、其余可单独展开/收起；
+ * 整个左侧栏也能一键收纳。支持会话搜索、重命名、置顶与从工作台移除。
  */
 export function WorkbenchSidebar({
   state,
@@ -38,6 +49,7 @@ export function WorkbenchSidebar({
   onRenameSession,
   onTogglePinSession,
   onDeleteSession,
+  onCollapse,
 }: {
   state: WorkbenchState;
   activeSessionId: string | null;
@@ -46,6 +58,8 @@ export function WorkbenchSidebar({
   width?: number;
   brand?: string;
   brandSub?: string;
+  /** 收纳整个左侧工作台 */
+  onCollapse?: () => void;
   onSelectWorkbench: (id: string) => void;
   onNewWorkbench: () => void;
   onDeleteWorkbench: (id: string) => void;
@@ -60,6 +74,32 @@ export function WorkbenchSidebar({
   const [query, setQuery] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(loadCollapsed()));
+  /** 非当前项目的临时展开；不写入持久化，避免下次启动铺满会话列表 */
+  const [peeked, setPeeked] = useState<Set<string>>(new Set());
+
+  function toggleGroup(id: string, active: boolean) {
+    if (active) {
+      setCollapsed((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        try {
+          window.localStorage.setItem(COLLAPSE_KEY, JSON.stringify([...next]));
+        } catch {
+          /* 存储不可用时静默降级 */
+        }
+        return next;
+      });
+      return;
+    }
+    setPeeked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   // 「最近」：跨项目按创建时间倒序，和常规 Agent 客户端一样先给最近对话的入口。
   const recent = useMemo(() => {
@@ -117,6 +157,17 @@ export function WorkbenchSidebar({
             <div className="wk-brand-name">{brand}</div>
             {brandSub ? <div className="wk-brand-sub truncate">{brandSub}</div> : null}
           </div>
+          {onCollapse ? (
+            <button
+              type="button"
+              className="icon-btn sm wk-brand-collapse"
+              onClick={onCollapse}
+              title="收纳左侧工作台"
+              aria-label="收纳左侧工作台"
+            >
+              <PanelLeftClose size={14} />
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -162,6 +213,7 @@ export function WorkbenchSidebar({
       <div className="wk-wb-list">
         {state.workbenches.map((wb) => {
           const active = wb.id === state.activeWorkbenchId;
+          const open = active ? !collapsed.has(wb.id) : peeked.has(wb.id);
           const sessions = wb.sessionIds.map((id) => byId.get(id)).filter((t): t is TaskSummary => Boolean(t));
           const runningCount = sessions.filter((t) => isActiveStatus(t.status)).length;
           const visible = sessions.filter((t) => {
@@ -195,7 +247,16 @@ export function WorkbenchSidebar({
                   </span>
                   <span className="wk-wb-name truncate">{wb.name}</span>
                   {wb.sessionIds.length ? <span className="wk-wb-cnt">{wb.sessionIds.length}</span> : null}
-                  <ChevronDown size={13} className={cn('wk-wb-chev', active && 'open')} />
+                </button>
+                <button
+                  type="button"
+                  className={cn('wk-wb-chev-btn', open && 'open')}
+                  onClick={() => toggleGroup(wb.id, active)}
+                  aria-expanded={open}
+                  aria-label={`${open ? '收起' : '展开'}工作台 ${wb.name}`}
+                  title={open ? '收起' : '展开'}
+                >
+                  <ChevronDown size={13} className={cn('wk-wb-chev', open && 'open')} />
                 </button>
                 {active ? (
                   <button
@@ -219,7 +280,7 @@ export function WorkbenchSidebar({
                 </button>
               </div>
 
-              {active ? (
+              {open ? (
                 <div className="wk-sessions">
                   {sessions.length > 0 ? (
                     <label className="wk-sess-search">
@@ -293,7 +354,10 @@ export function WorkbenchSidebar({
                                 <button
                                   type="button"
                                   className={cn('wk-sess', activeSessionId === t.id && 'on')}
-                                  onClick={() => onSelectSession(t.id)}
+                                  onClick={() => {
+                                    if (!active) onSelectWorkbench(wb.id);
+                                    onSelectSession(t.id);
+                                  }}
                                   aria-current={activeSessionId === t.id}
                                 >
                                   <span className="wk-sess-top">

@@ -32,7 +32,8 @@
 | GET `/quotas` | `DepartmentQuota[]` |
 | PATCH `/quotas/:deptId` (PA) | `{monthlyBudgetCny}` |
 | GET `/audit?source=&action=&from=&to=&limit=&offset=` | `Page<AuditLogEntry>`（合并 admin_audit_logs 与 session_events） |
-| GET `/connectors` | `McpToolRecord[]`（Dify/Teams/LiteLLM 未配置时 `mock:true`） |
+| GET `/connectors` / PUT `/connectors/:key` (PA) | `ConnectorSummary[]`（`McpToolRecord` + `enabledForAll`）；Dify/Teams/LiteLLM 未配置时 `mock:true`。「对全员开放」开关 `{enabled:boolean}`，默认全开，写审计 `connector.toggle` |
+| GET `/plugins` / PUT `/plugins/:key` (PA) | 插件目录与「对全员开放」开关；`{enabled:boolean}`，写审计 `plugin.toggle` |
 | GET `/eval/quality?days=&employeeKey=` | `EvalQualityReport`：按员工 / 员工版本 / SOP 步骤聚合采纳、修正、点踩；仅返回聚合值，不含输入快照或交付物正文 |
 | GET `/accounts` / POST `/accounts` (PA) | 账号管理（创建本地账号） |
 
@@ -49,7 +50,7 @@
 | GET `/market/skills` | `SkillSummary[]` |
 | POST `/employees` / PUT `/employees/:id` | Studio 保存草稿，服务端按 `specs/schemas/role-manifest.schema.json`（ajv）校验 |
 | POST `/employees/:id/submit` | 提交审核，生成 `asset_reviews` |
-| POST `/tasks` | `{employeeKey,inputFiles:[{name,path,text?}],prompt,context?}` → `TaskSummary`；签发 Mandate（HMAC-SHA256），异步启动执行。`text` 为可选内联文本：桌面端不在线或 `local_tool_call` 超时时作为兜底，事件标注 `simulated`。`context` 承载工作台级 agent.md / Skills / 约束，只进入 LLM 提示词，不进入对话气泡。 |
+| POST `/tasks` | `{employeeKey,inputFiles:[{name,path,text?}],prompt,context?,mode?:'ask'|'auto'|'full',workspace?}` → `TaskSummary`；签发 Mandate（HMAC-SHA256），异步启动执行。`text` 为可选内联文本：桌面端不在线或 `local_tool_call` 超时时作为兜底，事件标注 `simulated`。`context` 承载工作台级 agent.md / Skills / 插件 / 自建技能 / 工作目录与自主度，只进入 LLM 提示词，不进入对话气泡。`workspace` 为沙箱目录，读写限制在其内（写操作只落 `_agent_output/`）。`mode=ask` 时先挂起任务，交人确认执行计划后再按 SOP 执行；任何模式都不能绕过高风险审批。 |
 | GET `/tasks` / GET `/tasks/:id` | `TaskSummary[]` / `TaskDetail`（`TaskDetail.messages` 为当前有效轮次消息） |
 | POST `/tasks/:id/messages` | `{content?,inputFiles?,mode?:'followup'|'edit'|'regenerate'}` → `{task,messages}`；任务内多轮，追加新轮次并重跑同一条 Mandate/SOP/审批边界。不提供自由聊天。 |
 | GET `/tasks/:id/stream` | SSE `StreamEvent`，`id:`=seqNo，支持 `Last-Event-ID`；`task_started` 映射为 `{type:'turn',turn}`，`step` 携带 `turn` |
@@ -58,7 +59,8 @@
 | POST `/approvals/:id/decide` | `{decision,comment,version}`，`version` 乐观锁，冲突 409；通过后校验 Mandate → `RESUMING` → 完成 |
 | POST `/tasks/:id/observe` | `{verdict:'accepted'|'corrected'|'rejected',correction?,deliverableId?,stepRef?}` → 写 `eval_samples`（含 `deliverable_id`/`step_skill`/`employee_version`）与 `observe_feedback` 事件 |
 | GET `/usage/stats` | 个人使用统计（热力图 + 趋势） |
-| GET `/connectors` | 只读连接器列表 |
+| GET `/connectors` | 只读连接器列表；仅返回管理员对全员开放的连接器，关闭后桌面端 `+` 菜单不再出现 |
+| GET `/plugins` | `PluginSummary[]`；只返回管理员已对全员开放的插件，桌面端 `+` 菜单据此展示 |
 
 ## WebSocket
 - `/ws/client?token=` 桌面端：`ServerToClientWs` / `ClientToServerWs`，30s 心跳，90s 无心跳置 offline。

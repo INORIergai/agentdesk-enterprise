@@ -9,6 +9,7 @@ import type {
   ApprovalDto,
   StreamEvent,
   McpToolRecord,
+  PluginSummary,
   Deliverable,
 } from '@agentdesk/shared-types';
 import type { AppInfo } from '../../../shared/ipc';
@@ -103,6 +104,8 @@ export async function createTask(input: {
   inputFiles: Array<{ name: string; path: string; text?: string }>;
   prompt: string;
   context?: string;
+  mode?: 'ask' | 'auto' | 'full';
+  workspace?: string;
 }): Promise<TaskSummary> {
   if (isMock()) return mockBackend.createTask(input);
   return http('/api/tasks', { method: 'POST', body: JSON.stringify(input) });
@@ -219,6 +222,12 @@ export async function streamTask(
 export async function listConnectors(): Promise<McpToolRecord[]> {
   if (isMock()) return mockBackend.listConnectors();
   return http('/api/connectors');
+}
+
+/** 插件目录：只包含管理员对全员开放的能力包。 */
+export async function listPlugins(): Promise<PluginSummary[]> {
+  if (isMock()) return mockBackend.listPlugins();
+  return http('/api/plugins');
 }
 
 export interface UsageStats {

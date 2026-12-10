@@ -47,6 +47,14 @@ export interface CheckPathResult {
   singleAuthorized: boolean;
 }
 
+/** 授权目录内的一条文件 / 子目录记录（「资料空间」列表用，只返回一层）。 */
+export interface WorkspaceEntry {
+  name: string;
+  path: string;
+  isDir: boolean;
+  size: number;
+}
+
 export type UpdateState =
   | 'idle'
   | 'checking'
@@ -93,6 +101,10 @@ export interface AgentDesktopAPI {
     checkPath: (filePath: string) => Promise<CheckPathResult>;
     requestSingleAuthorization: (filePath: string) => Promise<boolean>;
     exportArtifact: (folder: string, fileName: string, content: string) => Promise<string>;
+    /** 列出已授权目录一层内容（「从资料空间添加文件」） */
+    listFolder: (folder: string) => Promise<WorkspaceEntry[]>;
+    /** 读取已授权目录内文本文件（≤ 2MB，仅用于附件正文） */
+    readTextFile: (filePath: string) => Promise<string>;
     getPathForFile: (file: File) => string;
   };
   localMcp: {
@@ -145,6 +157,8 @@ export const IPC = {
   workspaceCheckPath: 'workspace:check-path',
   workspaceSingleAuth: 'workspace:single-auth',
   workspaceExportArtifact: 'workspace:export-artifact',
+  workspaceListFolder: 'workspace:list-folder',
+  workspaceReadText: 'workspace:read-text',
   localMcpHealth: 'local-mcp:health',
   localMcpAbort: 'local-mcp:abort',
   localMcpLog: 'local-mcp:log',

@@ -12,6 +12,8 @@ export type SplitSide = 'left' | 'right';
 export interface PanelLayout {
   railW: number;
   rightW: number;
+  /** 左侧工作台整体收纳（只留一条重新展开的窄按钮） */
+  railCollapsed?: boolean;
 }
 
 export function clampWidth(side: SplitSide, width: number): number {
@@ -29,6 +31,7 @@ export function parseLayout(raw: string | null): PanelLayout {
     return {
       railW: clampWidth('left', Number(obj.railW ?? RAIL_DEFAULT)),
       rightW: clampWidth('right', Number(obj.rightW ?? RIGHT_DEFAULT)),
+      ...(obj.railCollapsed === true ? { railCollapsed: true } : {}),
     };
   } catch {
     return fallback;

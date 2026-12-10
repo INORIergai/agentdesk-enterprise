@@ -16,6 +16,14 @@ export interface WorkbenchConfig {
   budgetCny: number;
   /** agent.md：工作台级指令 / 角色约定，运行时注入到任务上下文 */
   agentMd: string;
+  /** 工作目录（沙箱）；未选择时不允许开始任务 */
+  workspaceDir?: string;
+  /** 默认自主度：询问 / 自主 / 完全 */
+  mode?: 'ask' | 'auto' | 'full';
+  /** 已加载的插件（pluginKey） */
+  pluginKeys?: string[];
+  /** 用户自建技能（本地 skill key） */
+  customSkillKeys?: string[];
 }
 
 export interface Workbench {
@@ -62,7 +70,16 @@ export function clampBudget(n: number): number {
 }
 
 export function emptyConfig(): WorkbenchConfig {
-  return { employeeKeys: [], skillKeys: [], maxLoops: 6, budgetCny: 3, agentMd: '' };
+  return {
+    employeeKeys: [],
+    skillKeys: [],
+    maxLoops: 6,
+    budgetCny: 3,
+    agentMd: '',
+    mode: 'auto',
+    pluginKeys: [],
+    customSkillKeys: [],
+  };
 }
 
 export const DEFAULT_AGENT_MD = `# 工作角色
@@ -129,6 +146,12 @@ function sanitizeConfig(raw: unknown): WorkbenchConfig {
     maxLoops: clampLoops(Number(c.maxLoops ?? 6)),
     budgetCny: clampBudget(Number(c.budgetCny ?? 3)),
     agentMd: typeof c.agentMd === 'string' ? c.agentMd : '',
+    workspaceDir: typeof c.workspaceDir === 'string' && c.workspaceDir ? c.workspaceDir : undefined,
+    mode: c.mode === 'ask' || c.mode === 'auto' || c.mode === 'full' ? c.mode : 'auto',
+    pluginKeys: Array.isArray(c.pluginKeys) ? c.pluginKeys.filter((x) => typeof x === 'string') : [],
+    customSkillKeys: Array.isArray(c.customSkillKeys)
+      ? c.customSkillKeys.filter((x) => typeof x === 'string')
+      : [],
   };
 }
 

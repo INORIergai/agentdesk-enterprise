@@ -49,7 +49,16 @@ describe('workbench-store · parse', () => {
         {
           id: 'x',
           name: '   ',
-          config: { maxLoops: 0, budgetCny: 9999, employeeKeys: ['a', 1], skillKeys: null },
+          config: {
+            maxLoops: 0,
+            budgetCny: 9999,
+            employeeKeys: ['a', 1],
+            skillKeys: null,
+            mode: 'weird',
+            pluginKeys: ['p1', 2],
+            customSkillKeys: ['s1'],
+            workspaceDir: 'D:\\work',
+          },
           sessionIds: ['t1', 2],
         },
       ],
@@ -60,6 +69,10 @@ describe('workbench-store · parse', () => {
     expect(s.workbenches[0]!.config.budgetCny).toBe(500);
     expect(s.workbenches[0]!.config.employeeKeys).toEqual(['a']);
     expect(s.workbenches[0]!.config.skillKeys).toEqual([]);
+    expect(s.workbenches[0]!.config.mode).toBe('auto');
+    expect(s.workbenches[0]!.config.pluginKeys).toEqual(['p1']);
+    expect(s.workbenches[0]!.config.customSkillKeys).toEqual(['s1']);
+    expect(s.workbenches[0]!.config.workspaceDir).toBe('D:\\work');
     expect(s.workbenches[0]!.sessionIds).toEqual(['t1']);
     expect(s.activeWorkbenchId).toBe('x');
   });

@@ -13,6 +13,13 @@ import { appendTaskMessage, createTask, decideApproval, getTask, observe, stream
 import { buildSopSteps, mergeStepEvent } from './sop';
 import type { FeedbackVerdict, StepState } from '../components/workbench-parts';
 import type { WorkbenchConfig } from './workbench-store';
+import { customSkillContext } from './skill-store';
+
+export const MODE_LABELS: Record<'ask' | 'auto' | 'full', string> = {
+  ask: '询问（先确认计划）',
+  auto: '自主（高风险前停下审批）',
+  full: '完全自主（高风险仍须审批）',
+};
 
 export interface ResolvedDecision {
   approval: ApprovalDto;
@@ -49,6 +56,8 @@ export interface StartArgs {
   files: Array<{ name: string; path: string; text?: string }>;
   config: WorkbenchConfig;
   manifest?: RoleManifest;
+  /** 已加载插件的展示名，用于把能力包写进任务上下文 */
+  pluginNames?: string[];
 }
 
 const controllers = new Map<string, AbortController>();
@@ -65,11 +74,25 @@ function payloadText(e: SessionEventDto): string {
   return typeof v === 'string' && v ? v : (e.skillRef ?? '');
 }
 
-/** 把工作台级 agent.md / skills / 约束注入任务 prompt，使多工作台具备不同人格与边界。 */
-export function buildTaskContext(config: WorkbenchConfig): string {
+/**
+ * 把工作台级 agent.md / skills / 沙箱目录 / 自主度 / 自建技能注入任务 prompt，
+ * 使多工作台具备不同人格与边界；插件只注入名称，实际能力仍由 Manifest 白名单决定。
+ */
+export function buildTaskContext(config: WorkbenchConfig, pluginNames: string[] = []): string {
   const parts: string[] = [];
   if (config.agentMd.trim()) parts.push(`# agent.md（工作台级指令）\n${config.agentMd.trim()}`);
   if (config.skillKeys.length) parts.push(`启用的 Skills：${config.skillKeys.join('、')}`);
+  if (pluginNames.length) parts.push(`已加载插件（能力包）：${pluginNames.join('、')}`);
+  if (config.pluginKeys?.length) {
+    parts.push(`已加载插件键：${config.pluginKeys.join('、')}`);
+  }
+  if (config.workspaceDir) {
+    parts.push(`工作目录（沙箱，读写限制在此目录内）：${config.workspaceDir}`);
+  }
+  const mode = config.mode ?? 'auto';
+  parts.push(`自主度：${MODE_LABELS[mode]}（任何模式下高风险动作都必须人工审批）`);
+  const custom = customSkillContext(config.customSkillKeys ?? []);
+  if (custom) parts.push(`# 用户自建技能\n${custom}`);
   parts.push(`执行约束：循环上限 ${config.maxLoops} 次，单任务预算上限 ¥${config.budgetCny}`);
   return parts.join('\n\n');
 }
@@ -124,7 +147,7 @@ export const useRunsStore = create<RunsStore>((set, get) => {
       patch(
         taskId,
         ev.approval.status === 'PENDING'
-          ? { approval: ev.approval, status: 'SUSPENDED_WAITING_APPROVAL' }
+          ? { approval: ev.approval, status: 'SUSPENDED_WAITING_APPROVAL', running: false }
           : { approval: null },
       );
     } else if (ev.type === 'status') {
@@ -164,13 +187,15 @@ export const useRunsStore = create<RunsStore>((set, get) => {
     runs: {},
 
     async start(args) {
-      const context = buildTaskContext(args.config);
+      const context = buildTaskContext(args.config, args.pluginNames);
       const prompt = args.prompt.trim();
       const task = await createTask({
         employeeKey: args.employeeKey,
         inputFiles: args.files,
         prompt,
         context,
+        mode: args.config.mode ?? 'auto',
+        workspace: args.config.workspaceDir,
       });
       const id = task.id;
       const startedAt = new Date().toISOString();
@@ -205,7 +230,9 @@ export const useRunsStore = create<RunsStore>((set, get) => {
           },
         },
       }));
-      await attachStream(id);
+      // 先把任务交给界面（切到会话、输入框沉底），流式事件在后台继续推进；
+      // 询问模式会停在计划审批上，不能等流结束后才返回 id。
+      void attachStream(id);
       return id;
     },
 
@@ -261,7 +288,8 @@ export const useRunsStore = create<RunsStore>((set, get) => {
         const currentTurn = (d.messages ?? []).reduce((max, m) => Math.max(max, m.turnNo), 1);
         set((s) => {
           const cur = s.runs[taskId];
-          const steps = cur && cur.steps.length ? cur.steps : loadedSteps;
+          // 服务端事件是已发生步骤的权威来源；本地预置的 SOP 预览只在还没有任何事件时保留。
+          const steps = loadedSteps.length ? loadedSteps : (cur?.steps ?? []);
           const messages = d.messages?.length ? d.messages : (cur?.messages ?? []);
           const serverDeliverables = d.deliverables ?? [];
           // 流结束后以服务端为准（编辑/重新生成会减少旧轮产物）；运行中保留更完整的本地状态。

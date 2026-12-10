@@ -1,8 +1,11 @@
 import { app, dialog, type BrowserWindow } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { CheckPathResult } from '../../shared/ipc';
+import type { CheckPathResult, WorkspaceEntry } from '../../shared/ipc';
 import { isPathInside, resolveRealPath } from '../security/path-sandbox';
+
+const MAX_LIST_ENTRIES = 200;
+const MAX_TEXT_BYTES = 2 * 1024 * 1024;
 
 export class FolderStore {
   private filePath: string;
@@ -59,6 +62,42 @@ export class FolderStore {
     this.folders = this.folders.filter((item) => item.toLowerCase() !== folder.toLowerCase());
     this.sessionFolders.delete(folder);
     this.persist();
+  }
+
+  /** 「资料空间」只列授权目录内的内容，且只读取一层，避免渲染层任意遍历磁盘。 */
+  listFolder(folder: string): WorkspaceEntry[] {
+    if (!this.check(folder).authorized) throw new Error('目录未授权');
+    if (!fs.existsSync(folder)) throw new Error('目录不存在或已被移动');
+    const resolved = resolveRealPath(folder);
+    const root = this.folders.find((item) => isPathInside(resolveRealPath(item), resolved))
+      ?? [...this.sessionFolders].find((item) => isPathInside(resolveRealPath(item), resolved));
+    if (!root) throw new Error('目录未授权');
+    const entries = fs.readdirSync(resolved, { withFileTypes: true });
+    return entries
+      .filter((entry) => !entry.isSymbolicLink() && !entry.name.startsWith('.'))
+      .map((entry) => {
+        const target = path.join(resolved, entry.name);
+        let size = 0;
+        try {
+          size = entry.isFile() ? fs.statSync(target).size : 0;
+        } catch {
+          size = 0;
+        }
+        return { name: entry.name, path: target, isDir: entry.isDirectory(), size };
+      })
+      .sort((a, b) => (a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1))
+      .slice(0, MAX_LIST_ENTRIES);
+  }
+
+  /** 读取授权目录内的文本文件；超过 2MB 或非 UTF-8 文本时由调用方降级为仅路径引用。 */
+  readTextFile(target: string): string {
+    if (!this.check(target).authorized) throw new Error('文件未授权');
+    if (!fs.existsSync(target)) throw new Error('文件不存在或已被移动');
+    const resolved = resolveRealPath(target);
+    const stat = fs.statSync(resolved);
+    if (!stat.isFile()) throw new Error('不是文件');
+    if (stat.size > MAX_TEXT_BYTES) throw new Error('文件超过 2MB，仅按路径引用');
+    return fs.readFileSync(resolved, 'utf8');
   }
 
   check(target: string): CheckPathResult {

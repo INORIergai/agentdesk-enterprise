@@ -256,8 +256,67 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: AppContext)
     );
   });
 
+  // 连接器对全员开放的开关；默认全开，只记录被关闭的项。
   app.get('/api/admin/connectors', { preHandler: admin }, async (_request, reply) => {
-    return reply.send(await ctx.stats.connectors());
+    const [list, disabled] = await Promise.all([
+      ctx.stats.connectors(),
+      ctx.plugins.disabledConnectors(),
+    ]);
+    return reply.send(list.map((c) => ({ ...c, enabledForAll: !disabled.has(c.toolKey) })));
+  });
+
+  app.put('/api/admin/connectors/:key', { preHandler: admin }, async (request, reply) => {
+    const { key } = request.params as { key: string };
+    const body = (request.body ?? {}) as { enabled?: unknown };
+    if (typeof body.enabled !== 'boolean') {
+      throw badRequest('ENABLED_REQUIRED', 'enabled 必须是布尔值');
+    }
+    const list = await ctx.stats.connectors();
+    if (!list.some((c) => c.toolKey === key)) {
+      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: '连接器不存在' } });
+    }
+    await ctx.plugins.setConnectorEnabled(key, body.enabled);
+    const disabled = await ctx.plugins.disabledConnectors();
+    await writeAudit(ctx.pool, {
+      actorId: request.user!.id,
+      actorName: request.user!.name,
+      action: 'connector.toggle',
+      targetType: 'mcp_tool',
+      targetId: key,
+      riskLevel: 'medium',
+      detail: { enabled: body.enabled },
+      ipAddress: request.ip,
+    });
+    return reply.send(list.map((c) => ({ ...c, enabledForAll: !disabled.has(c.toolKey) })));
+  });
+
+  // 插件对全员开放的开关；默认全开，管理台只需关闭不该用的能力包。
+  app.get('/api/admin/plugins', { preHandler: admin }, async (_request, reply) => {
+    return reply.send(await ctx.plugins.list());
+  });
+
+  app.put('/api/admin/plugins/:key', { preHandler: admin }, async (request, reply) => {
+    const { key } = request.params as { key: string };
+    const body = (request.body ?? {}) as { enabled?: unknown };
+    if (typeof body.enabled !== 'boolean') {
+      throw badRequest('ENABLED_REQUIRED', 'enabled 必须是布尔值');
+    }
+    const current = await ctx.plugins.list();
+    if (!current.some((p) => p.pluginKey === key)) {
+      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: '插件不存在' } });
+    }
+    const list = await ctx.plugins.setEnabled(key, body.enabled);
+    await writeAudit(ctx.pool, {
+      actorId: request.user!.id,
+      actorName: request.user!.name,
+      action: 'plugin.toggle',
+      targetType: 'plugin',
+      targetId: key,
+      riskLevel: 'medium',
+      detail: { enabled: body.enabled },
+      ipAddress: request.ip,
+    });
+    return reply.send(list);
   });
 
   // AI 员工输出质量聚合（Issue #4）：按员工 / 版本 / SOP 步骤统计采纳、修正与点踩。

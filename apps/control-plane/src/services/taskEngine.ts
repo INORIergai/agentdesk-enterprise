@@ -13,6 +13,7 @@ import type {
   TaskInputFile,
   TaskMessage,
   TaskMessageMode,
+  TaskMode,
   TaskStatus,
   TaskSummary,
   UserProfile,
@@ -62,7 +63,14 @@ interface TaskRow {
   department_id: string;
   trigger_type: string;
   status: TaskStatus;
-  input_json: { prompt?: string; inputFiles?: TaskInputFile[]; context?: string };
+  input_json: {
+    prompt?: string;
+    inputFiles?: TaskInputFile[];
+    context?: string;
+    mode?: TaskMode;
+    workspace?: string;
+    planApproved?: boolean;
+  };
   suspend_checkpoint: Record<string, unknown> | null;
   deliverables_json: Deliverable[];
   total_tokens: number;
@@ -298,6 +306,8 @@ export class TaskEngine {
             prompt: input.prompt ?? '',
             inputFiles: files,
             context: input.context ?? '',
+            mode: input.mode ?? 'auto',
+            workspace: input.workspace ?? '',
           }),
         ],
       );
@@ -440,6 +450,8 @@ export class TaskEngine {
             prompt: content,
             inputFiles: mergedFiles,
             context: task.input_json.context ?? '',
+            mode: task.input_json.mode ?? 'auto',
+            workspace: task.input_json.workspace ?? '',
             conversationTurn: turnNo,
           }),
           JSON.stringify(nextDeliverables),
@@ -806,7 +818,12 @@ export class TaskEngine {
         manifest,
         turn: turnNo,
         conversation,
-        workbenchContext: task.input_json.context ?? '',
+        workbenchContext: [
+          task.input_json.context ?? '',
+          task.input_json.workspace ? `工作目录（沙箱，读写限制在此目录内）：${task.input_json.workspace}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
         loops: 0,
         totalTokens: Number(task.total_tokens ?? 0),
         totalCostCny: Number(task.total_cost_cny ?? 0),
@@ -816,6 +833,30 @@ export class TaskEngine {
         missingFiles: [],
         fileExtractions: [],
       };
+
+      // 询问模式：先让用户确认执行计划，再进入 SOP；确认后不再重复询问。
+      const mode = task.input_json.mode ?? 'auto';
+      const planApproved =
+        Boolean(task.input_json.planApproved) ||
+        Boolean((task.suspend_checkpoint as Record<string, unknown> | null)?.planApproved);
+      if (mode === 'ask' && !planApproved) {
+        const planText = (manifest.process ?? [])
+          .map((p, i) => `${i + 1}. ${p.step}（${p.skill}）`)
+          .join('\n');
+        await this.suspendForApproval(
+          ctx,
+          '确认执行计划（询问模式）',
+          {
+            targetSystem: '任务执行计划',
+            summary: planText,
+            mode,
+            plan: true,
+          },
+          'medium',
+          'PLAN',
+        );
+        return;
+      }
 
       let roiResult = checkRoi('');
       let duplicateResult = await duplicateAndAlign(this.config, task.input_json.prompt ?? '');
@@ -1150,6 +1191,8 @@ export class TaskEngine {
     ctx: RunContext,
     actionName: string,
     payload: Record<string, unknown>,
+    riskLevel: 'medium' | 'high' = 'high',
+    cursor = 'WRITEBACK',
   ): Promise<void> {
     const approver = await this.pool.query<{ id: string }>(
       `SELECT id FROM accounts
@@ -1172,7 +1215,7 @@ export class TaskEngine {
       `INSERT INTO approvals
          (id, task_id, mandate_id, requester_id, approver_id, action_name, action_payload,
           risk_level, status, version, expires_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,'high','PENDING',1,$8)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'PENDING',1,$9)
        RETURNING *`,
       [
         approvalId,
@@ -1182,11 +1225,12 @@ export class TaskEngine {
         approverId,
         actionName,
         JSON.stringify(payload),
+        riskLevel,
         expiresAt,
       ],
     );
     const checkpoint = {
-      cursor: 'WRITEBACK',
+      cursor,
       deliverables: ctx.deliverables,
       actionName,
       actionPayload: payload,
@@ -1238,12 +1282,37 @@ export class TaskEngine {
     }
 
     const checkpoint = (task.suspend_checkpoint ?? {}) as {
+      cursor?: string;
       deliverables?: Deliverable[];
       actionName?: string;
       actionPayload?: Record<string, unknown>;
       totalTokens?: number;
       totalCostCny?: number;
     };
+    // 询问模式下确认的是「执行计划」：恢复后继续跑 SOP，而不是回写。
+    if (checkpoint.cursor === 'PLAN') {
+      await this.pool.query(
+        `UPDATE tasks SET status='RUNNING', suspend_checkpoint=$2 WHERE id=$1`,
+        [task.id, JSON.stringify({ ...checkpoint, planApproved: true, cursor: 'RUNNING' })],
+      );
+      await this.emitEvent(task, {
+        eventType: 'tool_called',
+        actorType: 'agent',
+        skillRef: 'plan.confirm',
+        payload: {
+          tool: 'plan.confirm',
+          title: '执行计划已确认，开始执行 SOP',
+          status: 'success',
+          action: checkpoint.actionName,
+        },
+      });
+      setImmediate(() => {
+        void this.runTask(task.id).catch((err) => {
+          this.log.error({ taskId: task.id, error: (err as Error).message }, 'task resume failed');
+        });
+      });
+      return;
+    }
     const deliverables = checkpoint.deliverables ?? task.deliverables_json ?? [];
     await this.pool.query(
       `UPDATE tasks SET deliverables_json=$2, total_tokens=$3, total_cost_cny=$4 WHERE id=$1`,

@@ -12,6 +12,7 @@ import type { StatsService } from './services/statsService.js';
 import type { EvalService } from './services/evalService.js';
 import type { SettingsService } from './services/settingsService.js';
 import type { WsGateway } from './services/wsGateway.js';
+import type { PluginService } from './services/pluginService.js';
 
 export interface AppContext {
   config: AppConfig;
@@ -27,5 +28,6 @@ export interface AppContext {
   stats: StatsService;
   evals: EvalService;
   settings: SettingsService;
+  plugins: PluginService;
   ws: WsGateway;
 }

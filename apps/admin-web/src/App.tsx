@@ -22,6 +22,7 @@ import { BugsPage } from './pages/BugsPage';
 import { AssetsPage } from './pages/AssetsPage';
 import { AuditPage } from './pages/AuditPage';
 import { ConnectorsPage } from './pages/ConnectorsPage';
+import { PluginsPage } from './pages/PluginsPage';
 import { UsersPage } from './pages/UsersPage';
 import { ModelSettingsPage } from './pages/ModelSettingsPage';
 import { QualityPage } from './pages/QualityPage';
@@ -89,6 +90,7 @@ const router = createHashRouter([
           { path: 'model', element: <ModelSettingsPage /> },
           { path: 'audit', element: <AuditPage /> },
           { path: 'connectors', element: <ConnectorsPage /> },
+          { path: 'plugins', element: <PluginsPage /> },
         ],
       },
       { path: '*', element: <Navigate to="/overview" replace /> },

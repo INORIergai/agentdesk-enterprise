@@ -133,6 +133,8 @@ export const taskCreateSchema = z.object({
     .default([]),
   prompt: z.string().default(''),
   context: z.string().max(20000).optional(),
+  mode: z.enum(['ask', 'auto', 'full']).default('auto'),
+  workspace: z.string().max(1024).optional(),
 });
 
 export const taskMessageSchema = z.object({

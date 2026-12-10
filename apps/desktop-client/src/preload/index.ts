@@ -8,7 +8,8 @@ import type {
   DesktopNotificationPayload,
   LocalHealth,
   LocalToolLog,
-  UpdateStatus
+  UpdateStatus,
+  WorkspaceEntry
 } from '../shared/ipc';
 import { IPC } from '../shared/ipc';
 
@@ -42,6 +43,10 @@ const api: AgentDesktopAPI = {
       ipcRenderer.invoke(IPC.workspaceSingleAuth, filePath) as Promise<boolean>,
     exportArtifact: (folder: string, fileName: string, content: string) =>
       ipcRenderer.invoke(IPC.workspaceExportArtifact, folder, fileName, content) as Promise<string>,
+    listFolder: (folder: string) =>
+      ipcRenderer.invoke(IPC.workspaceListFolder, folder) as Promise<WorkspaceEntry[]>,
+    readTextFile: (filePath: string) =>
+      ipcRenderer.invoke(IPC.workspaceReadText, filePath) as Promise<string>,
     getPathForFile: (file: File) => {
       try {
         return webUtils.getPathForFile(file);

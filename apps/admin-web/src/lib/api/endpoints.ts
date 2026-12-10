@@ -1,4 +1,6 @@
 import type {
+  PluginSummary,
+  ConnectorSummary,
   AssetReview,
   AuditLogEntry,
   BroadcastNotice,
@@ -10,7 +12,6 @@ import type {
   EvalQualityReport,
   LoginResponse,
   ManagedPolicyRecord,
-  McpToolRecord,
   NoticeDisplay,
   OverviewStats,
   OtaRelease,
@@ -318,8 +319,29 @@ export const adminApi = {
     });
   },
 
-  connectors(): Promise<McpToolRecord[]> {
-    return apiRequest<McpToolRecord[]>({ method: 'GET', path: '/api/admin/connectors' });
+
+  // ---- 插件授权（默认全开） ----
+  plugins(): Promise<PluginSummary[]> {
+    return apiRequest<PluginSummary[]>({ method: 'GET', path: '/api/admin/plugins' });
+  },
+  setPlugin(key: string, enabled: boolean): Promise<PluginSummary[]> {
+    return apiRequest<PluginSummary[]>({
+      method: 'PUT',
+      path: `/api/admin/plugins/${encodeURIComponent(key)}`,
+      body: { enabled },
+    });
+  },
+
+  // ---- 连接器授权（默认全开） ----
+  connectors(): Promise<ConnectorSummary[]> {
+    return apiRequest<ConnectorSummary[]>({ method: 'GET', path: '/api/admin/connectors' });
+  },
+  setConnector(key: string, enabled: boolean): Promise<ConnectorSummary[]> {
+    return apiRequest<ConnectorSummary[]>({
+      method: 'PUT',
+      path: `/api/admin/connectors/${encodeURIComponent(key)}`,
+      body: { enabled },
+    });
   },
 
   // ---- AI 员工输出质量（Issue #4） ----
