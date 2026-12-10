@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { cn, Pill, fmtDate } from './ui';
-import type { SessionMeta, WorkbenchState } from '../lib/workbench-store';
+import type { SessionMeta, Workbench, WorkbenchState } from '../lib/workbench-store';
 import { sessionTitle } from '../lib/workbench-store';
 import { isActiveStatus, statusLabel, statusTone } from '../lib/task-status';
 
@@ -60,6 +60,20 @@ export function WorkbenchSidebar({
   const [query, setQuery] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
+
+  // 「最近」：跨项目按创建时间倒序，和常规 Agent 客户端一样先给最近对话的入口。
+  const recent = useMemo(() => {
+    const rows: Array<{ task: TaskSummary; wb: Workbench }> = [];
+    for (const wb of state.workbenches) {
+      for (const id of wb.sessionIds) {
+        const task = byId.get(id);
+        if (!task || state.sessionMeta?.[id]?.hiddenAt) continue;
+        rows.push({ task, wb });
+      }
+    }
+    rows.sort((a, b) => b.task.createdAt.localeCompare(a.task.createdAt));
+    return rows.slice(0, 6);
+  }, [state, byId]);
 
   useEffect(() => {
     setEditingId(null);
@@ -109,6 +123,31 @@ export function WorkbenchSidebar({
       <button type="button" className="wk-newtask" onClick={onNewSession}>
         <Plus size={15} /> 新建任务
       </button>
+
+      {recent.length ? (
+        <div className="wk-recent">
+          <div className="wk-recent-t">最近</div>
+          {recent.map(({ task, wb }) => {
+            const title = sessionTitle(state.sessionMeta?.[task.id], task.employeeName);
+            return (
+              <button
+                key={task.id}
+                type="button"
+                className={cn('wk-recent-item', activeSessionId === task.id && 'on')}
+                onClick={() => {
+                  onSelectWorkbench(wb.id);
+                  onSelectSession(task.id);
+                }}
+                title={`${title} · ${wb.name}`}
+              >
+                <span className="wk-recent-name truncate">{title}</span>
+                {isActiveStatus(task.status) ? <span className="live-dot" /> : null}
+                <span className="wk-recent-time">{fmtDate(task.createdAt).slice(5, 10)}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
 
       <div className="wk-side-head">
         <div>

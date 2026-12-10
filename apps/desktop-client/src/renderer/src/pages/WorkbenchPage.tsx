@@ -576,6 +576,22 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
                   ? `当前专家：${effectiveEmployee.name}。说出你的需求，我会按 ${manifest?.process?.length ?? 0} 步 SOP 执行，高风险动作会先征求你的同意。`
                   : '在下面的输入框点击 + 号，搜索并加载一位 AI 员工，然后说出你的需求。'}
               </p>
+              {employees.length ? (
+                <div className="chat-cats" role="group" aria-label="选择 AI 员工">
+                  {employees.slice(0, 6).map((e) => (
+                    <button
+                      key={e.employeeKey}
+                      type="button"
+                      className={cn('chat-cat', e.employeeKey === effectiveKey && 'on')}
+                      onClick={() => pickEmployee(e.employeeKey)}
+                      title={e.mission}
+                    >
+                      <span className="chat-cat-dot" />
+                      {e.name}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
               <div className="chat-sugs">
                 {SUGGESTIONS.map((s) => (
                   <button key={s} type="button" className="chat-sug" onClick={() => setDraft(s)}>
@@ -820,6 +836,21 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
                 <span className="composer-agent-dot" style={{ background: 'var(--grad-accent)' }} />
                 {effectiveEmployee?.name ?? '未选择专家'}
               </span>
+              {effectiveEmployee ? (
+                <span className="composer-policy" title="写权限与单任务预算">
+                  <ShieldAlert size={11} />
+                  {manifest?.boundaries.write_policy === 'none'
+                    ? '只读'
+                    : manifest?.boundaries.write_policy === 'approved_write'
+                      ? '审批后写入'
+                      : '仅产物目录'}
+                  {workbench.config.budgetCny > 0 ? (
+                    <>
+                      <span className="composer-policy-sep">·</span>¥{workbench.config.budgetCny}
+                    </>
+                  ) : null}
+                </span>
+              ) : null}
               <span className="sp" />
               {running ? (
                 <button
