@@ -115,6 +115,143 @@ function mockReview(input: ReviewPromptInput): string {
   ].join('\n');
 }
 
+
+export interface StepPromptInput {
+  employeeName: string;
+  personaIdentity: string;
+  communication: string;
+  mission: string;
+  step: string;
+  skill: string;
+  request: string;
+  conversation?: string;
+  workbenchContext?: string;
+  /** 已抽取的材料正文（截断后传入） */
+  materials?: string;
+  /** 前序步骤产出的摘要 */
+  prior?: string;
+}
+
+export interface StepResult {
+  content: string;
+  mock: boolean;
+  model: string;
+  promptTokens: number;
+  completionTokens: number;
+  costCny: number;
+  /** 网关返回的命中缓存的输入 token（无则为 0） */
+  cachedTokens: number;
+  note?: string;
+}
+
+function mockStep(input: StepPromptInput): string {
+  return [
+    `### ${input.step}`,
+    '',
+    `- 角色：${input.employeeName}（${input.personaIdentity}）`,
+    `- 输入：${input.request.slice(0, 200) || '（空）'}`,
+    input.prior ? `- 前序产出：\n${input.prior}` : '- 尚无前序产出',
+    '',
+    '> 模型网关不可用，本步骤输出为确定性占位；请配置模型网关后重新生成。',
+  ].join('\n');
+}
+
+/**
+ * 通用步骤生成：任何没写死专用 skill 的 SOP 步骤都走这里。
+ * 这样 code-agent / office-agent / research-analyst 不再整步 skipped，而是按角色与步骤描述真正产出内容。
+ */
+export async function generateStep(
+  config: AppConfig,
+  input: StepPromptInput,
+  override?: { baseUrl: string | null; apiKey: string | null; model: string },
+): Promise<StepResult> {
+  const baseUrl = override ? override.baseUrl : config.llmBaseUrl;
+  const apiKey = override ? override.apiKey : config.llmApiKey;
+  const model = override?.model ?? config.llmModel;
+  const prompt = [
+    `# 角色\n${input.personaIdentity}\n沟通风格：${input.communication}\n使命：${input.mission}`,
+    `# 当前步骤\n${input.step}（技能 ${input.skill}）`,
+    input.workbenchContext ? `# 工作台约定\n${input.workbenchContext}` : '',
+    input.conversation ? `# 历史对话\n${input.conversation}` : '',
+    `# 用户诉求\n${input.request || '（未提供）'}`,
+    input.materials ? `# 材料摘录\n${input.materials}` : '',
+    input.prior ? `# 前序产出\n${input.prior}` : '',
+    '# 输出要求\n直接给出本步骤的可交付内容（Markdown），结论先行；不要复述指令，不要编造未提供的材料；信息不足时明确写「需人工复核」。',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  if (baseUrl) {
+    try {
+      const res = await fetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.2,
+          max_tokens: 1800,
+          messages: [
+            { role: 'system', content: `你是${input.employeeName}，按步骤交付企业级文档。` },
+            { role: 'user', content: prompt },
+          ],
+        }),
+        signal: AbortSignal.timeout(config.llmTimeoutMs),
+      });
+      if (!res.ok) throw new Error(`LLM gateway ${res.status}`);
+      const json = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+        usage?: {
+          prompt_tokens?: number;
+          completion_tokens?: number;
+          prompt_tokens_details?: { cached_tokens?: number };
+        };
+      };
+      const content = json.choices?.[0]?.message?.content;
+      if (!content) throw new Error('LLM gateway returned empty content');
+      const promptTokens = json.usage?.prompt_tokens ?? estimateTokens(prompt);
+      const completionTokens = json.usage?.completion_tokens ?? estimateTokens(content);
+      const cachedTokens = json.usage?.prompt_tokens_details?.cached_tokens ?? 0;
+      const costCny =
+        (promptTokens / 1000) * config.llmCostPer1kPromptCny +
+        (completionTokens / 1000) * config.llmCostPer1kCompletionCny;
+      return {
+        content,
+        mock: false,
+        model,
+        promptTokens,
+        completionTokens,
+        costCny: Math.round(costCny * 1_000_000) / 1_000_000,
+        cachedTokens,
+      };
+    } catch (err) {
+      const content = mockStep(input);
+      return {
+        content,
+        mock: true,
+        model: 'mock-deterministic-v1',
+        promptTokens: estimateTokens(prompt),
+        completionTokens: estimateTokens(content),
+        costCny: 0,
+        cachedTokens: 0,
+        note: `LLM 调用失败，回退确定性 mock：${(err as Error).message}`,
+      };
+    }
+  }
+  const content = mockStep(input);
+  return {
+    content,
+    mock: true,
+    model: 'mock-deterministic-v1',
+    promptTokens: 0,
+    completionTokens: 0,
+    costCny: 0,
+    cachedTokens: 0,
+    note: 'LLM 网关未配置，使用确定性 mock 模型（可在管理端「模型网关」在线配置）',
+  };
+}
+
 export async function generateReview(
   config: AppConfig,
   input: ReviewPromptInput,

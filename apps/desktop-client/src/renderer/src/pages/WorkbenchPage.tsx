@@ -554,6 +554,11 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
     0,
   );
   const ctxTokens = Math.ceil(ctxChars / 1.5);
+  // 缓存命中：网关若返回 prompt_tokens_details.cached_tokens，会在步骤事件里累积。
+  const cachedTokens = events.reduce(
+    (n, e) => n + Number((e.payload as Record<string, unknown>).cachedTokens ?? 0),
+    0,
+  );
   const canContinue = Boolean(
     activeSessionId && run && isTerminalStatus(status) && !running && !approval && !run.elicitation,
   );
@@ -1176,6 +1181,7 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
             {activeSessionId && ctxTokens
               ? ` · 上下文 ≈ ${(ctxTokens / 1000).toFixed(1)}k / 128k`
               : ''}
+            {cachedTokens ? ` · 缓存命中 ${(cachedTokens / 1000).toFixed(1)}k` : ''}
           </p>
         </div>
         </div>

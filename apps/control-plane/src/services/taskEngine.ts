@@ -45,7 +45,7 @@ import { planMessageAppend } from '../lib/conversation.js';
 import type { AppConfig } from '../config.js';
 import type { PolicyService } from './policyService.js';
 import { duplicateAndAlign } from './dify.js';
-import { generateReview } from './llm.js';
+import { generateReview, generateStep } from './llm.js';
 
 export interface TaskEngineHooks {
   callLocalTool: (
@@ -1252,6 +1252,7 @@ export class TaskEngine {
               mock: llm.mock,
               model: llm.model,
               note: llm.note,
+              cachedTokens: llm.cachedTokens ?? 0,
               evidence: reviewEvidence,
             },
             modelName: llm.model,
@@ -1260,11 +1261,66 @@ export class TaskEngine {
             costCny: llm.costCny,
           });
         } else {
+          // 通用步骤：没有写死专用 skill 的 SOP 步骤交给模型按角色生成，
+          // 不再整步 skipped——否则 code-agent 之类的岗位永远没有交付物。
+          const stepOverride = this.settings ? await this.settings.resolveLlm() : undefined;
+          const stepLlm = await generateStep(
+            this.config,
+            {
+              employeeName: manifest.name,
+              personaIdentity: manifest.persona?.identity ?? manifest.name,
+              communication: manifest.persona?.communication ?? '结论先行',
+              mission: manifest.mission ?? '',
+              step: step.step,
+              skill: step.skill,
+              request: ctx.task.input_json.prompt ?? '',
+              conversation: ctx.conversation,
+              workbenchContext: ctx.workbenchContext,
+              materials: ctx.extractedText.slice(0, 6000),
+              prior: ctx.deliverables.map((d) => `《${d.title}》：${d.content.slice(0, 200)}`).join('\n'),
+            },
+            stepOverride,
+          );
+          ctx.totalTokens += stepLlm.promptTokens + stepLlm.completionTokens;
+          ctx.totalCostCny =
+            Math.round((ctx.totalCostCny + stepLlm.costCny) * 1_000_000) / 1_000_000;
+          const stepDeliverable: Deliverable = {
+            id: randomUUID(),
+            kind: 'markdown',
+            title: step.step,
+            content: stepLlm.content,
+            stepRef: step.skill,
+            turn: ctx.turn,
+          };
+          ctx.deliverables.push(stepDeliverable);
           await this.emitEvent(ctx.task, {
             eventType: 'skill_invoked',
             actorType: 'agent',
             skillRef: step.skill,
-            payload: { title: step.step, status: 'success', skipped: true },
+            payload: {
+              title: step.step,
+              status: 'success',
+              deliverable: stepDeliverable,
+              mock: stepLlm.mock,
+              model: stepLlm.model,
+              note: stepLlm.note,
+              cachedTokens: stepLlm.cachedTokens,
+              evidence: {
+                summary: stepLlm.mock
+                  ? '模型网关不可用，本步骤输出为占位内容'
+                  : `由 ${stepLlm.model} 生成，命中缓存 ${stepLlm.cachedTokens} token`,
+                basis: [
+                  `步骤：${step.step}`,
+                  `输入材料：${ctx.fileExtractions.filter((f) => f.text).length} 份`,
+                  `前序交付物：${ctx.deliverables.length - 1} 项`,
+                ],
+                confidence: stepLlm.mock ? 'low' : 'medium',
+              },
+            },
+            modelName: stepLlm.model,
+            promptTokens: stepLlm.promptTokens,
+            completionTokens: stepLlm.completionTokens,
+            costCny: stepLlm.costCny,
           });
         }
       }
