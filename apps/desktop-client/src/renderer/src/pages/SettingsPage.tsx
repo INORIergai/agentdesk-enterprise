@@ -1,12 +1,27 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { UpdateStatus } from '../../../shared/ipc';
-import { Cable, FolderOpen, Gauge, Info, KeyRound, Network, Plus, Puzzle, ShieldCheck, Trash2 } from 'lucide-react';
-import { listConnectors, listSkills, usageStats } from '../lib/backend';
+import { Cable, FolderOpen, Gauge, Info, KeyRound, Network, Plus, Puzzle, ShieldCheck, Trash2, UserCheck } from 'lucide-react';
+import {
+  getApproverSetting,
+  listConnectors,
+  listSkills,
+  setApprover,
+  usageStats,
+} from '../lib/backend';
 import { useAppStore } from '../store';
 import { Button, Pill, Progress, Spinner, cn } from '../components/ui';
 
-type Section = 'connectors' | 'gateway' | 'skills' | 'plugins' | 'workspace' | 'browser' | 'usage' | 'about';
+type Section =
+  | 'connectors'
+  | 'gateway'
+  | 'skills'
+  | 'plugins'
+  | 'workspace'
+  | 'browser'
+  | 'approval'
+  | 'usage'
+  | 'about';
 
 const NAV: Array<{ key: Section; label: string; icon: React.ElementType }> = [
   { key: 'connectors', label: 'MCP 连接器', icon: Cable },
@@ -15,6 +30,7 @@ const NAV: Array<{ key: Section; label: string; icon: React.ElementType }> = [
   { key: 'plugins', label: '插件 / 命令 / Hooks', icon: Puzzle },
   { key: 'workspace', label: '工作目录授权', icon: FolderOpen },
   { key: 'browser', label: '浏览器白名单', icon: ShieldCheck },
+  { key: 'approval', label: '审批与边界', icon: UserCheck },
   { key: 'usage', label: '用量与成本', icon: Gauge },
   { key: 'about', label: '关于与更新', icon: Info },
 ];
@@ -46,6 +62,7 @@ export function SettingsPage() {
         {section === 'plugins' ? <Plugins /> : null}
         {section === 'workspace' ? <Workspace /> : null}
         {section === 'browser' ? <BrowserAllowlist /> : null}
+        {section === 'approval' ? <Approvals /> : null}
         {section === 'usage' ? <Usage /> : null}
         {section === 'about' ? <About /> : null}
       </div>
@@ -177,6 +194,106 @@ function Workspace() {
         </div>
         {msg ? <div className="text-[12px]" style={{ color: 'var(--success)' }}>{msg}</div> : null}
         <button className="hidden" onClick={() => setMsg('')} aria-hidden />
+      </div>
+    </Panel>
+  );
+}
+
+/**
+ * 审批与边界：说明什么会触发人工审批，并让员工自己选择审批人。
+ * 选择权归员工；未设置时回退部门管理员，管理员可在管理端代设。
+ */
+function Approvals() {
+  const q = useQuery({ queryKey: ['approver-setting'], queryFn: getApproverSetting });
+  const [picked, setPicked] = useState('');
+  const [msg, setMsg] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (q.data) setPicked(q.data.approverId ?? '');
+  }, [q.data]);
+
+  async function save(approverId: string) {
+    setSaving(true);
+    setMsg('');
+    try {
+      const next = await setApprover(approverId || null);
+      setPicked(next.approverId ?? '');
+      setMsg(next.approverName ? `已保存：审批人 ${next.approverName}` : '已保存：未指定审批人，将回退到部门管理员');
+      void q.refetch();
+    } catch (err) {
+      setMsg((err as Error).message || '保存失败');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Panel
+      title="审批与边界"
+      desc="只有涉及企业系统的写入/删除/外发才需要人工审批；沙箱内的产物、草稿、读取都不再打断你。"
+    >
+      <div className="grid gap-3 md:grid-cols-2">
+        <div className="card p-3.5">
+          <div className="text-[13px] font-semibold">触发审批的动作</div>
+          <ul className="mt-2 text-[12.5px] leading-relaxed muted space-y-1">
+            <li>· 回写/删除企业系统数据（课题库、ERP、工单、台账）</li>
+            <li>· 对外发送、群发广播、通知</li>
+            <li>· 越出授权沙箱的路径操作、破坏性 git 操作</li>
+          </ul>
+        </div>
+        <div className="card p-3.5">
+          <div className="text-[13px] font-semibold">不触发审批</div>
+          <ul className="mt-2 text-[12.5px] leading-relaxed muted space-y-1">
+            <li>· 授权目录内的读取、解析、查重</li>
+            <li>· 产物写入 <span className="mono">_agent_output/</span>、草稿、预览</li>
+            <li>· 内网站点访问（由域名白名单负责拦截）</li>
+          </ul>
+        </div>
+      </div>
+
+      <div className="card p-3.5 mt-3">
+        <div className="text-[13px] font-semibold">我的审批人</div>
+        <div className="text-[12px] muted mt-1">
+          优先级：你选择的人 → 部门管理员 → 平台管理员。管理员可在管理端为你代设，你随时可以在这里改回来。
+        </div>
+        {q.isLoading ? (
+          <Spinner />
+        ) : (
+          <>
+            <div className="mt-2.5 flex items-center gap-2">
+              <select
+                className="input flex-1"
+                value={picked}
+                disabled={saving}
+                onChange={(e) => setPicked(e.target.value)}
+                aria-label="选择审批人"
+              >
+                <option value="">未指定（回退部门管理员）</option>
+                {(q.data?.candidates ?? []).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} · {c.departmentName} · {c.role === 'dept_admin' ? '部门管理员' : c.role === 'platform_admin' ? '平台管理员' : '同事'}
+                  </option>
+                ))}
+              </select>
+              <Button
+                variant="primary"
+                disabled={saving || picked === (q.data?.approverId ?? '')}
+                onClick={() => void save(picked)}
+              >
+                保存
+              </Button>
+            </div>
+            <div className="mt-2 text-[12px] muted">
+              当前：{q.data?.approverName ?? '未指定（执行到企业写入时会找部门管理员）'}
+            </div>
+          </>
+        )}
+        {msg ? (
+          <div className="mt-2 text-[12px]" style={{ color: 'var(--success)' }}>
+            {msg}
+          </div>
+        ) : null}
       </div>
     </Panel>
   );

@@ -13,6 +13,7 @@ import type { EvalService } from './services/evalService.js';
 import type { SettingsService } from './services/settingsService.js';
 import type { WsGateway } from './services/wsGateway.js';
 import type { PluginService } from './services/pluginService.js';
+import type { AgentRuntimeService } from './services/agentRuntimeService.js';
 
 export interface AppContext {
   config: AppConfig;
@@ -29,5 +30,6 @@ export interface AppContext {
   evals: EvalService;
   settings: SettingsService;
   plugins: PluginService;
+  agentRuntime: AgentRuntimeService;
   ws: WsGateway;
 }

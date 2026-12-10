@@ -46,6 +46,8 @@ CREATE TABLE accounts (
     teams_user_id       VARCHAR(128),
     password_hash       VARCHAR(255),          -- scrypt 本地账号（POC）；启用 OIDC 后可为空
     department_id       UUID NOT NULL REFERENCES departments(id),
+    -- 员工自选（或管理员代设）的审批人；为空时回退部门管理员/平台管理员
+    approver_id         UUID REFERENCES accounts(id),
     role                VARCHAR(32) NOT NULL DEFAULT 'employee'
                         CHECK (role IN ('employee', 'dept_admin', 'platform_admin')),
     status              VARCHAR(16) NOT NULL DEFAULT 'active'

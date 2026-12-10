@@ -1,0 +1,26 @@
+# 通用子 Agent 模板（对齐 MiniMax Code 内置角色，未做企业特化）
+id: explore
+name: 探测员（只读）
+role: explore
+version: 1.0.0
+purpose: 在大型仓库或知识库里定位证据：搜文件、读片段、给出路径与行号，不做任何写入。
+tools:
+  allow:
+    - filesystem.read
+    - grep
+    - glob
+    - kb.search
+  deny:
+    - shell.unrestricted
+context:
+  isolated: true          # 子 Agent 有独立上下文，只把结论与证据回传父会话
+  inherit: [role_manifest] # 只继承父任务的 Manifest 边界，不继承对话历史
+budget:
+  max_loops: 6
+  budget_cny: 1
+output:
+  contract: 只返回「结论 + 证据位置（文件:行号）+ 未确认项」
+  return: [summary, evidence, artifacts, risks]
+handoff:
+  parent_receives: 结构化结论（结论 / 依据 / 交付物路径 / 风险）
+  never_return: 原始工具日志、逐 token 思考

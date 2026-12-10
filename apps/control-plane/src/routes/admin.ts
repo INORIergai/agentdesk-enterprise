@@ -5,6 +5,7 @@ import { makeAuthGuard, requireRole } from '../http/authGuard.js';
 import {
   accountCreateSchema,
   accountUpdateSchema,
+  agentRuntimeSchema,
   bugStatusSchema,
   llmSettingsSchema,
   noticeSchema,
@@ -384,6 +385,17 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: AppContext)
   app.delete('/api/admin/accounts/:id', { preHandler: pa }, async (request, reply) => {
     const { id } = request.params as { id: string };
     return reply.send(await ctx.stats.deleteAccount(request.user!, id, request.ip));
+  });
+
+  // ---- 逐 AI 员工运行配置：审批模式 / 循环 / 预算 / 工具白名单 / 提示词追加 ----
+  app.get('/api/admin/agents', { preHandler: admin }, async (_request, reply) => {
+    return reply.send(await ctx.agentRuntime.list());
+  });
+
+  app.put('/api/admin/agents/:key', { preHandler: pa }, async (request, reply) => {
+    const { key } = request.params as { key: string };
+    const body = parseWith(agentRuntimeSchema, request.body);
+    return reply.send(await ctx.agentRuntime.save(request.user!, key, body, request.ip));
   });
 
   // ---- 模型网关运行期配置（地址 / 模型 / API Key）----

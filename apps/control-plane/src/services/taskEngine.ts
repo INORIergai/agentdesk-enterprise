@@ -32,6 +32,9 @@ import {
 } from '../lib/elicitation.js';
 import { checkPolicyFreshness } from '../lib/policyGate.js';
 import { buildRejectionSample } from '../lib/evalSample.js';
+import { gatedActions, skippedActions } from '../lib/approvalPolicy.js';
+import { resolveApproverId } from '../lib/approver.js';
+import type { AgentRuntimeService, ApprovalMode } from './agentRuntimeService.js';
 import { appendSessionEvent, toSessionEventDto, toStreamEvent, type SessionEventRow } from '../db/events.js';
 import { withTransaction, type DbPool } from '../db/pool.js';
 import { writeAudit } from '../db/audit.js';
@@ -90,6 +93,11 @@ interface TaskRow {
     };
     /** 用户已给出的澄清口径；存在即表示本轮不再追问 */
     clarificationAnswer?: { value?: string; text?: string; at: string; elicitationId: string };
+    /** 管理员逐 Agent 运行配置快照（off = 不做人工审核） */
+    approvalMode?: ApprovalMode;
+    maxLoops?: number | null;
+    budgetOverrideCny?: number | null;
+    promptAppend?: string;
   };
   suspend_checkpoint: Record<string, unknown> | null;
   deliverables_json: Deliverable[];
@@ -231,8 +239,13 @@ export class TaskEngine {
   ) {}
 
   private settings?: { resolveLlm: () => Promise<{ baseUrl: string | null; apiKey: string | null; model: string }> };
+  private runtime?: AgentRuntimeService;
 
   /** 由 app 装配层注入运行期设置服务（管理端在线配置的模型网关优先于 .env）。 */
+  setAgentRuntime(svc: AgentRuntimeService): void {
+    this.runtime = svc;
+  }
+
   setSettings(settings: { resolveLlm: () => Promise<{ baseUrl: string | null; apiKey: string | null; model: string }> }): void {
     this.settings = settings;
   }
@@ -280,6 +293,11 @@ export class TaskEngine {
     if (!visible) throw forbidden('当前用户无权使用该 AI 员工');
 
     const manifest = employee.manifest_json;
+    // 管理员逐 Agent 配置：停用直接拒绝；审批模式/循环/预算/工具白名单以配置优先。
+    const runtime = this.runtime ? await this.runtime.get(employee.employee_key) : null;
+    if (runtime && !runtime.enabled) {
+      throw forbidden('该 AI 员工已被管理员停用');
+    }
     const effective = await this.policyService.getEffective(user.departmentId);
     // 托管策略握手：公司策略含锁定字段时，客户端必须已加载不低于该版本，否则拒绝派发。
     const policyGate = checkPolicyFreshness({
@@ -301,11 +319,11 @@ export class TaskEngine {
       mandateId,
       taskId,
       employeeKey: employee.employee_key,
-      allowTools: manifest.tools?.allow ?? [],
-      denyTools: manifest.tools?.deny ?? [],
+      allowTools: runtime?.toolsAllow ?? manifest.tools?.allow ?? [],
+      denyTools: runtime?.toolsDeny ?? manifest.tools?.deny ?? [],
       dataScope: manifest.boundaries?.data_scope ?? [],
       writePolicy: manifest.boundaries?.write_policy ?? 'none',
-      budgetCny: manifest.boundaries?.budget_per_task_cny ?? 0,
+      budgetCny: runtime?.budgetCny ?? manifest.boundaries?.budget_per_task_cny ?? 0,
       expiresAt,
     };
     const signature = signMandate(scope, this.config.mandateHmacSecret);
@@ -341,6 +359,10 @@ export class TaskEngine {
             context: input.context ?? '',
             mode: input.mode ?? 'auto',
             workspace: input.workspace ?? '',
+            approvalMode: runtime?.approvalMode ?? 'off',
+            maxLoops: runtime?.maxLoops ?? null,
+            budgetOverrideCny: runtime?.budgetCny ?? null,
+            promptAppend: runtime?.promptAppend ?? '',
           }),
         ],
       );
@@ -975,6 +997,7 @@ export class TaskEngine {
           task.input_json.context ?? '',
           task.input_json.workspace ? `工作目录（沙箱，读写限制在此目录内）：${task.input_json.workspace}` : '',
           clarificationContext(task.input_json.clarificationAnswer ?? null),
+          task.input_json.promptAppend ?? '',
         ]
           .filter(Boolean)
           .join('\n\n'),
@@ -1015,10 +1038,15 @@ export class TaskEngine {
       let roiResult = checkRoi('');
       let duplicateResult = await duplicateAndAlign(this.config, task.input_json.prompt ?? '');
 
+      // 运行配置快照：审批模式、循环与预算上限在创建任务时冻结，保证同任务口径一致。
+      const approvalMode = (task.input_json.approvalMode ?? 'off') as ApprovalMode;
+      const loopCap = task.input_json.maxLoops ?? manifest.boundaries?.max_loops ?? 8;
+      const budgetCapCny = task.input_json.budgetOverrideCny ?? manifest.boundaries?.budget_per_task_cny ?? 0;
+
       for (const step of manifest.process ?? []) {
         if (await this.taskCancelled(task.id)) return;
         ctx.loops += 1;
-        const loopCheck = checkLoop(ctx.loops, manifest.boundaries?.max_loops ?? 8);
+        const loopCheck = checkLoop(ctx.loops, loopCap);
         if (!loopCheck.allowed) {
           await this.guardBlocked(ctx, loopCheck.code, loopCheck.reason, step.skill);
           await this.finishTask(ctx, 'FAILED');
@@ -1199,32 +1227,77 @@ export class TaskEngine {
 
       if (await this.taskCancelled(task.id)) return;
 
-      const budgetCheck = checkBudget(
-        ctx.totalCostCny,
-        manifest.boundaries?.budget_per_task_cny ?? 0,
-      );
+      const budgetCheck = checkBudget(ctx.totalCostCny, budgetCapCny);
       if (!budgetCheck.allowed) {
         await this.guardBlocked(ctx, budgetCheck.code, budgetCheck.reason, 'budget');
         await this.finishTask(ctx, 'FAILED');
         return;
       }
 
+      // 审批边界：只有「企业系统写入/删除/外发」才挂起；沙箱内的产物与草稿直接放行。
+      const writePolicy = manifest.boundaries?.write_policy ?? 'none';
       const highRisk = manifest.boundaries?.approval?.high_risk ?? [];
-      const action = highRisk[0];
+      // 管理员审批模式：off = 不做人工审核直接执行；enterprise = 只拦企业写入；all = 拦全部高风险。
+      const gated =
+        approvalMode === 'off'
+          ? []
+          : approvalMode === 'all'
+            ? highRisk.map((action) => ({ action, reason: '管理员要求全部高风险动作审批' }))
+            : gatedActions(highRisk, writePolicy);
+      const skipped = approvalMode === 'off' ? [] : skippedActions(highRisk, writePolicy);
+      if (skipped.length) {
+        await this.emitEvent(ctx.task, {
+          eventType: 'tool_called',
+          actorType: 'guard',
+          skillRef: 'approval-gate',
+          payload: {
+            tool: 'approval-gate',
+            title: '边界判定：以下声明不触发人工审批',
+            status: 'success',
+            skipped: skipped.map((s) => ({ action: s.action, scope: s.scope, reason: s.reason })),
+          },
+        });
+      }
+      const action = gated[0]?.action;
+      if (!action && approvalMode === 'off') {
+        // 管理员关闭了人工审核：照常执行企业写入，只留审计事件（不再等人点头）。
+        await this.emitEvent(ctx.task, {
+          eventType: 'tool_called',
+          actorType: 'system',
+          skillRef: 'approval-gate',
+          payload: {
+            tool: 'approval-gate',
+            title: '管理员已关闭人工审核，企业写入直接执行',
+            status: 'success',
+            approvalMode,
+          },
+        });
+      } else if (!action) {
+        // 没有需要审批的企业写入：产物留在沙箱，不再模拟回写。
+        await this.emitEvent(ctx.task, {
+          eventType: 'tool_called',
+          actorType: 'agent',
+          skillRef: 'workflow:sandbox_only',
+          payload: {
+            tool: 'workflow:sandbox_only',
+            title: '未声明企业写入动作，产物保留在沙箱',
+            status: 'success',
+          },
+        });
+        await this.finishTask(ctx, 'COMPLETED');
+        return;
+      }
       if (action) {
-        const gate = checkHighRisk(action, highRisk, manifest.boundaries?.write_policy ?? 'none');
-        if (gate.requireApproval) {
-          await this.suspendForApproval(ctx, action, {
-            targetSystem: '内网课题系统',
-            summary: ctx.deliverables[0]?.title ?? '初审意见',
-            roiPassed: roiResult.passed,
-            topDuplicate: duplicateResult.matches[0]?.projectCode ?? null,
-          });
-          return;
-        }
+        await this.suspendForApproval(ctx, action, {
+          targetSystem: '内网课题系统',
+          summary: ctx.deliverables[0]?.title ?? '初审意见',
+          roiPassed: roiResult.passed,
+          topDuplicate: duplicateResult.matches[0]?.projectCode ?? null,
+        });
+        return;
       }
 
-      // No approval required: simulate the intranet write-back and complete.
+      // 无需审批（含管理员关闭审核）：模拟企业回写并完成。
       await this.emitEvent(ctx.task, {
         eventType: 'tool_called',
         actorType: 'agent',
@@ -1414,20 +1487,36 @@ export class TaskEngine {
     riskLevel: 'medium' | 'high' = 'high',
     cursor = 'WRITEBACK',
   ): Promise<void> {
-    const approver = await this.pool.query<{ id: string }>(
+    // 审批人解析：员工自选（或被管理员代设）> 部门管理员 > 平台管理员；不允许自己审自己。
+    const configured = await this.pool.query<{ approver_id: string | null; approver_active: boolean | null }>(
+      `SELECT a.approver_id,
+              (SELECT b.status = 'active' FROM accounts b WHERE b.id = a.approver_id) AS approver_active
+         FROM accounts a WHERE a.id=$1`,
+      [ctx.task.initiator_id],
+    );
+    const configuredId = configured.rows[0]?.approver_active ? configured.rows[0]!.approver_id : null;
+    const deptAdmin = await this.pool.query<{ id: string }>(
       `SELECT id FROM accounts
-       WHERE status='active' AND department_id=$1 AND role IN ('dept_admin')
-       ORDER BY role DESC, created_at LIMIT 1`,
+       WHERE status='active' AND department_id=$1 AND role='dept_admin'
+       ORDER BY created_at LIMIT 1`,
       [ctx.task.department_id],
     );
-    let approverId = approver.rows[0]?.id;
-    if (!approverId) {
-      const pa = await this.pool.query<{ id: string }>(
-        `SELECT id FROM accounts WHERE status='active' AND role='platform_admin' ORDER BY created_at LIMIT 1`,
-      );
-      approverId = pa.rows[0]?.id;
-    }
+    const platformAdmin = await this.pool.query<{ id: string }>(
+      `SELECT id FROM accounts WHERE status='active' AND role='platform_admin' ORDER BY created_at LIMIT 1`,
+    );
+    const resolved = resolveApproverId({
+      initiatorId: ctx.task.initiator_id,
+      configuredId,
+      deptAdminId: deptAdmin.rows[0]?.id ?? null,
+      platformAdminId: platformAdmin.rows[0]?.id ?? null,
+    });
+    const approverId = resolved.approverId;
     if (!approverId) throw new Error('no approver available');
+    const approvalPayload = {
+      ...payload,
+      approverSource: resolved.source,
+      selfApproval: approverId === ctx.task.initiator_id,
+    };
 
     const approvalId = randomUUID();
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
@@ -1444,7 +1533,7 @@ export class TaskEngine {
         ctx.task.initiator_id,
         approverId,
         actionName,
-        JSON.stringify(payload),
+        JSON.stringify(approvalPayload),
         riskLevel,
         expiresAt,
       ],
@@ -1453,7 +1542,7 @@ export class TaskEngine {
       cursor,
       deliverables: ctx.deliverables,
       actionName,
-      actionPayload: payload,
+      actionPayload: approvalPayload,
       approvalId,
       totalTokens: ctx.totalTokens,
       totalCostCny: ctx.totalCostCny,

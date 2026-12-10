@@ -326,7 +326,7 @@ export class StatsService {
     }
     const res = await this.pool.query(
       `SELECT a.id, a.email, a.name, a.role, a.status, a.employee_no,
-              a.department_id, d.name AS department_name, a.created_at
+              a.department_id, a.approver_id, d.name AS department_name, a.created_at
        FROM accounts a JOIN departments d ON d.id=a.department_id
        ${where}
        ORDER BY a.created_at`,
@@ -341,6 +341,7 @@ export class StatsService {
       employeeNo: r.employee_no,
       departmentId: r.department_id,
       departmentName: r.department_name,
+      approverId: r.approver_id ?? null,
       createdAt: new Date(r.created_at).toISOString(),
     }));
   }
@@ -398,7 +399,7 @@ export class StatsService {
     });
     const created = await this.pool.query(
       `SELECT a.id, a.email, a.name, a.role, a.status, a.employee_no,
-              a.department_id, d.name AS department_name, a.created_at
+              a.department_id, a.approver_id, d.name AS department_name, a.created_at
        FROM accounts a JOIN departments d ON d.id=a.department_id WHERE a.id=$1`,
       [res.rows[0]!.id],
     );
@@ -413,6 +414,7 @@ export class StatsService {
         employeeNo: row.employee_no,
         departmentId: row.department_id,
         departmentName: row.department_name,
+        approverId: row.approver_id ?? null,
         createdAt: new Date(row.created_at).toISOString(),
       },
       initialPassword: generated ?? undefined,
@@ -431,7 +433,7 @@ export class StatsService {
   private async fetchAccount(id: string): Promise<Record<string, unknown>> {
     const res = await this.pool.query(
       `SELECT a.id, a.email, a.name, a.role, a.status, a.employee_no,
-              a.department_id, d.name AS department_name, a.created_at
+              a.department_id, a.approver_id, d.name AS department_name, a.created_at
        FROM accounts a JOIN departments d ON d.id=a.department_id WHERE a.id=$1`,
       [id],
     );
@@ -446,6 +448,7 @@ export class StatsService {
       employeeNo: row.employee_no,
       departmentId: row.department_id,
       departmentName: row.department_name,
+      approverId: row.approver_id ?? null,
       createdAt: new Date(row.created_at).toISOString(),
     };
   }
@@ -467,6 +470,7 @@ export class StatsService {
       departmentId?: string;
       status?: 'active' | 'disabled';
       employeeNo?: string | null;
+      approverId?: string | null;
     },
     ip?: string,
   ): Promise<Record<string, unknown>> {
@@ -494,6 +498,12 @@ export class StatsService {
       const dept = await this.pool.query('SELECT 1 FROM departments WHERE id=$1', [input.departmentId]);
       if (!dept.rows[0]) throw notFound('部门不存在');
     }
+    if (input.approverId) {
+      const candidate = await this.pool.query("SELECT 1 FROM accounts WHERE id=$1 AND status='active'", [
+        input.approverId,
+      ]);
+      if (!candidate.rows[0]) throw notFound('审批人不存在或已停用');
+    }
 
     const sets: string[] = [];
     const params: unknown[] = [];
@@ -506,6 +516,7 @@ export class StatsService {
     if (input.departmentId !== undefined) push('department_id', input.departmentId);
     if (input.status !== undefined) push('status', input.status);
     if (input.employeeNo !== undefined) push('employee_no', input.employeeNo);
+    if (input.approverId !== undefined) push('approver_id', input.approverId);
     if (sets.length === 0) return this.fetchAccount(id);
     params.push(id);
     await this.pool.query(`UPDATE accounts SET ${sets.join(', ')} WHERE id=$${params.length}`, params);
@@ -523,6 +534,7 @@ export class StatsService {
         departmentId: input.departmentId,
         status: input.status,
         employeeNo: input.employeeNo,
+        approverId: input.approverId,
       },
       ipAddress: ip,
     });

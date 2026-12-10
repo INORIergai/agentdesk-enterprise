@@ -80,6 +80,30 @@ export async function runAppendOnlyMigrations(pool: DbPool): Promise<void> {
       ON task_messages(task_id, created_at) WHERE superseded_by IS NULL
   `);
 
+  // v1.7：逐 AI 员工的运行配置（管理员可调，覆盖 Manifest 默认）。
+  // 默认 approval_mode='off'：先关掉全部人工审核，让基础链路不被审批打断。
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ai_employee_runtime (
+      -- 不建外键：ai_employees 的唯一键是 (employee_key, version)，单列无唯一约束。
+      employee_key   VARCHAR(128) PRIMARY KEY,
+      enabled        BOOLEAN NOT NULL DEFAULT TRUE,
+      approval_mode  VARCHAR(16) NOT NULL DEFAULT 'off'
+                     CHECK (approval_mode IN ('off', 'enterprise', 'all')),
+      max_loops      INT,
+      budget_cny     NUMERIC(10, 2),
+      tools_allow    TEXT[],
+      tools_deny     TEXT[],
+      prompt_append  TEXT NOT NULL DEFAULT '',
+      updated_by     UUID REFERENCES accounts(id),
+      updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  // v1.7：审批人可配置（员工自选优先，管理员可代设），为空回退部门/平台管理员。
+  await pool.query(
+    'ALTER TABLE accounts ADD COLUMN IF NOT EXISTS approver_id UUID REFERENCES accounts(id)',
+  );
+
   // v1.7：澄清追问成为一等状态（SUSPENDED_WAITING_INPUT）与独立事件类型。
   // 约束名由 PostgreSQL 按 table_column_check 规则自动生成；先 DROP IF EXISTS 保证重复执行安全。
   await pool.query('ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_status_check');

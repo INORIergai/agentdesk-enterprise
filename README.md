@@ -79,13 +79,17 @@ pnpm --filter @agentdesk/desktop-client dev     # 桌面端（Electron）
 ## 测试
 
 ```bash
-pnpm --filter @agentdesk/control-plane test   # 45 + 集成 · 单测（集成用例需 DATABASE_URL）与隔离 PG schema
+pnpm --filter @agentdesk/control-plane test   # 62 · 单测 + 集成（集成用例需 DATABASE_URL 与本地 PostgreSQL）
 pnpm --filter @agentdesk/admin-web test       # 42 · 页面/交互
 pnpm --filter @agentdesk/manifest-ast test    # 16 · Manifest AST/校验
 pnpm --filter @agentdesk/desktop-client test  # 145 · 安全沙箱/策略/脱敏/Guard/运行态洞察/密级安检
 ```
 
-合计 **239** 项自动化测试（control-plane 的集成用例需本地 PostgreSQL + `DATABASE_URL`，另行计入）。（评测结论与得分见 [`docs/SCORECARD.md`](./docs/SCORECARD.md)。）
+合计 **256** 项自动化测试。
+
+> 集成用例（`test/api.test.ts`、`test/elicitation.test.ts`）需要本地 PostgreSQL：
+> `DATABASE_URL=postgresql://user:pass@127.0.0.1:5432/db pnpm --filter @agentdesk/control-plane test`。
+> 每个用例文件会自建并以随机名销毁独立 schema（`test_xxxxxxxxxxxx`），不会污染 `public`。（评测结论与得分见 [`docs/SCORECARD.md`](./docs/SCORECARD.md)。）
 
 ## 安全与合规要点
 

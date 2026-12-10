@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Boxes, LayoutGrid, LogOut, Settings as SettingsIcon, Store } from 'lucide-react';
+import { Bell, Boxes, LayoutGrid, LogOut, Settings as SettingsIcon, Store } from 'lucide-react';
 import { initBackend } from './lib/backend';
 import { applyTheme, useAppStore } from './store';
+import { useRunsStore } from './lib/runs-store';
 import { TitleBar } from './components/TitleBar';
 import { NoticeLayer } from './components/Notices';
 import { LoginPage } from './pages/LoginPage';
@@ -30,6 +31,17 @@ export function App() {
   const info = useAppStore((s) => s.info);
 
   const [tab, setTab] = useState<Tab>('workbench');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const notices = useAppStore((s) => s.notices);
+  const dismissed = useAppStore((s) => s.dismissedNotices);
+  const dismiss = useAppStore((s) => s.dismiss);
+  const runs = useRunsStore((s) => s.runs);
+  const unread = notices.filter((n) => !dismissed.includes(n.id)).length;
+  const completed = Object.values(runs)
+    .filter((r) => r.status === 'COMPLETED')
+    .slice(-5)
+    .reverse();
   const [focusEmployee, setFocusEmployee] = useState<string | undefined>(undefined);
   const [booted, setBooted] = useState(false);
 
@@ -127,34 +139,107 @@ export function App() {
             borderRight: '1px solid var(--border)'
           }}
         >
-          {TABS.map((t) => {
-            const Icon = t.icon;
-            const active = tab === t.key;
-            return (
-              <button
-                key={t.key}
-                onClick={() => setTab(t.key)}
-                className="w-[56px] py-2 rounded-[10px] flex flex-col items-center gap-0.5 text-[12px]"
-                style={{ background: active ? 'var(--accent-soft)' : 'transparent', color: active ? 'var(--accent)' : 'var(--text-muted)' }}
-                aria-current={active ? 'page' : undefined}
-              >
-                <Icon size={18} />
-                {t.label}
-              </button>
-            );
-          })}
-          <div className="mt-auto">
-            <button
-              onClick={logout}
-              className="w-[56px] py-2 rounded-[10px] flex flex-col items-center gap-0.5 text-[12px]"
-              style={{ color: 'var(--text-muted)' }}
-              aria-label="退出登录"
-            >
-              <LogOut size={18} />
-              退出
-            </button>
-          </div>
+          {/* 与 MCode 一致：账号菜单 + 通知，取代原来五个平铺按钮 */}
+          <button
+            onClick={() => { setMenuOpen((v) => !v); setNotifOpen(false); }}
+            className="w-[40px] h-[40px] rounded-full grid place-items-center text-[14px] font-semibold text-white"
+            style={{ background: 'var(--grad-accent)' }}
+            title={auth.user?.name ?? '账号'
+            }
+            aria-label="账号菜单"
+            aria-expanded={menuOpen}
+          >
+            {auth.user?.name.slice(0, 1) ?? 'B'}
+          </button>
+          <button
+            onClick={() => { setNotifOpen((v) => !v); setMenuOpen(false); }}
+            className="relative w-[40px] h-[40px] rounded-[12px] grid place-items-center"
+            style={{
+              color: notifOpen ? 'var(--accent)' : 'var(--text-muted)',
+              background: notifOpen ? 'var(--accent-soft)' : 'transparent',
+            }}
+            aria-label="通知"
+            title="通知"
+          >
+            <Bell size={18} />
+            {unread ? <span className="rail-dot" /> : null}
+          </button>
         </nav>
+
+        {menuOpen ? (
+          <>
+            <div className="rail-mask" onClick={() => setMenuOpen(false)} />
+            <div className="rail-pop rail-menu" role="menu">
+              <div className="rail-pop-h">
+                {auth.user?.name}
+                <span>{auth.user?.departmentName ?? ''}</span>
+              </div>
+              {TABS.map((t) => {
+                const Icon = t.icon;
+                const active = tab === t.key;
+                return (
+                  <button
+                    key={t.key}
+                    className="rail-item"
+                    style={active ? { color: 'var(--accent)', background: 'var(--accent-soft)' } : undefined}
+                    onClick={() => {
+                      setTab(t.key);
+                      setMenuOpen(false);
+                    }}
+                  >
+                    <Icon size={14} />
+                    {t.label}
+                  </button>
+                );
+              })}
+              <div className="rail-sep" />
+              <button className="rail-item" onClick={logout}>
+                <LogOut size={14} /> 退出登录
+              </button>
+            </div>
+          </>
+        ) : null}
+
+        {notifOpen ? (
+          <>
+            <div className="rail-mask" onClick={() => setNotifOpen(false)} />
+            <div className="rail-pop rail-notif">
+              <div className="rail-pop-h">通知<span>{unread ? `${unread} 条未读` : '全部已读'}</span></div>
+              <div className="rail-sec">全员通知</div>
+              {notices.length ? (
+                notices.map((n) => (
+                  <button
+                    key={n.id}
+                    className="rail-item rail-item-col"
+                    onClick={() => dismiss(n.id)}
+                    title="点击标记已读"
+                  >
+                    <span className="rail-item-title">{n.title}</span>
+                    <span className="rail-item-sub">
+                      {n.severity === 'critical' ? '重要' : n.severity === 'warning' ? '提醒' : '通知'} ·{' '}
+                      {new Date(n.publishedAt).toLocaleString()}
+                    </span>
+                  </button>
+                ))
+              ) : (
+                <div className="rail-empty">暂无全员通知</div>
+              )}
+              <div className="rail-sec">我的任务</div>
+              {completed.length ? (
+                completed.map((r) => (
+                  <div key={r.taskId} className="rail-item rail-item-col">
+                    <span className="rail-item-title">{r.employeeKey} · 已完成</span>
+                    <span className="rail-item-sub mono">
+                      {r.taskId.slice(0, 8)} · 交付物 {r.deliverables.length}
+                    </span>
+                  </div>
+                ))
+              ) : (
+                <div className="rail-empty">还没有完成的任务</div>
+              )}
+            </div>
+          </>
+        ) : null}
 
         {/* 主内容区 */}
         <div className="flex-1 flex flex-col min-w-0 min-h-0">

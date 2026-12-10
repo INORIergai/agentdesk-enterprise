@@ -235,6 +235,35 @@ export async function streamTask(
   }
 }
 
+// ---------------------------------------------------------------- approval
+export interface ApproverOption {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  departmentName: string;
+}
+
+export interface ApproverSetting {
+  approverId: string | null;
+  approverName: string | null;
+  candidates: ApproverOption[];
+}
+
+/** 审批人：员工自选（优先），未设置时服务端回退部门管理员/平台管理员。 */
+export async function getApproverSetting(): Promise<ApproverSetting> {
+  if (isMock()) return { approverId: null, approverName: null, candidates: [] };
+  return http('/api/client/approver');
+}
+
+export async function setApprover(approverId: string | null): Promise<ApproverSetting> {
+  if (isMock()) return { approverId, approverName: null, candidates: [] };
+  return http('/api/client/approver', {
+    method: 'PUT',
+    body: JSON.stringify({ approverId }),
+  });
+}
+
 // ---------------------------------------------------------------- misc
 export async function listConnectors(): Promise<McpToolRecord[]> {
   if (isMock()) return mockBackend.listConnectors();

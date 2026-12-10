@@ -86,6 +86,8 @@ export interface AccountRecord {
   employeeNo: string | null;
   departmentId: string;
   departmentName: string;
+  /** 已设置的审批人；为空表示回退部门管理员 */
+  approverId?: string | null;
   createdAt: string;
 }
 
@@ -93,6 +95,15 @@ export interface DepartmentRecord {
   id: string;
   code: string;
   name: string;
+}
+
+export interface UpdateAccountInput {
+  name?: string;
+  role?: AccountRole;
+  departmentId?: string;
+  status?: 'active' | 'disabled';
+  employeeNo?: string | null;
+  approverId?: string | null;
 }
 
 export interface CreateAccountInput {
@@ -109,12 +120,38 @@ export interface CreateAccountResult {
   initialPassword?: string;
 }
 
-export interface UpdateAccountInput {
-  name?: string;
-  role?: AccountRole;
-  departmentId?: string;
-  status?: 'active' | 'disabled';
-  employeeNo?: string | null;
+export type ApprovalMode = 'off' | 'enterprise' | 'all';
+
+export interface AgentRuntimeSettings {
+  employeeKey: string;
+  name: string;
+  version: string;
+  enabled: boolean;
+  approvalMode: ApprovalMode;
+  maxLoops: number | null;
+  budgetCny: number | null;
+  toolsAllow: string[] | null;
+  toolsDeny: string[] | null;
+  promptAppend: string;
+  manifestDefaults: {
+    maxLoops: number;
+    budgetCny: number;
+    toolsAllow: string[];
+    toolsDeny: string[];
+    highRisk: string[];
+    writePolicy: string;
+  };
+  updatedAt: string | null;
+}
+
+export interface UpdateAgentRuntimeInput {
+  enabled?: boolean;
+  approvalMode?: ApprovalMode;
+  maxLoops?: number | null;
+  budgetCny?: number | null;
+  toolsAllow?: string[] | null;
+  toolsDeny?: string[] | null;
+  promptAppend?: string;
 }
 
 export interface LlmSettingsView {
@@ -353,6 +390,19 @@ export const adminApi = {
         days: query.days,
         employeeKey: query.employeeKey?.trim() || undefined,
       },
+    });
+  },
+
+  // ---- 逐 AI 员工运行配置 ----
+  agents(): Promise<AgentRuntimeSettings[]> {
+    return apiRequest<AgentRuntimeSettings[]>({ method: 'GET', path: '/api/admin/agents' });
+  },
+
+  updateAgent(key: string, input: UpdateAgentRuntimeInput): Promise<AgentRuntimeSettings> {
+    return apiRequest<AgentRuntimeSettings>({
+      method: 'PUT',
+      path: `/api/admin/agents/${encodeURIComponent(key)}`,
+      body: input,
     });
   },
 

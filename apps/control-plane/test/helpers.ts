@@ -59,6 +59,20 @@ export async function createTestEnv(): Promise<TestEnv> {
   const app = await buildApp({ config });
   await app.ready();
 
+  // 产品默认「关闭人工审核」；集成用例仍要覆盖审批门，因此测试库里显式切到 enterprise。
+  const seeder = new pg.Client({ connectionString: base.databaseUrl });
+  await seeder.connect();
+  try {
+    await seeder.query(`SET search_path TO "${schema}"`);
+    await seeder.query(
+      `INSERT INTO ai_employee_runtime (employee_key, approval_mode)
+         SELECT employee_key, 'enterprise' FROM ai_employees WHERE is_active_release = TRUE
+       ON CONFLICT (employee_key) DO UPDATE SET approval_mode = 'enterprise'`,
+    );
+  } finally {
+    await seeder.end();
+  }
+
   const api: TestEnv['api'] = async (method, url, opts = {}) => {
     const headers: Record<string, string> = { ...(opts.headers ?? {}) };
     if (opts.token) headers.authorization = `Bearer ${opts.token}`;

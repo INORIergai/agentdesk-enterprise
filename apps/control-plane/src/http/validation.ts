@@ -97,6 +97,8 @@ export const accountUpdateSchema = z
     departmentId: z.string().uuid().optional(),
     status: z.enum(['active', 'disabled']).optional(),
     employeeNo: z.string().max(64).nullable().optional(),
+    /** 审批人：管理员可为员工代设（null 表示清空，回退部门管理员） */
+    approverId: z.string().uuid().nullable().optional(),
   })
   .refine((v) => Object.keys(v).length > 0, { message: '至少提供一个待更新字段' });
 
@@ -109,6 +111,22 @@ export const llmSettingsSchema = z.object({
   baseUrl: z.string().max(500).optional().nullable(),
   model: z.string().min(1).max(128).optional(),
   apiKey: z.string().max(4096).optional().nullable(),
+});
+
+export const agentRuntimeSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    approvalMode: z.enum(['off', 'enterprise', 'all']).optional(),
+    maxLoops: z.number().int().min(1).max(50).nullable().optional(),
+    budgetCny: z.number().min(0).max(500).nullable().optional(),
+    toolsAllow: z.array(z.string().max(160)).nullable().optional(),
+    toolsDeny: z.array(z.string().max(160)).nullable().optional(),
+    promptAppend: z.string().max(4000).optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, { message: '至少提供一个待更新字段' });
+
+export const approverSettingSchema = z.object({
+  approverId: z.string().uuid().nullable(),
 });
 
 export const employeeSaveSchema = z
