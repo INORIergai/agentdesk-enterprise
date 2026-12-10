@@ -20,6 +20,8 @@ export interface ReviewPromptInput {
 
 export interface LlmReviewResult {
   content: string;
+  /** 网关返回的命中缓存输入 token（无则为 0） */
+  cachedTokens?: number;
   mock: boolean;
   model: string;
   promptTokens: number;
@@ -283,7 +285,11 @@ export async function generateReview(
       if (!res.ok) throw new Error(`LLM gateway ${res.status}`);
       const json = (await res.json()) as {
         choices?: Array<{ message?: { content?: string } }>;
-        usage?: { prompt_tokens?: number; completion_tokens?: number };
+        usage?: {
+          prompt_tokens?: number;
+          completion_tokens?: number;
+          prompt_tokens_details?: { cached_tokens?: number };
+        };
       };
       const content = json.choices?.[0]?.message?.content;
       if (!content) throw new Error('LLM gateway returned empty content');
@@ -298,6 +304,7 @@ export async function generateReview(
         model,
         promptTokens,
         completionTokens,
+        cachedTokens: json.usage?.prompt_tokens_details?.cached_tokens ?? 0,
         costCny: Math.round(costCny * 1_000_000) / 1_000_000,
       };
     } catch (err) {

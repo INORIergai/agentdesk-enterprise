@@ -128,6 +128,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   const agentRuntime = new AgentRuntimeService(pool);
   tasks.setAgentRuntime(agentRuntime);
   tasks.setSubagentService(new SubagentService(pool));
+  // 自愈：上一进程遗留的 RUNNING/CREATED 任务没有执行者，统一收口，避免前端永远「执行中」。
+  void tasks.recoverInterruptedTasks().then((n) => {
+    if (n > 0) app.log.warn({ count: n }, 'recovered interrupted tasks as FAILED');
+  }).catch(() => undefined);
   const stats = new StatsService(pool, config);
   const evals = new EvalService(pool);
   const plugins = new PluginService(pool);

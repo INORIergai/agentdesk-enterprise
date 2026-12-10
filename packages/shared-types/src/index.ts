@@ -288,7 +288,8 @@ export interface Evidence {
 }
 export interface Deliverable {
   id: string;
-  kind: 'markdown' | 'table' | 'checklist';
+  /** html：可直接另存为 .html 打开；markdown/table/checklist 为文本类 */
+  kind: 'markdown' | 'table' | 'checklist' | 'html';
   title: string;
   content: string;
   citations?: Citation[];

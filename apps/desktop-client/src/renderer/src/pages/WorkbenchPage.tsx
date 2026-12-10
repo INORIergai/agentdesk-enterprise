@@ -521,7 +521,8 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
         showToast('请先在设置中授权一个工作目录');
         return;
       }
-      const target = await window.agentAPI.workspace.exportArtifact(folders[0]!, `${d.title}.md`, d.content);
+      const ext = d.kind === 'html' ? 'html' : 'md';
+      const target = await window.agentAPI.workspace.exportArtifact(folders[0]!, `${d.title}.${ext}`, d.content);
       showToast(`已导出到 ${target}`);
     } catch (err) {
       showToast((err as Error).message || '导出失败');

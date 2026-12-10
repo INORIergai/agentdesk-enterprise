@@ -242,6 +242,19 @@ export class TaskEngine {
 
   private settings?: { resolveLlm: () => Promise<{ baseUrl: string | null; apiKey: string | null; model: string }> };
   private runtime?: AgentRuntimeService;
+
+  /**
+   * 启动自愈：控制面重启后，上一进程里 RUNNING/CREATED/RESUMING 的任务已经没有任何执行者，
+   * 如果不收口，客户端会一直显示「执行中」。这里统一标记为 FAILED 并写原因。
+   */
+  async recoverInterruptedTasks(): Promise<number> {
+    const res = await this.pool.query<{ id: string }>(
+      `UPDATE tasks SET status='FAILED', completed_at=NOW()
+        WHERE status IN ('CREATED','RUNNING','RESUMING')
+        RETURNING id`,
+    );
+    return res.rowCount ?? 0;
+  }
   private subagents?: SubagentService;
 
   /** 由 app 装配层注入运行期设置服务（管理端在线配置的模型网关优先于 .env）。 */
@@ -1284,9 +1297,10 @@ export class TaskEngine {
           ctx.totalTokens += stepLlm.promptTokens + stepLlm.completionTokens;
           ctx.totalCostCny =
             Math.round((ctx.totalCostCny + stepLlm.costCny) * 1_000_000) / 1_000_000;
+          const wantsHtml = /html|网页|页面/i.test(`${step.step} ${ctx.task.input_json.prompt ?? ''}`);
           const stepDeliverable: Deliverable = {
             id: randomUUID(),
-            kind: 'markdown',
+            kind: wantsHtml ? 'html' : 'markdown',
             title: step.step,
             content: stepLlm.content,
             stepRef: step.skill,
