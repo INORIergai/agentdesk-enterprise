@@ -1315,6 +1315,7 @@ export class TaskEngine {
               prior: ctx.deliverables.map((d) => `《${d.title}》：${d.content.slice(0, 200)}`).join('\n'),
             },
             stepOverride,
+            (delta) => this.emitToken(ctx.task, delta, step.skill, step.step, ctx.turn),
           );
           ctx.totalTokens += stepLlm.promptTokens + stepLlm.completionTokens;
           ctx.totalCostCny =
@@ -1507,6 +1508,18 @@ export class TaskEngine {
       .catch(() => undefined);
   }
 
+  /** 易失 token 增量：只广播给当前订阅者，不落 session_events（审计只保留步骤级事件）。 */
+  private emitToken(
+    task: Pick<TaskRow, 'id'>,
+    text: string,
+    stepRef: string,
+    title: string,
+    turn: number,
+  ): void {
+    if (!text) return;
+    this.bus.publish(task.id, { type: 'token', seqNo: 0, text, stepRef, title, turn });
+  }
+
   /** 通过桌面端 Local MCP 把产物写进沙箱 _agent_output/。 */
   private async writeOutput(
     ctx: RunContext,
@@ -1632,6 +1645,7 @@ export class TaskEngine {
           prior: ctx.deliverables.map((d) => `《${d.title}》：${d.content.slice(0, 200)}`).join('\n'),
         },
         override,
+        (delta) => this.emitToken(task, delta, `plan:${index + 1}`, step.title, ctx.turn),
       );
       ctx.totalTokens += generated.promptTokens + generated.completionTokens;
       ctx.totalCostCny =

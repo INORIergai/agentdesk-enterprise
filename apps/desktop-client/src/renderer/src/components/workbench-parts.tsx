@@ -172,6 +172,25 @@ export function StepCard({ step }: { step: StepState }) {
 }
 
 /**
+ * 流式生成中的实时文本：模型 token 通过 SSE 增量推送，先按 Markdown 渲染，
+ * 步骤完成后由正式 StepCard 取代，避免长文档长时间像“卡住”。
+ */
+export function StreamingCard({ title, text }: { title?: string; text: string }) {
+  return (
+    <div className="chat-stream" aria-live="polite">
+      <div className="chat-stream-h">
+        <span className="chat-stream-dot" />
+        {title ? `正在生成：${title}` : '正在生成…'}
+      </div>
+      <div className="chat-stream-body">
+        <Markdown text={text || '…'} />
+        <span className="chat-stream-caret" />
+      </div>
+    </div>
+  );
+}
+
+/**
  * 折叠执行轨迹：同一轮的 SOP 步骤收敛成一行摘要（完成 X/Y、耗时、成本），
  * 展开才看逐步骤依据。执行中默认展开，结束后默认收起，避免对话被过程日志淹没。
  */

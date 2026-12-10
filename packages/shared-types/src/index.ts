@@ -418,7 +418,7 @@ export type StreamEvent =
       /** 所属会话轮次；缺省按第 1 轮处理 */
       turn?: number;
     }
-  | { type: 'token'; seqNo: number; text: string }
+  | { type: 'token'; seqNo: number; text: string; stepRef?: string; title?: string; turn?: number }
   /** 新一轮执行开始（task_started），客户端据此把后续步骤归入该轮 */
   | { type: 'turn'; seqNo: number; turn: number }
   | { type: 'approval'; seqNo: number; approval: ApprovalDto }

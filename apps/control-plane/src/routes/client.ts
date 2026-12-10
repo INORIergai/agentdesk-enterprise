@@ -230,6 +230,12 @@ export async function registerClientRoutes(app: FastifyInstance, ctx: AppContext
     });
     let lastSent = last;
     const writeEvent = (event: StreamEvent) => {
+      // token 是易失增量（不落 session_events、不参与 Last-Event-ID 续传）：
+      // 直接下发 data，不写 SSE id，也不推进 lastSent。
+      if (event.type === 'token') {
+        reply.raw.write(`data: ${JSON.stringify(event)}\n\n`);
+        return;
+      }
       if (event.seqNo <= lastSent) return;
       lastSent = event.seqNo;
       reply.raw.write(`id: ${event.seqNo}\ndata: ${JSON.stringify(event)}\n\n`);

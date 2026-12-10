@@ -33,9 +33,11 @@ beforeAll(async () => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
     let prompt = '';
+    let streaming = false;
     try {
-      const body = JSON.parse(raw) as { messages?: Array<{ content?: string }> };
+      const body = JSON.parse(raw) as { messages?: Array<{ content?: string }>; stream?: boolean };
       prompt = (body.messages ?? []).map((m) => m.content ?? '').join('\n');
+      streaming = body.stream === true;
     } catch {
       /* fall through: treat as step call */
     }
@@ -45,6 +47,18 @@ beforeAll(async () => {
     } else {
       if (script.stepDelayMs) await sleep(script.stepDelayMs);
       content = script.stepContent ?? '## 步骤产出\n\n这是测试用正文。';
+    }
+    if (streaming) {
+      res.setHeader('content-type', 'text/event-stream');
+      for (const part of content.match(/[\s\S]{1,24}/g) ?? [content]) {
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: part } }] })}\n\n`);
+      }
+      res.write(
+        `data: ${JSON.stringify({ choices: [{ delta: {} }], usage: script.usage ?? { prompt_tokens: 20, completion_tokens: 10 } })}\n\n`,
+      );
+      res.write('data: [DONE]\n\n');
+      res.end();
+      return;
     }
     res.setHeader('content-type', 'application/json');
     res.end(

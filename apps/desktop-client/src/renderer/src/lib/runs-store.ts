@@ -58,6 +58,8 @@ export interface RunState {
   turn: number;
   /** 已生效的用户 / 助手消息 */
   messages: TaskMessage[];
+  /** 当前步骤的易失流式文本（不落库）；步骤完成或任务终止时清空 */
+  streaming: { text: string; stepRef?: string; title?: string; turn: number } | null;
   /** 按交付物 id 记录已提交的反馈，避免重复提交并即时回显 */
   feedbacks: Record<string, FeedbackVerdict>;
 }
@@ -163,9 +165,30 @@ export const useRunsStore = create<RunsStore>((set, get) => {
     patch(taskId, (r) => ({ lastSeq: Math.max(r.lastSeq, ev.seqNo) }));
     if (ev.type === 'turn') {
       // 新一轮开始：上一轮的澄清追问自然失效。
-      patch(taskId, { turn: ev.turn, status: 'RUNNING', elicitation: null });
+      patch(taskId, { turn: ev.turn, status: 'RUNNING', elicitation: null, streaming: null });
+    } else if (ev.type === 'token') {
+      // 易失增量：同一步骤累加，切换到新步骤时重开一段。
+      patch(taskId, (r) => {
+        const turn = ev.turn ?? r.turn;
+        const same = r.streaming && r.streaming.stepRef === ev.stepRef && r.streaming.turn === turn;
+        return {
+          streaming: {
+            text: `${same ? (r.streaming?.text ?? '') : ''}${ev.text}`,
+            stepRef: ev.stepRef,
+            title: ev.title,
+            turn,
+          },
+        };
+      });
     } else if (ev.type === 'step') {
-      patch(taskId, (r) => ({ steps: mergeStepEvent(r.steps, { ...ev, turn: ev.turn ?? r.turn }) }));
+      patch(taskId, (r) => {
+        const steps = mergeStepEvent(r.steps, { ...ev, turn: ev.turn ?? r.turn });
+        const streaming =
+          r.streaming && r.streaming.stepRef === ev.skillRef && ev.status !== 'running'
+            ? null
+            : r.streaming;
+        return { steps, streaming };
+      });
     } else if (ev.type === 'deliverable') {
       patch(taskId, (r) =>
         r.deliverables.some((d) => d.id === ev.deliverable.id)
@@ -184,7 +207,7 @@ export const useRunsStore = create<RunsStore>((set, get) => {
       // 澄清追问不是高风险审批：不写 approval，也不改任务状态，只挂一张待应答卡。
       patch(taskId, { elicitation: ev.elicitation, running: false });
     } else if (ev.type === 'status') {
-      patch(taskId, { status: ev.status });
+      patch(taskId, { status: ev.status, ...(isTerminal(ev.status) ? { streaming: null } : {}) });
       if (isTerminal(ev.status)) ac.abort();
     }
   }
@@ -264,6 +287,7 @@ export const useRunsStore = create<RunsStore>((set, get) => {
                 createdAt: startedAt,
               },
             ],
+            streaming: null,
             feedbacks: {},
           },
         },
@@ -298,6 +322,7 @@ export const useRunsStore = create<RunsStore>((set, get) => {
         status: res.task.status,
         prompt: res.messages.filter((m) => m.role === 'user').at(-1)?.content ?? current.prompt,
         running: true,
+        streaming: null,
       });
       await attachStream(taskId, current.lastSeq);
     },
@@ -369,6 +394,7 @@ export const useRunsStore = create<RunsStore>((set, get) => {
             lastSeq: replaySeq,
             turn: currentTurn,
             messages,
+            streaming: cur?.running ? (cur.streaming ?? null) : null,
             feedbacks: cur?.feedbacks ?? {},
           };
           return { runs: { ...s.runs, [taskId]: next } };

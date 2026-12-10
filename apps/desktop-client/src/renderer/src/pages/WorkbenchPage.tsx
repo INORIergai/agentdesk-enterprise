@@ -34,6 +34,7 @@ import {
   ApprovalCard,
   ElicitationCard,
   ExecutionTrail,
+  StreamingCard,
   type FeedbackVerdict,
 } from '../components/workbench-parts';
 import { PolicyChip } from '../components/PolicyProvenance';
@@ -862,6 +863,12 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
                         </div>
                       ) : null}
 
+                      {isUser && run?.streaming && run.streaming.turn === m.turnNo ? (
+                        <div className="chat-exec is-solo">
+                          <StreamingCard title={run.streaming.title} text={run.streaming.text} />
+                        </div>
+                      ) : null}
+
                       {!isUser && turnDeliverables.length ? (
                         <div className="chat-artifacts">
                           {turnDeliverables.map((d) => (
@@ -908,6 +915,12 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
               {!hasConversation && steps.length ? (
                 <div className="chat-exec is-solo">
                   <ExecutionTrail steps={steps} running={running} />
+                </div>
+              ) : null}
+
+              {!hasConversation && run?.streaming ? (
+                <div className="chat-exec is-solo">
+                  <StreamingCard title={run.streaming.title} text={run.streaming.text} />
                 </div>
               ) : null}
 

@@ -264,6 +264,7 @@ export async function generateStep(
   config: AppConfig,
   input: StepPromptInput,
   override?: { baseUrl: string | null; apiKey: string | null; model: string },
+  onToken?: (text: string) => void,
 ): Promise<StepResult> {
   const baseUrl = override ? override.baseUrl : config.llmBaseUrl;
   const apiKey = override ? override.apiKey : config.llmApiKey;
@@ -282,6 +283,10 @@ export async function generateStep(
     .join('\n\n');
   if (baseUrl) {
     try {
+      // 有订阅者时走流式，边生成边推送 token；不支持流式的网关会在下面 catch 回退 mock。
+      if (onToken) {
+        return await streamStep(config, baseUrl, apiKey, model, prompt, onToken);
+      }
       const res = await fetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
         method: 'POST',
         headers: {
@@ -327,6 +332,7 @@ export async function generateStep(
       };
     } catch (err) {
       const content = mockStep(input);
+      onToken?.(content);
       return {
         content,
         mock: true,
@@ -340,6 +346,7 @@ export async function generateStep(
     }
   }
   const content = mockStep(input);
+  onToken?.(content);
   return {
     content,
     mock: true,
@@ -349,6 +356,94 @@ export async function generateStep(
     costCny: 0,
     cachedTokens: 0,
     note: 'LLM 网关未配置，使用确定性 mock 模型（可在管理端「模型网关」在线配置）',
+  };
+}
+
+/** 流式步骤生成：解析 OpenAI 兼容 SSE，逐段回调；用量取末尾 usage 块，缺省按文本估算。 */
+async function streamStep(
+  config: AppConfig,
+  baseUrl: string,
+  apiKey: string | null,
+  model: string,
+  prompt: string,
+  onToken: (text: string) => void,
+): Promise<StepResult> {
+  const res = await fetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
+    },
+    body: JSON.stringify({
+      model,
+      temperature: 0.2,
+      max_tokens: 1800,
+      stream: true,
+      stream_options: { include_usage: true },
+      messages: [
+        { role: 'system', content: '你是企业级文档生成助手，按步骤交付内容。' },
+        { role: 'user', content: prompt },
+      ],
+    }),
+    signal: AbortSignal.timeout(config.llmTimeoutMs),
+  });
+  if (!res.ok || !res.body) throw new Error(`LLM gateway ${res.status}`);
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let content = '';
+  let usage: {
+    prompt_tokens?: number;
+    completion_tokens?: number;
+    prompt_tokens_details?: { cached_tokens?: number };
+  } = {};
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let boundary = buffer.indexOf('\n\n');
+    while (boundary >= 0) {
+      const block = buffer.slice(0, boundary);
+      buffer = buffer.slice(boundary + 2);
+      for (const line of block.split('\n')) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const data = trimmed.slice(5).trim();
+        if (!data || data === '[DONE]') continue;
+        try {
+          const json = JSON.parse(data) as {
+            choices?: Array<{ delta?: { content?: string } }>;
+            usage?: typeof usage;
+          };
+          const delta = json.choices?.[0]?.delta?.content;
+          if (delta) {
+            content += delta;
+            onToken(delta);
+          }
+          if (json.usage) usage = json.usage;
+        } catch {
+          // 忽略 keep-alive / 非 JSON 片段
+        }
+      }
+      boundary = buffer.indexOf('\n\n');
+    }
+  }
+  if (!content) throw new Error('LLM gateway returned empty content');
+  const promptTokens = usage.prompt_tokens ?? estimateTokens(prompt);
+  const completionTokens = usage.completion_tokens ?? estimateTokens(content);
+  const cachedTokens = usage.prompt_tokens_details?.cached_tokens ?? 0;
+  const costCny =
+    (promptTokens / 1000) * config.llmCostPer1kPromptCny +
+    (completionTokens / 1000) * config.llmCostPer1kCompletionCny;
+  return {
+    content,
+    mock: false,
+    model,
+    promptTokens,
+    completionTokens,
+    costCny: Math.round(costCny * 1_000_000) / 1_000_000,
+    cachedTokens,
   };
 }
 
