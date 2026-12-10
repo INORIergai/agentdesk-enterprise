@@ -35,6 +35,8 @@ import { buildRejectionSample } from '../lib/evalSample.js';
 import { gatedActions, skippedActions } from '../lib/approvalPolicy.js';
 import { resolveApproverId } from '../lib/approver.js';
 import type { AgentRuntimeService, ApprovalMode } from './agentRuntimeService.js';
+import type { SubagentService } from './subagentService.js';
+import { explore, verify } from '../lib/subagents.js';
 import { appendSessionEvent, toSessionEventDto, toStreamEvent, type SessionEventRow } from '../db/events.js';
 import { withTransaction, type DbPool } from '../db/pool.js';
 import { writeAudit } from '../db/audit.js';
@@ -240,10 +242,15 @@ export class TaskEngine {
 
   private settings?: { resolveLlm: () => Promise<{ baseUrl: string | null; apiKey: string | null; model: string }> };
   private runtime?: AgentRuntimeService;
+  private subagents?: SubagentService;
 
   /** 由 app 装配层注入运行期设置服务（管理端在线配置的模型网关优先于 .env）。 */
   setAgentRuntime(svc: AgentRuntimeService): void {
     this.runtime = svc;
+  }
+
+  setSubagentService(svc: SubagentService): void {
+    this.subagents = svc;
   }
 
   setSettings(settings: { resolveLlm: () => Promise<{ baseUrl: string | null; apiKey: string | null; model: string }> }): void {
@@ -1037,6 +1044,8 @@ export class TaskEngine {
 
       let roiResult = checkRoi('');
       let duplicateResult = await duplicateAndAlign(this.config, task.input_json.prompt ?? '');
+      // 探测员：只读、独立上下文，只把压缩后的证据包回传父会话。
+      let explorePack: ReturnType<typeof explore> | null = null;
 
       // 运行配置快照：审批模式、循环与预算上限在创建任务时冻结，保证同任务口径一致。
       const approvalMode = (task.input_json.approvalMode ?? 'off') as ApprovalMode;
@@ -1122,6 +1131,41 @@ export class TaskEngine {
           if (clarify.needed && clarify.elicitation) {
             await this.suspendForClarification(ctx, step.skill, clarify, candidates);
             return;
+          }
+
+          // 探测员（只读委派）：子 Agent 只拿到「物料投影」，父会话只收证据包。
+          const projection = {
+            fileNames: ctx.fileExtractions.map((f) => f.name),
+            missingFileNames: ctx.missingFiles,
+            matches: (duplicateResult.matches ?? []).slice(0, 3).map((m) => ({
+              projectCode: m.projectCode,
+              title: m.title,
+              score: m.score,
+            })),
+            alignment: (duplicateResult.alignment ?? []).map((a) => `${a.stage}：${a.rationale}`),
+          };
+          explorePack = explore(projection);
+          if (this.subagents) {
+            const subId = await this.subagents.start(ctx.task.id, 'explore', '定位材料与历史课题证据');
+            await this.subagents.finish(subId, 'succeeded', { ...explorePack });
+            await this.emitEvent(ctx.task, {
+              eventType: 'tool_called',
+              actorType: 'agent',
+              skillRef: 'subagent:explore',
+              payload: {
+                subagent: 'explore',
+                subagentTaskId: subId,
+                tool: 'subagent:explore',
+                title: '探测员（只读）· 证据定位',
+                status: 'success',
+                summary: explorePack.summary,
+                basis: explorePack.basis,
+                gaps: explorePack.gaps,
+              },
+            });
+            ctx.workbenchContext = `${ctx.workbenchContext}\n\n# 子 Agent（explore）证据包\n${explorePack.summary}\n${explorePack.basis
+              .map((b) => `- ${b}`)
+              .join('\n')}`;
           }
         } else if (skillKey === 'sfdx-roi-sanity-check') {
           roiResult = checkRoi(`${ctx.task.input_json.prompt ?? ''}\n${ctx.extractedText}`);
@@ -1232,6 +1276,42 @@ export class TaskEngine {
         await this.guardBlocked(ctx, budgetCheck.code, budgetCheck.reason, 'budget');
         await this.finishTask(ctx, 'FAILED');
         return;
+      }
+
+      // 验收员（只读委派）：按验收标准复核内容；未通过会在轨迹里显式标 blocked。
+      if (this.subagents) {
+        const primary = ctx.deliverables[ctx.deliverables.length - 1];
+        const verdict = verify({
+          deliverable: primary
+            ? { title: primary.title, length: primary.content.length, citations: primary.citations?.length ?? 0 }
+            : null,
+          roiPassed: roiResult.passed,
+          duplicateCount: duplicateResult.matches.length,
+          missingCount: ctx.missingFiles.length,
+          approvalGated: false,
+          approved: false,
+        });
+        const subId = await this.subagents.start(ctx.task.id, 'verifier', '按验收标准复核交付物');
+        await this.subagents.finish(subId, verdict.passed ? 'succeeded' : 'failed', { ...verdict });
+        await this.emitEvent(ctx.task, {
+          eventType: 'tool_called',
+          actorType: 'agent',
+          skillRef: 'subagent:verifier',
+          payload: {
+            subagent: 'verifier',
+            subagentTaskId: subId,
+            tool: 'subagent:verifier',
+            title: '验收员（只读）· 验收复核',
+            status: verdict.passed ? 'success' : 'blocked',
+            summary: verdict.passed ? '验收通过' : `验收未通过：${verdict.reasons.length} 项`,
+            reasons: verdict.reasons,
+          },
+        });
+        if (verdict.reasons.length) {
+          ctx.workbenchContext = `${ctx.workbenchContext}\n\n# 子 Agent（verifier）验收意见\n${verdict.reasons
+            .map((r) => `- ${r}`)
+            .join('\n')}`;
+        }
       }
 
       // 审批边界：只有「企业系统写入/删除/外发」才挂起；沙箱内的产物与草稿直接放行。

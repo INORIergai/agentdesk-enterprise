@@ -80,6 +80,25 @@ export async function runAppendOnlyMigrations(pool: DbPool): Promise<void> {
       ON task_messages(task_id, created_at) WHERE superseded_by IS NULL
   `);
 
+  // v1.7：子 Agent 运行记录（explore / verifier 只读委派，独立上下文，只回传结构化结论）。
+  // 不建外键：父任务删除时保留子 Agent 轨迹用于审计。
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS subagent_tasks (
+      id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      parent_task_id UUID NOT NULL,
+      template       VARCHAR(32) NOT NULL CHECK (template IN ('explore', 'worker', 'verifier')),
+      status         VARCHAR(16) NOT NULL DEFAULT 'running'
+                     CHECK (status IN ('running', 'succeeded', 'failed')),
+      goal           TEXT NOT NULL DEFAULT '',
+      result_json    JSONB,
+      created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      finished_at    TIMESTAMPTZ
+    )
+  `);
+  await pool.query(
+    'CREATE INDEX IF NOT EXISTS idx_subagent_tasks_parent ON subagent_tasks(parent_task_id, created_at)',
+  );
+
   // v1.7：逐 AI 员工的运行配置（管理员可调，覆盖 Manifest 默认）。
   // 默认 approval_mode='off'：先关掉全部人工审核，让基础链路不被审批打断。
   await pool.query(`

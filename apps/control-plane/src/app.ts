@@ -16,6 +16,7 @@ import { AssetService } from './services/assetService.js';
 import { OtaService } from './services/otaService.js';
 import { TaskEngine } from './services/taskEngine.js';
 import { AgentRuntimeService } from './services/agentRuntimeService.js';
+import { SubagentService } from './services/subagentService.js';
 import { StatsService } from './services/statsService.js';
 import { EvalService } from './services/evalService.js';
 import { SettingsService } from './services/settingsService.js';
@@ -126,6 +127,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   const tasks = new TaskEngine(pool, config, policies, app.log);
   const agentRuntime = new AgentRuntimeService(pool);
   tasks.setAgentRuntime(agentRuntime);
+  tasks.setSubagentService(new SubagentService(pool));
   const stats = new StatsService(pool, config);
   const evals = new EvalService(pool);
   const plugins = new PluginService(pool);
