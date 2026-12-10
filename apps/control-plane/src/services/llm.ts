@@ -118,6 +118,8 @@ function mockReview(input: ReviewPromptInput): string {
 }
 
 
+import { parseTaskPlan, type TaskPlan } from '../lib/agentPlan.js';
+
 export interface StepPromptInput {
   employeeName: string;
   personaIdentity: string;
@@ -162,6 +164,102 @@ function mockStep(input: StepPromptInput): string {
  * 通用步骤生成：任何没写死专用 skill 的 SOP 步骤都走这里。
  * 这样 code-agent / office-agent / research-analyst 不再整步 skipped，而是按角色与步骤描述真正产出内容。
  */
+export interface PlanPromptInput {
+  employeeName: string;
+  personaIdentity: string;
+  mission: string;
+  request: string;
+  workbenchContext?: string;
+  materials?: string;
+  maxSteps: number;
+}
+
+export interface PlanResult {
+  plan: TaskPlan;
+  mock: boolean;
+  model: string;
+  promptTokens: number;
+  completionTokens: number;
+  costCny: number;
+  cachedTokens: number;
+}
+
+/** 主 Agent 规划：判断任务类型与步骤；解析失败退化为单步，不阻断任务。 */
+export async function planTask(
+  config: AppConfig,
+  input: PlanPromptInput,
+  override?: { baseUrl: string | null; apiKey: string | null; model: string },
+): Promise<PlanResult> {
+  const baseUrl = override ? override.baseUrl : config.llmBaseUrl;
+  const apiKey = override ? override.apiKey : config.llmApiKey;
+  const model = override?.model ?? config.llmModel;
+  const prompt = [
+    `角色：${input.personaIdentity}`,
+    `使命：${input.mission}`,
+    input.workbenchContext ? `工作台约定：${input.workbenchContext}` : '',
+    `用户诉求：${input.request}`,
+    input.materials ? `材料摘录：${input.materials.slice(0, 4000)}` : '',
+    '',
+    '先判断任务类型，再给执行计划；只输出 JSON：',
+    '{"type":"chat|build|sop","reply":"仅 chat 用","steps":[{"title":"","instruction":"","produce":"markdown|html","filename":""}]}',
+    `最多 ${input.maxSteps} 步；要交付网页/HTML 时 produce=html 并给 filename。`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  if (baseUrl) {
+    try {
+      const res = await fetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0,
+          max_tokens: 900,
+          messages: [
+            { role: 'system', content: '你是任务规划器，只输出可解析的 JSON。' },
+            { role: 'user', content: prompt },
+          ],
+        }),
+        signal: AbortSignal.timeout(config.llmTimeoutMs),
+      });
+      if (!res.ok) throw new Error(`LLM gateway ${res.status}`);
+      const json = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+        usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } };
+      };
+      const text = json.choices?.[0]?.message?.content ?? '';
+      const promptTokens = json.usage?.prompt_tokens ?? estimateTokens(prompt);
+      const completionTokens = json.usage?.completion_tokens ?? estimateTokens(text);
+      const costCny =
+        (promptTokens / 1000) * config.llmCostPer1kPromptCny +
+        (completionTokens / 1000) * config.llmCostPer1kCompletionCny;
+      return {
+        plan: parseTaskPlan(text, input.maxSteps),
+        mock: false,
+        model,
+        promptTokens,
+        completionTokens,
+        costCny: Math.round(costCny * 1_000_000) / 1_000_000,
+        cachedTokens: json.usage?.prompt_tokens_details?.cached_tokens ?? 0,
+      };
+    } catch {
+      /* 规划失败退化为单步 */
+    }
+  }
+  return {
+    plan: parseTaskPlan('', input.maxSteps),
+    mock: true,
+    model: 'mock-deterministic-v1',
+    promptTokens: 0,
+    completionTokens: 0,
+    costCny: 0,
+    cachedTokens: 0,
+  };
+}
+
 export async function generateStep(
   config: AppConfig,
   input: StepPromptInput,

@@ -45,7 +45,8 @@ import { planMessageAppend } from '../lib/conversation.js';
 import type { AppConfig } from '../config.js';
 import type { PolicyService } from './policyService.js';
 import { duplicateAndAlign } from './dify.js';
-import { generateReview, generateStep } from './llm.js';
+import { generateReview, generateStep, planTask } from './llm.js';
+import { planBudget } from '../lib/agentPlan.js';
 
 export interface TaskEngineHooks {
   callLocalTool: (
@@ -60,6 +61,14 @@ export interface TaskEngineHooks {
   approvalDecided: (accountId: string, approval: ApprovalDto) => void;
   approvalNew: (approverId: string, approvalId: string) => void;
 }
+
+/** 引擎里写死实现的四个 skill；不在此集合的岗位走「规划 → 逐步执行」循环。 */
+const KNOWN_SKILLS = new Set([
+  'local-doc-extract',
+  'sfdx-duplicate-and-align',
+  'sfdx-roi-sanity-check',
+  'sfdx-review-report-gen',
+]);
 
 const NOOP_HOOKS: TaskEngineHooks = {
   callLocalTool: async () => {
@@ -983,6 +992,7 @@ export class TaskEngine {
         [taskId],
       );
       task.status = 'RUNNING';
+      await this.renewLease(taskId);
       const mandate = await this.pool.query<{ scope_json: MandateScope; signature: string }>(
         'SELECT scope_json, signature FROM mandates WHERE id=$1',
         [task.mandate_id],
@@ -1030,6 +1040,15 @@ export class TaskEngine {
         missingFiles: [],
         fileExtractions: [],
       };
+
+      // 通用岗位（manifest 里没有写死 skill）走规划循环：主 Agent 先判断类型与步骤，再逐步执行。
+      const genericManifest = !(manifest.process ?? []).some((p) =>
+        KNOWN_SKILLS.has(p.skill.split('@')[0] ?? ''),
+      );
+      if (genericManifest) {
+        await this.runPlanned(ctx);
+        return;
+      }
 
       // 询问模式：先让用户确认执行计划，再进入 SOP；确认后不再重复询问。
       const mode = task.input_json.mode ?? 'auto';
@@ -1465,6 +1484,198 @@ export class TaskEngine {
     } finally {
       this.running.delete(taskId);
     }
+  }
+
+  /** 续租：每次迭代把租约往后推，进程崩溃后租约过期即可判定任务中断。 */
+  private async renewLease(taskId: string): Promise<void> {
+    await this.pool
+      .query(`UPDATE tasks SET lease_until = NOW() + INTERVAL '3 minutes' WHERE id=$1`, [taskId])
+      .catch(() => undefined);
+  }
+
+  /** 通过桌面端 Local MCP 把产物写进沙箱 _agent_output/。 */
+  private async writeOutput(
+    ctx: RunContext,
+    name: string,
+    content: string,
+  ): Promise<{ ok: boolean; path?: string; error?: string }> {
+    const signature = (await this.mandateSignature(ctx.task)) ?? '';
+    try {
+      const res = await this.hooks.callLocalTool(
+        ctx.task.initiator_id,
+        ctx.task.id,
+        'local-filesystem.write_output',
+        { folder: ctx.task.input_json.workspace ?? '', name, content },
+        signature,
+        ctx.scope,
+        this.config.localToolTimeoutMs,
+      );
+      const path =
+        res.ok && res.result && typeof res.result === 'object' && 'path' in res.result
+          ? String((res.result as { path?: unknown }).path ?? '')
+          : undefined;
+      return { ok: res.ok, ...(path ? { path } : {}), ...(res.error ? { error: res.error } : {}) };
+    } catch (err) {
+      return { ok: false, error: (err as Error).message };
+    }
+  }
+
+  /**
+   * 规划循环：主 Agent 先判断任务类型与步骤，再逐步生成交付物；
+   * 每步续租、计入预算，超出预算进 Guard 拦截而不是无限跑。
+   */
+  private async runPlanned(ctx: RunContext): Promise<void> {
+    const task = ctx.task;
+    const override = this.settings ? await this.settings.resolveLlm() : undefined;
+    const loopCap = task.input_json.maxLoops ?? ctx.manifest.boundaries?.max_loops ?? 6;
+    const budgetCap =
+      task.input_json.budgetOverrideCny ?? ctx.manifest.boundaries?.budget_per_task_cny ?? 3;
+
+    await this.renewLease(task.id);
+    const planned = await planTask(
+      this.config,
+      {
+        employeeName: ctx.manifest.name,
+        personaIdentity: ctx.manifest.persona?.identity ?? ctx.manifest.name,
+        mission: ctx.manifest.mission ?? '',
+        request: task.input_json.prompt ?? '',
+        workbenchContext: ctx.workbenchContext,
+        materials: ctx.extractedText,
+        maxSteps: Math.min(loopCap, 8),
+      },
+      override,
+    );
+    ctx.totalTokens += planned.promptTokens + planned.completionTokens;
+    ctx.totalCostCny = Math.round((ctx.totalCostCny + planned.costCny) * 1_000_000) / 1_000_000;
+
+    const plan = planned.plan;
+    await this.emitEvent(task, {
+      eventType: 'tool_called',
+      actorType: 'agent',
+      skillRef: 'agent:plan',
+      payload: {
+        tool: 'agent:plan',
+        title: `主 Agent 规划（${plan.type}）`,
+        status: 'success',
+        planType: plan.type,
+        planSource: plan.source,
+        steps: plan.steps.map((s) => ({ title: s.title, produce: s.produce, filename: s.filename ?? null })),
+        model: planned.model,
+        mock: planned.mock,
+      },
+    });
+
+    if (plan.type === 'chat' && plan.reply) {
+      const deliverable: Deliverable = {
+        id: randomUUID(),
+        kind: 'markdown',
+        title: '回答',
+        content: plan.reply,
+        stepRef: 'agent:plan',
+        turn: ctx.turn,
+      };
+      ctx.deliverables.push(deliverable);
+      await this.emitEvent(task, {
+        eventType: 'skill_invoked',
+        actorType: 'agent',
+        skillRef: 'agent:plan',
+        payload: { title: '直接回答', status: 'success', deliverable, mock: planned.mock, model: planned.model },
+      });
+      await this.finishTask(ctx, 'COMPLETED');
+      return;
+    }
+
+    const steps = plan.steps.slice(0, planBudget(plan, loopCap));
+    for (const [index, step] of steps.entries()) {
+      if (await this.taskCancelled(task.id)) return;
+      await this.renewLease(task.id);
+      if (ctx.totalCostCny > budgetCap) {
+        await this.guardBlocked(
+          ctx,
+          'BUDGET_EXCEEDED',
+          `本轮花费 ¥${ctx.totalCostCny} 超过预算 ¥${budgetCap}`,
+          `plan:${index + 1}`,
+        );
+        await this.finishTask(ctx, 'FAILED');
+        return;
+      }
+      const generated = await generateStep(
+        this.config,
+        {
+          employeeName: ctx.manifest.name,
+          personaIdentity: ctx.manifest.persona?.identity ?? ctx.manifest.name,
+          communication: ctx.manifest.persona?.communication ?? '结论先行',
+          mission: ctx.manifest.mission ?? '',
+          step: step.title,
+          skill: step.instruction || `plan:${index + 1}`,
+          request: task.input_json.prompt ?? '',
+          conversation: ctx.conversation,
+          workbenchContext: ctx.workbenchContext,
+          materials: ctx.extractedText.slice(0, 6000),
+          prior: ctx.deliverables.map((d) => `《${d.title}》：${d.content.slice(0, 200)}`).join('\n'),
+        },
+        override,
+      );
+      ctx.totalTokens += generated.promptTokens + generated.completionTokens;
+      ctx.totalCostCny =
+        Math.round((ctx.totalCostCny + generated.costCny) * 1_000_000) / 1_000_000;
+
+      let filePath: string | null = null;
+      if (step.produce === 'html' || step.filename) {
+        const name =
+          step.filename ?? `output-${index + 1}.${step.produce === 'html' ? 'html' : 'md'}`;
+        const written = await this.writeOutput(ctx, name, generated.content);
+        filePath = written.path ?? null;
+        await this.emitEvent(task, {
+          eventType: 'tool_called',
+          actorType: 'agent',
+          skillRef: 'local-filesystem.write_output',
+          payload: {
+            tool: 'local-filesystem.write_output',
+            title: `写入文件 ${name}`,
+            status: written.ok ? 'success' : 'failed',
+            detail: written.ok ? (written.path ?? name) : (written.error ?? '桌面端未连接，可手动导出'),
+            path: written.path ?? null,
+          },
+        });
+      }
+
+      const deliverable: Deliverable = {
+        id: randomUUID(),
+        kind: step.produce,
+        title: step.title,
+        content: generated.content,
+        stepRef: `plan:${index + 1}`,
+        turn: ctx.turn,
+      };
+      ctx.deliverables.push(deliverable);
+      await this.emitEvent(task, {
+        eventType: 'skill_invoked',
+        actorType: 'agent',
+        skillRef: `plan:${index + 1}`,
+        payload: {
+          title: step.title,
+          status: 'success',
+          deliverable,
+          filePath,
+          mock: generated.mock,
+          model: generated.model,
+          note: generated.note,
+          cachedTokens: generated.cachedTokens,
+          evidence: {
+            summary: generated.mock ? '模型不可用，本步为占位内容' : `由 ${generated.model} 生成`,
+            basis: [`步骤：${step.title}`, `产物：${step.produce}`],
+            confidence: generated.mock ? 'low' : 'medium',
+          },
+        },
+        modelName: generated.model,
+        promptTokens: generated.promptTokens,
+        completionTokens: generated.completionTokens,
+        costCny: generated.costCny,
+      });
+    }
+
+    await this.finishTask(ctx, 'COMPLETED');
   }
 
   private async runDocExtract(ctx: RunContext): Promise<void> {
