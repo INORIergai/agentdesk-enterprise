@@ -130,6 +130,39 @@ describe('Local Guard', () => {
     expect(decision.ok).toBe(true);
   });
 
+  it('accepts {folder,name} for write_output and targets _agent_output/', () => {
+    const decision = authorizeLocalTool(
+      'local-filesystem.write_output',
+      { folder: root, name: 'dashboard.html', content: '<html></html>' },
+      scope(),
+      { roots: [root] }
+    );
+    expect(decision.ok).toBe(true);
+    expect(decision.resolved?.resolvedPath).toBe(path.join(fs.realpathSync.native(root), '_agent_output', 'dashboard.html'));
+  });
+
+  it('sanitizes traversal in write_output filename instead of escaping the sandbox', () => {
+    const decision = authorizeLocalTool(
+      'local-filesystem.write_output',
+      { folder: root, name: '..\\..\\evil.md', content: 'x' },
+      scope(),
+      { roots: [root] }
+    );
+    expect(decision.ok).toBe(true);
+    expect(decision.resolved?.resolvedPath).toBe(path.join(fs.realpathSync.native(root), '_agent_output', 'evil.md'));
+  });
+
+  it('rejects {folder,name} when the folder is not an authorized root', () => {
+    const decision = authorizeLocalTool(
+      'local-filesystem.write_output',
+      { folder: outside, name: 'x.md', content: 'x' },
+      scope(),
+      { roots: [root] }
+    );
+    expect(decision.ok).toBe(false);
+    expect(decision.code).toBe('PATH_OUTSIDE');
+  });
+
   it('rejects missing path arguments', () => {
     const decision = authorizeLocalTool('local-filesystem.read', {}, scope(), { roots: [root] });
     expect(decision.ok).toBe(false);

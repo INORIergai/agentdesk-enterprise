@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { LocalToolName, MandateScope } from '@agentdesk/shared-types';
 import type { LocalHealth, LocalToolLog } from '../../shared/ipc';
 import { authorizeLocalToolCall, type GuardDecision } from '../security/guard';
-import { SandboxViolation, resolveInsideAnyRoot } from '../security/path-sandbox';
+import { outputPathFor, SandboxViolation, resolveInsideAnyRoot } from '../security/path-sandbox';
 import { detectPlaywright } from './playwright-sandbox';
 
 export interface LocalToolCall {
@@ -129,7 +129,11 @@ export class LocalMcpHost {
         };
       }
       case 'local-filesystem.write_output': {
-        const resolved = decision.resolved ?? resolveInsideAnyRoot(this.getRoots(), String(args.path), 'write');
+        const target =
+          typeof args.path === 'string'
+            ? args.path
+            : outputPathFor(String(args.folder), String(args.name));
+        const resolved = decision.resolved ?? resolveInsideAnyRoot(this.getRoots(), target, 'write');
         const content = typeof args.content === 'string' ? args.content : '';
         await fs.mkdir(path.dirname(resolved.resolvedPath), { recursive: true });
         await fs.writeFile(resolved.resolvedPath, content, 'utf8');

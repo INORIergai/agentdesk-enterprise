@@ -23,7 +23,7 @@ export interface TestEnv {
 }
 
 /** Boots the full app against an isolated Postgres schema on the local database. */
-export async function createTestEnv(): Promise<TestEnv> {
+export async function createTestEnv(overrides: Partial<AppConfig> = {}): Promise<TestEnv> {
   const schema = `test_${randomBytes(6).toString('hex')}`;
   const password = `T-${randomBytes(12).toString('base64url')}`;
   const otaDir = mkdtempSync(path.join(tmpdir(), 'agentdesk-ota-'));
@@ -55,6 +55,7 @@ export async function createTestEnv(): Promise<TestEnv> {
     oidcEnabled: false,
     loginRateLimitMax: 1000,
     corsOrigins: ['http://admin.test'],
+    ...overrides,
   };
   const app = await buildApp({ config });
   await app.ready();

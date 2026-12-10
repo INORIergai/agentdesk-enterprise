@@ -1,4 +1,4 @@
-import { resolveInsideAnyRoot, SandboxViolation, type ResolvedSandboxPath } from './path-sandbox';
+import { outputPathFor, resolveInsideAnyRoot, SandboxViolation, type ResolvedSandboxPath } from './path-sandbox';
 import type { LocalToolName, MandateScope } from '@agentdesk/shared-types';
 
 export type GuardErrorCode =
@@ -33,9 +33,18 @@ export function verifyMandateSignature(signature: unknown): { ok: boolean; reaso
   return { ok: true };
 }
 
-function pathArgs(args: Record<string, unknown>): string[] {
+function pathArgs(tool: LocalToolName, args: Record<string, unknown>): string[] {
   if (typeof args.path === 'string') return [args.path];
   if (Array.isArray(args.paths) && args.paths.every((p) => typeof p === 'string')) return args.paths as string[];
+  // write_output 由服务端传 {folder,name}（控制面可能是另一台机器，不做路径拼接），
+  // 这里在桌面端算出 <folder>/_agent_output/<safeName> 再做沙箱校验。
+  if (tool === 'local-filesystem.write_output' && typeof args.folder === 'string' && typeof args.name === 'string') {
+    try {
+      return [outputPathFor(args.folder, args.name)];
+    } catch {
+      return [];
+    }
+  }
   return [];
 }
 
@@ -70,7 +79,7 @@ export function authorizeLocalTool(
     return { ok: false, code: 'WRITE_POLICY', reason: 'Mandate write_policy=none，禁止任何写操作' };
   }
 
-  const paths = pathArgs(args);
+  const paths = pathArgs(tool, args);
   if (!paths.length) {
     return { ok: false, code: 'INVALID_ARGS', reason: '缺少 path/paths 参数' };
   }

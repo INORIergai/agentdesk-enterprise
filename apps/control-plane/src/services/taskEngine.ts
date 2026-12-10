@@ -23,6 +23,8 @@ import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { hasRole } from '../lib/jwt.js';
 import { checkBudget, checkHighRisk, checkLoop, checkToolAllowed } from '../lib/guard.js';
 import { mandateIsActive, signMandate, verifyMandateSignature } from '../lib/mandate.js';
+import { expandLocalTools } from '../lib/mandateTools.js';
+import { extractHtmlDocument } from '../lib/outputContent.js';
 import { checkRoi } from '../lib/roi.js';
 import {
   decideDuplicateClarification,
@@ -348,8 +350,8 @@ export class TaskEngine {
       mandateId,
       taskId,
       employeeKey: employee.employee_key,
-      allowTools: runtime?.toolsAllow ?? manifest.tools?.allow ?? [],
-      denyTools: runtime?.toolsDeny ?? manifest.tools?.deny ?? [],
+      allowTools: expandLocalTools(runtime?.toolsAllow ?? manifest.tools?.allow ?? []),
+      denyTools: expandLocalTools(runtime?.toolsDeny ?? manifest.tools?.deny ?? []),
       dataScope: manifest.boundaries?.data_scope ?? [],
       writePolicy: manifest.boundaries?.write_policy ?? 'none',
       budgetCny: runtime?.budgetCny ?? manifest.boundaries?.budget_per_task_cny ?? 0,
@@ -1559,6 +1561,8 @@ export class TaskEngine {
     );
     ctx.totalTokens += planned.promptTokens + planned.completionTokens;
     ctx.totalCostCny = Math.round((ctx.totalCostCny + planned.costCny) * 1_000_000) / 1_000_000;
+    // 规划期间用户可能已取消：不要再发计划事件或继续执行。
+    if (await this.taskCancelled(task.id)) return;
 
     const plan = planned.plan;
     await this.emitEvent(task, {
@@ -1632,12 +1636,16 @@ export class TaskEngine {
       ctx.totalTokens += generated.promptTokens + generated.completionTokens;
       ctx.totalCostCny =
         Math.round((ctx.totalCostCny + generated.costCny) * 1_000_000) / 1_000_000;
+      // 步骤生成期间用户可能已取消：停止写文件与落库，避免取消后被改回 COMPLETED。
+      if (await this.taskCancelled(task.id)) return;
 
       let filePath: string | null = null;
       if (step.produce === 'html' || step.filename) {
         const name =
           step.filename ?? `output-${index + 1}.${step.produce === 'html' ? 'html' : 'md'}`;
-        const written = await this.writeOutput(ctx, name, generated.content);
+        const fileContent =
+          step.produce === 'html' ? extractHtmlDocument(generated.content) : generated.content;
+        const written = await this.writeOutput(ctx, name, fileContent);
         filePath = written.path ?? null;
         await this.emitEvent(task, {
           eventType: 'tool_called',
@@ -1689,6 +1697,7 @@ export class TaskEngine {
       });
     }
 
+    if (await this.taskCancelled(task.id)) return;
     await this.finishTask(ctx, 'COMPLETED');
   }
 
