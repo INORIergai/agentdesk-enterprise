@@ -80,6 +80,9 @@ export async function runAppendOnlyMigrations(pool: DbPool): Promise<void> {
       ON task_messages(task_id, created_at) WHERE superseded_by IS NULL
   `);
 
+  // v1.7：任务租约。执行者每次迭代续租；进程崩溃后租约过期即可被回收，不再出现「永远执行中」。
+  await pool.query('ALTER TABLE tasks ADD COLUMN IF NOT EXISTS lease_until TIMESTAMPTZ');
+
   // v1.7：子 Agent 运行记录（explore / verifier 只读委派，独立上下文，只回传结构化结论）。
   // 不建外键：父任务删除时保留子 Agent 轨迹用于审计。
   await pool.query(`
