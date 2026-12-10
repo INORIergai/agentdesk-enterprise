@@ -82,6 +82,28 @@ describe('SOP preview & SSE merge', () => {
     expect(updated[1]!.durationMs).toBe(800);
   });
 
+  it('keeps the same skill from different turns as separate step cards', () => {
+    const first = mergeStepEvent(buildSopSteps(manifest), {
+      type: 'step',
+      seqNo: 1,
+      skillRef: 'roi@1',
+      title: 'ROI 合理性校验',
+      status: 'success',
+      turn: 1,
+    });
+    const second = mergeStepEvent(first, {
+      type: 'step',
+      seqNo: 5,
+      skillRef: 'roi@1',
+      title: 'ROI 合理性校验',
+      status: 'success',
+      turn: 2,
+    });
+    expect(second).toHaveLength(3);
+    expect(second.filter((s) => s.skillRef === 'roi@1').map((s) => s.turn)).toEqual([1, 2]);
+    expect(second[0]!.manifestStep).toBe('读取材料');
+  });
+
   it('appends an unknown step event', () => {
     const steps = buildSopSteps(manifest);
     const next = mergeStepEvent(steps, {

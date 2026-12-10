@@ -132,6 +132,22 @@ export const taskCreateSchema = z.object({
     )
     .default([]),
   prompt: z.string().default(''),
+  context: z.string().max(20000).optional(),
+});
+
+export const taskMessageSchema = z.object({
+  content: z.string().max(20000).default(''),
+  inputFiles: z
+    .array(
+      z.object({
+        name: z.string().min(1).max(255),
+        path: z.string().min(1).max(2048),
+        text: z.string().optional(),
+      }),
+    )
+    .max(20)
+    .default([]),
+  mode: z.enum(['followup', 'regenerate', 'edit']).default('followup'),
 });
 
 export const observeSchema = z.object({

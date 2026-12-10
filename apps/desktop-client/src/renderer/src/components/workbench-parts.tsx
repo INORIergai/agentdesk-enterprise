@@ -32,6 +32,8 @@ export interface StepState {
   manifestStep?: string;
   /** 该步骤的判断依据（Issue #4）：折叠只显示 summary，展开看 basis/citations */
   evidence?: Evidence;
+  /** 所属会话轮次；旧任务/预览缺省按第 1 轮处理 */
+  turn?: number;
 }
 
 const STATUS_META: Record<StepState['status'], { tone: string; label: string; node: string }> = {

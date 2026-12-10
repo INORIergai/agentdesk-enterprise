@@ -217,6 +217,8 @@ export interface CreateTaskInput {
   employeeKey: string;
   inputFiles: TaskInputFile[];
   prompt: string;
+  /** 工作台级 agent.md / Skills / 预算约束；与用户消息分开保存，避免污染会话气泡 */
+  context?: string;
 }
 export type TaskStatus =
   | 'CREATED'
@@ -260,6 +262,41 @@ export interface Deliverable {
   citations?: Citation[];
   /** 产出该交付物的 SOP 步骤（skillRef），用于时间线内联定位 */
   stepRef?: string;
+  /** 产出该交付物的会话轮次（从 1 开始）；旧数据缺省按第 1 轮处理 */
+  turn?: number;
+}
+
+/** 任务输入附件（原样保留用户选择的本地路径与可选内联文本）。 */
+export interface TaskInputFile {
+  name: string;
+  path: string;
+  text?: string;
+}
+
+/**
+ * 任务内多轮消息。多轮对话仍受同一条任务 Mandate / SOP / 审批边界约束，
+ * 不是自由聊天：每次追加都会重新执行 manifest.process。
+ */
+export interface TaskMessage {
+  id: string;
+  turnNo: number;
+  role: 'user' | 'assistant';
+  content: string;
+  inputFiles?: TaskInputFile[];
+  createdAt: string;
+}
+
+export type TaskMessageMode = 'followup' | 'regenerate' | 'edit';
+
+export interface AppendTaskMessageInput {
+  content?: string;
+  inputFiles?: TaskInputFile[];
+  mode?: TaskMessageMode;
+}
+
+export interface AppendTaskMessageResult {
+  task: TaskSummary;
+  messages: TaskMessage[];
 }
 export interface ApprovalDto {
   id: string;
@@ -298,6 +335,8 @@ export interface TaskDetail extends TaskSummary {
   deliverables: Deliverable[];
   events: SessionEventDto[];
   pendingApproval: ApprovalDto | null;
+  /** 已生效的会话消息（被编辑/重新生成替代的历史轮次不返回） */
+  messages: TaskMessage[];
 }
 /** SSE 事件（GET /api/tasks/:id/stream），SSE id 为 seqNo，支持 Last-Event-ID 续传 */
 export type StreamEvent =
@@ -311,8 +350,12 @@ export type StreamEvent =
       costCny?: number;
       detail?: string;
       evidence?: Evidence;
+      /** 所属会话轮次；缺省按第 1 轮处理 */
+      turn?: number;
     }
   | { type: 'token'; seqNo: number; text: string }
+  /** 新一轮执行开始（task_started），客户端据此把后续步骤归入该轮 */
+  | { type: 'turn'; seqNo: number; turn: number }
   | { type: 'approval'; seqNo: number; approval: ApprovalDto }
   | { type: 'deliverable'; seqNo: number; deliverable: Deliverable }
   | { type: 'status'; seqNo: number; status: TaskStatus };

@@ -13,6 +13,7 @@ import {
   observeSchema,
   parseWith,
   taskCreateSchema,
+  taskMessageSchema,
 } from '../http/validation.js';
 import type { AppContext } from '../context.js';
 
@@ -178,6 +179,13 @@ export async function registerClientRoutes(app: FastifyInstance, ctx: AppContext
   app.get('/api/tasks/:id', { preHandler: [auth] }, async (request, reply) => {
     const { id } = request.params as { id: string };
     return reply.send(await ctx.tasks.getTask(request.user!, id));
+  });
+
+  // 任务内多轮：追加追问 / 编辑上一条 / 重新生成，复用同一 Mandate 与 SOP。
+  app.post('/api/tasks/:id/messages', { preHandler: [auth] }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = parseWith(taskMessageSchema, request.body);
+    return reply.status(201).send(await ctx.tasks.appendMessage(request.user!, id, body, request.ip));
   });
 
   app.post('/api/tasks/:id/cancel', { preHandler: [auth] }, async (request, reply) => {

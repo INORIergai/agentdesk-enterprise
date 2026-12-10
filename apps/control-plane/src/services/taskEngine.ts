@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type {
+  AppendTaskMessageInput,
+  AppendTaskMessageResult,
   ApprovalDto,
   CreateTaskInput,
   Deliverable,
@@ -9,6 +11,8 @@ import type {
   SessionEventType,
   TaskDetail,
   TaskInputFile,
+  TaskMessage,
+  TaskMessageMode,
   TaskStatus,
   TaskSummary,
   UserProfile,
@@ -22,6 +26,7 @@ import { appendSessionEvent, toSessionEventDto, toStreamEvent, type SessionEvent
 import { withTransaction, type DbPool } from '../db/pool.js';
 import { writeAudit } from '../db/audit.js';
 import { EventBus } from '../lib/eventBus.js';
+import { planMessageAppend } from '../lib/conversation.js';
 import type { AppConfig } from '../config.js';
 import type { PolicyService } from './policyService.js';
 import { duplicateAndAlign } from './dify.js';
@@ -57,7 +62,7 @@ interface TaskRow {
   department_id: string;
   trigger_type: string;
   status: TaskStatus;
-  input_json: { prompt?: string; inputFiles?: TaskInputFile[] };
+  input_json: { prompt?: string; inputFiles?: TaskInputFile[]; context?: string };
   suspend_checkpoint: Record<string, unknown> | null;
   deliverables_json: Deliverable[];
   total_tokens: number;
@@ -68,6 +73,28 @@ interface TaskRow {
   employee_name: string;
   employee_version: string;
   manifest_json: RoleManifest;
+}
+
+interface TaskMessageRow {
+  id: string;
+  task_id: string;
+  turn_no: number;
+  role: 'user' | 'assistant';
+  content: string;
+  input_files: TaskInputFile[] | null;
+  superseded_by: string | null;
+  created_at: Date;
+}
+
+function mapTaskMessage(row: TaskMessageRow): TaskMessage {
+  return {
+    id: row.id,
+    turnNo: row.turn_no,
+    role: row.role,
+    content: row.content,
+    inputFiles: row.input_files ?? [],
+    createdAt: new Date(row.created_at).toISOString(),
+  };
 }
 
 interface ApprovalRow {
@@ -148,6 +175,12 @@ interface RunContext {
   task: TaskRow;
   scope: MandateScope;
   manifest: RoleManifest;
+  /** 当前会话轮次（从 1 开始） */
+  turn: number;
+  /** 之前轮次的可读摘要，只用于生成环节，避免污染确定性 ROI/查重口径 */
+  conversation: string;
+  /** 工作台级 agent.md / Skills / 预算约束，只用于生成环节 */
+  workbenchContext: string;
   loops: number;
   totalTokens: number;
   totalCostCny: number;
@@ -261,8 +294,18 @@ export class TaskEngine {
           employee.id,
           user.id,
           user.departmentId,
-          JSON.stringify({ prompt: input.prompt ?? '', inputFiles: files }),
+          JSON.stringify({
+            prompt: input.prompt ?? '',
+            inputFiles: files,
+            context: input.context ?? '',
+          }),
         ],
+      );
+      // 第 1 轮用户消息与任务同事务写入，保证历史会话打开时能看到完整对话起点。
+      await client.query(
+        `INSERT INTO task_messages (id, task_id, turn_no, role, content, input_files)
+         VALUES ($1,$2,1,'user',$3,$4)`,
+        [randomUUID(), taskId, input.prompt ?? '', JSON.stringify(files)],
       );
     });
     await writeAudit(this.pool, {
@@ -318,7 +361,153 @@ export class TaskEngine {
       deliverables: row.deliverables_json ?? [],
       events: events.rows.map(toSessionEventDto),
       pendingApproval: approval.rows[0] ? mapApproval(approval.rows[0]) : null,
+      messages: await this.listMessages(id),
     };
+  }
+
+  // ---------------------------------------------------------------- multi-turn
+  /**
+   * 在同一任务内追加一轮：followup 新增轮次；edit 替换最后一条用户消息；
+   * regenerate 保留最后一条用户消息、重跑该轮。旧消息保留并用 superseded_by 标记。
+   * 任务必须处于终态，且不能有未决审批，避免绕过审批边界。
+   */
+  async appendMessage(
+    user: UserProfile,
+    taskId: string,
+    input: AppendTaskMessageInput,
+    ip?: string,
+  ): Promise<AppendTaskMessageResult> {
+    const task = await this.loadTask(taskId);
+    this.assertAccess(user, task);
+    if (task.status === 'SUSPENDED_WAITING_APPROVAL' || task.status === 'RESUMING') {
+      throw conflict('TASK_WAITING_APPROVAL', '任务正在等待审批，请先处理审批后再继续');
+    }
+    if (task.status === 'CREATED' || task.status === 'RUNNING' || this.running.has(taskId)) {
+      throw conflict('TASK_RUNNING', '任务正在执行，请等待本轮结束后再继续');
+    }
+    const pending = await this.pool.query(
+      `SELECT 1 FROM approvals WHERE task_id=$1 AND status='PENDING' LIMIT 1`,
+      [taskId],
+    );
+    if (pending.rows[0]) {
+      throw conflict('TASK_WAITING_APPROVAL', '任务仍有未决审批，请先处理审批后再继续');
+    }
+
+    const mode: TaskMessageMode = input.mode ?? 'followup';
+    const live = await this.listMessages(taskId);
+    const files = (input.inputFiles ?? []).map((f, idx) => {
+      if (typeof f?.name !== 'string' || typeof f?.path !== 'string') {
+        throw badRequest('INPUT_FILES_INVALID', `inputFiles[${idx}] 必须包含 name/path`);
+      }
+      return { name: f.name, path: f.path, text: f.text };
+    });
+    const plan = planMessageAppend({
+      live,
+      mode,
+      content: input.content ?? '',
+      files,
+      existingFiles: task.input_json.inputFiles ?? [],
+    });
+    const { turnNo, replacedTurnNo, content, supersededIds: supersedeIds, mergedFiles } = plan;
+    const messageId = randomUUID();
+    // 编辑 / 重新生成会替换旧轮产物；追问则保留此前所有轮的交付物。
+    const nextDeliverables =
+      replacedTurnNo == null
+        ? (task.deliverables_json ?? [])
+        : (task.deliverables_json ?? []).filter((d) => (d.turn ?? 1) !== replacedTurnNo);
+
+    await withTransaction(this.pool, async (client) => {
+      // 先插入新消息，再让旧消息指向它，满足 superseded_by 的自引用外键。
+      await client.query(
+        `INSERT INTO task_messages (id, task_id, turn_no, role, content, input_files)
+         VALUES ($1,$2,$3,'user',$4,$5)`,
+        [messageId, taskId, turnNo, content, JSON.stringify(mergedFiles)],
+      );
+      if (supersedeIds.length) {
+        await client.query(
+          `UPDATE task_messages SET superseded_by=$2
+           WHERE task_id=$1 AND id = ANY($3::uuid[]) AND superseded_by IS NULL`,
+          [taskId, messageId, supersedeIds],
+        );
+      }
+      await client.query(
+        `UPDATE tasks
+         SET status='CREATED', completed_at=NULL, input_json=$2, deliverables_json=$3
+         WHERE id=$1`,
+        [
+          taskId,
+          JSON.stringify({
+            prompt: content,
+            inputFiles: mergedFiles,
+            context: task.input_json.context ?? '',
+            conversationTurn: turnNo,
+          }),
+          JSON.stringify(nextDeliverables),
+        ],
+      );
+    });
+
+    await writeAudit(this.pool, {
+      actorId: user.id,
+      actorName: user.name,
+      action: `task.message.${mode}`,
+      targetType: 'task',
+      targetId: taskId,
+      riskLevel: 'low',
+      detail: { turnNo, fileCount: files.length, messageId },
+      ipAddress: ip,
+    });
+
+    // 清掉上一轮的终态时间，但保留 started_at / 累计 tokens / 交付物，便于审计与预算累计。
+    setImmediate(() => {
+      void this.runTask(taskId).catch((err) => {
+        this.log.error({ taskId, error: (err as Error).message }, 'task continuation failed');
+      });
+    });
+
+    const fresh = await this.loadTask(taskId);
+    return { task: mapTaskSummary(fresh), messages: await this.listMessages(taskId) };
+  }
+
+  private async listMessages(taskId: string): Promise<TaskMessage[]> {
+    const res = await this.pool.query<TaskMessageRow>(
+      `SELECT id, task_id, turn_no, role, content, input_files, superseded_by, created_at
+       FROM task_messages
+       WHERE task_id=$1 AND superseded_by IS NULL
+       ORDER BY turn_no ASC, created_at ASC`,
+      [taskId],
+    );
+    return res.rows.map(mapTaskMessage);
+  }
+
+  private async currentTurn(taskId: string): Promise<number> {
+    const res = await this.pool.query<{ turn_no: number }>(
+      `SELECT turn_no FROM task_messages
+       WHERE task_id=$1 AND role='user' AND superseded_by IS NULL
+       ORDER BY turn_no DESC, created_at DESC LIMIT 1`,
+      [taskId],
+    );
+    return Number(res.rows[0]?.turn_no ?? 1);
+  }
+
+  private async recordAssistantMessage(
+    taskId: string,
+    content: string,
+  ): Promise<void> {
+    if (!content.trim()) return;
+    const turnNo = await this.currentTurn(taskId);
+    const existing = await this.pool.query(
+      `SELECT 1 FROM task_messages
+       WHERE task_id=$1 AND turn_no=$2 AND role='assistant' AND superseded_by IS NULL
+       LIMIT 1`,
+      [taskId, turnNo],
+    );
+    if (existing.rows[0]) return;
+    await this.pool.query(
+      `INSERT INTO task_messages (id, task_id, turn_no, role, content)
+       VALUES ($1,$2,$3,'assistant',$4)`,
+      [randomUUID(), taskId, turnNo, content],
+    );
   }
 
   async cancelTask(user: UserProfile, id: string, ip?: string): Promise<TaskSummary> {
@@ -344,6 +533,7 @@ export class TaskEngine {
       actorId: user.id,
       payload: { status: 'CANCELLED', by: user.name },
     });
+    await this.recordAssistantMessage(id, '本轮已取消。你可以修改要求后重新执行。');
     await writeAudit(this.pool, {
       actorId: user.id,
       actorName: user.name,
@@ -551,6 +741,10 @@ export class TaskEngine {
         actorType: 'system',
         payload: { status: 'REJECTED', reason: input.comment ?? '' },
       });
+      await this.recordAssistantMessage(
+        task.id,
+        `本轮审批未通过${input.comment ? `：${input.comment}` : '。'}\n\n可以修改要求后重新执行。`,
+      );
     }
     return decided;
   }
@@ -588,21 +782,36 @@ export class TaskEngine {
       );
       const scope = mandate.rows[0]!.scope_json;
       const manifest = task.manifest_json;
+      const turnNo = await this.currentTurn(taskId);
+      const liveMessages = await this.listMessages(taskId);
+      const previousMessages = liveMessages.filter((m) => m.turnNo < turnNo);
+      const conversation = previousMessages
+        .map((m) => `[第 ${m.turnNo} 轮 ${m.role === 'user' ? '用户' : '助手'}] ${m.content}`)
+        .join('\n\n');
       await this.emitEvent(task, {
         eventType: 'task_started',
         actorType: 'system',
         actorId: task.initiator_id,
-        payload: { status: 'RUNNING', employeeKey: task.employee_key },
+        payload: {
+          status: 'RUNNING',
+          employeeKey: task.employee_key,
+          turn: turnNo,
+          followUp: turnNo > 1,
+        },
       });
 
       const ctx: RunContext = {
         task,
         scope,
         manifest,
+        turn: turnNo,
+        conversation,
+        workbenchContext: task.input_json.context ?? '',
         loops: 0,
-        totalTokens: 0,
-        totalCostCny: 0,
-        deliverables: [],
+        totalTokens: Number(task.total_tokens ?? 0),
+        totalCostCny: Number(task.total_cost_cny ?? 0),
+        // 后续轮次以既有交付物为基线，追加本轮产物而不是覆盖历史。
+        deliverables: [...(task.deliverables_json ?? [])],
         extractedText: '',
         missingFiles: [],
         fileExtractions: [],
@@ -715,6 +924,8 @@ export class TaskEngine {
             communication: manifest.persona?.communication ?? '结论先行',
             mission: manifest.mission ?? '',
             prompt: ctx.task.input_json.prompt ?? '',
+            conversation: ctx.conversation,
+            workbenchContext: ctx.workbenchContext,
             extractedText: ctx.extractedText,
             missingFiles: ctx.missingFiles,
             duplicate: duplicateResult,
@@ -736,6 +947,7 @@ export class TaskEngine {
             content: llm.content,
             citations,
             stepRef: step.skill,
+            turn: ctx.turn,
           };
           ctx.deliverables.push(deliverable);
           const sourceCount = ctx.fileExtractions.filter((f) => f.text).length;
@@ -1095,6 +1307,14 @@ export class TaskEngine {
       actorType: 'system',
       payload: { status, totalTokens: ctx.totalTokens, totalCostCny: ctx.totalCostCny },
     });
+    if (status === 'COMPLETED') {
+      const turnNo = await this.currentTurn(task.id);
+      const created = ctx.deliverables.filter((d) => (d.turn ?? 1) === turnNo);
+      const summary = created.length
+        ? `本轮已完成，产出 ${created.length} 项交付物：${created.map((d) => `《${d.title}》`).join('、')}。\n\n如需调整口径或补充内容，可以继续追问；也可以点「重新生成」让我按同样要求再写一版。`
+        : '本轮执行已完成。你可以继续追问，或点「重新生成」再执行一次。';
+      await this.recordAssistantMessage(task.id, summary);
+    }
   }
 
   private async guardBlocked(
@@ -1121,6 +1341,10 @@ export class TaskEngine {
         actorType: 'system',
         payload: { message, code: 'TASK_FAILED' },
       });
+      await this.recordAssistantMessage(
+        taskId,
+        `本轮执行失败：${message || '未知错误'}。\n\n可以修改要求后重新执行。`,
+      );
     } catch (err) {
       this.log.error({ taskId, error: (err as Error).message }, 'failed to record task failure');
     }

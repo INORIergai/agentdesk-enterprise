@@ -148,7 +148,7 @@ export function toStreamEvent(row: SessionEventRow): StreamEvent {
       };
     }
     case 'task_started':
-      return { type: 'status', seqNo, status: 'RUNNING' };
+      return { type: 'turn', seqNo, turn: Number(p.turn ?? 1) || 1 };
     case 'task_completed':
       return { type: 'status', seqNo, status: (p.status as TaskStatus) ?? 'COMPLETED' };
     case 'error':

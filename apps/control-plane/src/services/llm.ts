@@ -8,6 +8,10 @@ export interface ReviewPromptInput {
   communication: string;
   mission: string;
   prompt: string;
+  /** 之前轮次的用户/助手摘要；仅作参考，不是自由聊天上下文 */
+  conversation?: string;
+  /** 工作台级 agent.md / Skills / 约束 */
+  workbenchContext?: string;
   extractedText: string;
   missingFiles: string[];
   duplicate: DuplicateResult;
@@ -33,8 +37,19 @@ function buildPrompt(input: ReviewPromptInput): string {
     `你是${input.personaIdentity}。沟通风格：${input.communication}`,
     `岗位使命：${input.mission}`,
     '',
+    ...(input.workbenchContext
+      ? [`## 工作台上下文\n${input.workbenchContext.slice(0, 8000)}`, '']
+      : []),
     '请基于以下材料生成结构化初审意见书（Markdown），必须包含：结论、材料完整性、ROI 合理性、历史重复度、需人工复核项。',
     '',
+    ...(input.conversation
+      ? [
+          '## 历史会话（同一任务的前序轮次，供理解本轮修改要求）',
+          '本轮是追问/修改，请在既有意见书基础上按「申报说明」调整，不要重复寒暄。',
+          input.conversation.slice(0, 6000),
+          '',
+        ]
+      : []),
     `## 申报说明\n${input.prompt}`,
     '',
     `## 申报材料文本\n${input.extractedText.slice(0, 12000)}`,

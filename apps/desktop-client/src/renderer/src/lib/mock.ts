@@ -1,13 +1,18 @@
 import type {
   AiEmployeeDetail,
   AiEmployeeSummary,
+  AppendTaskMessageInput,
+  AppendTaskMessageResult,
   ApprovalDto,
   Deliverable,
   McpToolRecord,
   RoleManifest,
+  SessionEventDto,
   SkillSummary,
   StreamEvent,
   TaskDetail,
+  TaskInputFile,
+  TaskMessage,
   TaskSummary,
 } from '@agentdesk/shared-types';
 import type { UsageStats } from './backend';
@@ -122,9 +127,75 @@ const CONNECTORS: McpToolRecord[] = [
 ];
 
 interface MockTask extends TaskSummary {
-  inputFiles: Array<{ name: string; path: string; text?: string }>;
+  inputFiles: TaskInputFile[];
   deliverables: Deliverable[];
   pendingApproval: ApprovalDto | null;
+  messages: TaskMessage[];
+  /** 演示模式也保留事件流，便于多轮重放与历史会话恢复步骤 */
+  streamEvents: StreamEvent[];
+}
+
+/** 把演示事件映射成持久化事件 DTO，使 getTask 与真实控制面结构一致。 */
+function toSessionEvent(ev: StreamEvent): SessionEventDto {
+  const base = {
+    seqNo: ev.seqNo,
+    actorType: 'agent' as const,
+    skillRef: null as string | null,
+    promptTokens: 0,
+    completionTokens: 0,
+    costCny: 'costCny' in ev ? Number(ev.costCny ?? 0) : 0,
+    createdAt: nowIso(),
+  };
+  if (ev.type === 'turn') {
+    return {
+      ...base,
+      eventType: 'task_started',
+      actorType: 'system',
+      payload: { status: 'RUNNING', turn: ev.turn },
+    };
+  }
+  if (ev.type === 'step') {
+    return {
+      ...base,
+      eventType: 'skill_invoked',
+      skillRef: ev.skillRef,
+      payload: {
+        title: ev.title,
+        status: ev.status,
+        durationMs: ev.durationMs,
+        evidence: ev.evidence,
+      },
+    };
+  }
+  if (ev.type === 'deliverable') {
+    return {
+      ...base,
+      eventType: 'skill_invoked',
+      skillRef: ev.deliverable.stepRef ?? 'deliverable',
+      payload: { title: ev.deliverable.title, status: 'success', deliverable: ev.deliverable },
+    };
+  }
+  if (ev.type === 'approval') {
+    return {
+      ...base,
+      eventType: 'approval_requested',
+      actorType: 'guard',
+      payload: { approval: ev.approval },
+    };
+  }
+  if (ev.type === 'status') {
+    return {
+      ...base,
+      eventType: 'task_completed',
+      actorType: 'system',
+      payload: { status: ev.status },
+    };
+  }
+  return {
+    ...base,
+    eventType: 'skill_invoked',
+    payload: { title: 'token', status: 'success' },
+  };
 }
 
 const tasks = new Map<string, MockTask>();
@@ -248,6 +319,17 @@ export const mockBackend = {
       inputFiles: input.inputFiles,
       deliverables: [],
       pendingApproval: null,
+      streamEvents: [],
+      messages: [
+        {
+          id: `mock-msg-${id}-1`,
+          turnNo: 1,
+          role: 'user',
+          content: input.prompt,
+          inputFiles: input.inputFiles,
+          createdAt: nowIso(),
+        },
+      ],
     };
     tasks.set(id, task);
     return task;
@@ -260,9 +342,44 @@ export const mockBackend = {
     if (!t) throw new Error('任务不存在');
     return {
       ...t,
-      events: [],
+      events: t.streamEvents.map(toSessionEvent),
       pendingApproval: t.pendingApproval,
+      messages: t.messages,
     };
+  },
+  async appendTaskMessage(id: string, input: AppendTaskMessageInput): Promise<AppendTaskMessageResult> {
+    const t = tasks.get(id);
+    if (!t) throw new Error('任务不存在');
+    if (t.status === 'SUSPENDED_WAITING_APPROVAL') throw new Error('任务正在等待审批，请先处理审批');
+    if (t.status === 'RUNNING' || t.status === 'CREATED') throw new Error('任务正在执行，请稍后再继续');
+    const mode = input.mode ?? 'followup';
+    const lastUser = [...t.messages].reverse().find((m) => m.role === 'user');
+    if (!lastUser) throw new Error('没有可继续的用户消息');
+    const turnNo = Math.max(...t.messages.map((m) => m.turnNo)) + 1;
+    const replacedTurnNo = lastUser.turnNo;
+    const content = mode === 'regenerate' ? lastUser.content : (input.content ?? '').trim();
+    if (!content && !(input.inputFiles ?? []).length) throw new Error('请输入追问内容或添加附件');
+    if (mode !== 'followup') {
+      t.messages = t.messages.filter((m) => m.turnNo !== replacedTurnNo);
+      t.deliverables = t.deliverables.filter((d) => (d.turn ?? 1) !== replacedTurnNo);
+    }
+    const files =
+      mode === 'followup'
+        ? [...(t.inputFiles ?? []), ...(input.inputFiles ?? [])]
+        : (input.inputFiles?.length ? input.inputFiles : (lastUser.inputFiles ?? t.inputFiles ?? []));
+    t.messages.push({
+      id: `mock-msg-${id}-${Date.now()}`,
+      turnNo,
+      role: 'user',
+      content,
+      inputFiles: files,
+      createdAt: nowIso(),
+    });
+    t.inputFiles = files;
+    t.status = 'CREATED';
+    t.completedAt = null;
+    t.pendingApproval = null;
+    return { task: t, messages: t.messages };
   },
   async cancelTask(id: string): Promise<TaskSummary> {
     const t = tasks.get(id);
@@ -284,25 +401,56 @@ export const mockBackend = {
         t.pendingApproval.status = decision === 'approved' ? 'APPROVED' : 'REJECTED';
         t.status = decision === 'approved' ? 'COMPLETED' : 'REJECTED';
         t.completedAt = nowIso();
+        const turnNo = Math.max(1, ...t.messages.filter((m) => m.role === 'user').map((m) => m.turnNo));
+        t.messages.push({
+          id: `mock-msg-${t.id}-${Date.now()}`,
+          turnNo,
+          role: 'assistant',
+          content:
+            decision === 'approved'
+              ? '本轮已完成。可以继续追问，或点「重新生成」再执行一次。'
+              : '本轮审批未通过。可以修改要求后重新执行。',
+          createdAt: nowIso(),
+        });
         const a = t.pendingApproval;
         t.pendingApproval = null;
+        // 与真实控制面一致：审批决策也写入事件流，多轮重放时不会残留 PENDING。
+        t.streamEvents.push(
+          { type: 'approval', seqNo: t.streamEvents.length + 1, approval: { ...a } },
+          {
+            type: 'status',
+            seqNo: t.streamEvents.length + 2,
+            status: t.status,
+          },
+        );
         return a;
       }
     }
     throw new Error('审批单不存在');
   },
-  async streamTask(id: string, onEvent: (e: StreamEvent) => void, signal: AbortSignal): Promise<void> {
+  async streamTask(
+    id: string,
+    onEvent: (e: StreamEvent) => void,
+    signal: AbortSignal,
+    lastEventId = 0,
+  ): Promise<void> {
     const t = tasks.get(id);
     if (!t) return;
-    let n = 0;
+    // 只重放客户端尚未收到的事件；多轮续传不会把旧终态误判为当前终态。
+    for (const ev of t.streamEvents) if (ev.seqNo > lastEventId) onEvent(ev);
+    let n = Math.max(lastEventId, 0);
     type Emit = StreamEvent extends infer U ? (U extends StreamEvent ? Omit<U, 'seqNo'> : never) : never;
     const emit = async (e: Emit) => {
       if (signal.aborted) throw new DOMException('aborted', 'AbortError');
       n += 1;
-      onEvent({ ...(e as StreamEvent), seqNo: n } as StreamEvent);
+      const event = { ...(e as StreamEvent), seqNo: n } as StreamEvent;
+      t.streamEvents.push(event);
+      onEvent(event);
       await sleep(420);
     };
     t.status = 'RUNNING';
+    const turnNo = Math.max(1, ...t.messages.filter((m) => m.role === 'user').map((m) => m.turnNo));
+    await emit({ type: 'turn', turn: turnNo });
     const citations = (t.inputFiles ?? []).map((f, i) => ({
       marker: `[${i + 1}]`,
       file: f.name,
@@ -363,17 +511,18 @@ export const mockBackend = {
       });
     }
     const deliverable: Deliverable = {
-      id: 'd1',
+      id: `mock-deliverable-${id}-${turnNo}`,
       kind: 'markdown',
       title: 'SF/DX 课题初审意见书',
       content: REVIEW_MD,
       citations,
       stepRef: 'sfdx-review-report-gen@1.0.1',
+      turn: turnNo,
     };
-    t.deliverables = [deliverable];
+    t.deliverables = [...t.deliverables, deliverable];
     await emit({ type: 'deliverable', deliverable });
     const approval: ApprovalDto = {
-      id: `mock-approval-${id}`,
+      id: `mock-approval-${id}-${turnNo}`,
       taskId: id,
       actionName: '向内网课题系统回写初审意见',
       actionPayload: { targetSystem: '内网课题系统', summary: '初审意见书' },

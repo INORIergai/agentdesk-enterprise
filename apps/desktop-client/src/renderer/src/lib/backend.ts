@@ -1,6 +1,8 @@
 import type {
   AiEmployeeSummary,
   AiEmployeeDetail,
+  AppendTaskMessageInput,
+  AppendTaskMessageResult,
   SkillSummary,
   TaskDetail,
   TaskSummary,
@@ -100,6 +102,7 @@ export async function createTask(input: {
   employeeKey: string;
   inputFiles: Array<{ name: string; path: string; text?: string }>;
   prompt: string;
+  context?: string;
 }): Promise<TaskSummary> {
   if (isMock()) return mockBackend.createTask(input);
   return http('/api/tasks', { method: 'POST', body: JSON.stringify(input) });
@@ -118,6 +121,18 @@ export async function getTask(id: string): Promise<TaskDetail> {
 export async function cancelTask(id: string): Promise<TaskSummary> {
   if (isMock()) return mockBackend.cancelTask(id);
   return http(`/api/tasks/${id}/cancel`, { method: 'POST' });
+}
+
+/** 任务内多轮：追加追问 / 编辑上一条 / 重新生成。 */
+export async function appendTaskMessage(
+  id: string,
+  input: AppendTaskMessageInput,
+): Promise<AppendTaskMessageResult> {
+  if (isMock()) return mockBackend.appendTaskMessage(id, input);
+  return http(`/api/tasks/${id}/messages`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
 }
 
 export async function observe(
@@ -156,12 +171,17 @@ export async function streamTask(
   taskId: string,
   onEvent: (event: StreamEvent) => void,
   signal: AbortSignal,
+  lastEventId = 0,
 ): Promise<void> {
-  if (isMock()) return mockBackend.streamTask(taskId, onEvent, signal);
+  if (isMock()) return mockBackend.streamTask(taskId, onEvent, signal, lastEventId);
   const base = await requireBaseUrl();
   const token = await authToken();
   const res = await fetch(`${base}/api/tasks/${taskId}/stream`, {
-    headers: { authorization: `Bearer ${token}`, accept: 'text/event-stream' },
+    headers: {
+      authorization: `Bearer ${token}`,
+      accept: 'text/event-stream',
+      ...(lastEventId > 0 ? { 'last-event-id': String(lastEventId) } : {}),
+    },
     signal,
   });
   if (!res.ok || !res.body) throw new Error(`stream failed: ${res.status}`);

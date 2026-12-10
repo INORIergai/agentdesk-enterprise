@@ -1,12 +1,15 @@
 import { create } from 'zustand';
 import type {
+  AppendTaskMessageInput,
   ApprovalDto,
   Deliverable,
   RoleManifest,
   SessionEventDto,
   StreamEvent,
+  TaskMessage,
+  TaskMessageMode,
 } from '@agentdesk/shared-types';
-import { createTask, decideApproval, getTask, observe, streamTask } from './backend';
+import { appendTaskMessage, createTask, decideApproval, getTask, observe, streamTask } from './backend';
 import { buildSopSteps, mergeStepEvent } from './sop';
 import type { FeedbackVerdict, StepState } from '../components/workbench-parts';
 import type { WorkbenchConfig } from './workbench-store';
@@ -30,6 +33,12 @@ export interface RunState {
   prompt: string;
   startedAt: string;
   error?: string;
+  /** 已收到的最大 SSE seqNo，用于多轮续传时只重放新事件 */
+  lastSeq: number;
+  /** 当前会话轮次（从 1 开始） */
+  turn: number;
+  /** 已生效的用户 / 助手消息 */
+  messages: TaskMessage[];
   /** 按交付物 id 记录已提交的反馈，避免重复提交并即时回显 */
   feedbacks: Record<string, FeedbackVerdict>;
 }
@@ -43,6 +52,8 @@ export interface StartArgs {
 }
 
 const controllers = new Map<string, AbortController>();
+/** 同一任务的流式订阅代次，避免旧连接收尾时把新连接的 running 置回 false */
+const streamSeq = new Map<string, number>();
 
 function isTerminal(status: string): boolean {
   return status === 'COMPLETED' || status === 'FAILED' || status === 'REJECTED' || status === 'CANCELLED';
@@ -66,6 +77,13 @@ export function buildTaskContext(config: WorkbenchConfig): string {
 interface RunsStore {
   runs: Record<string, RunState>;
   start: (args: StartArgs) => Promise<string | null>;
+  /** 任务内多轮：追加追问 / 编辑上一条 / 重新生成，并按 SSE 重放重建本轮状态 */
+  followUp: (
+    taskId: string,
+    content: string,
+    files: Array<{ name: string; path: string; text?: string }>,
+    mode?: TaskMessageMode,
+  ) => Promise<void>;
   load: (taskId: string) => Promise<void>;
   stop: (taskId: string) => void;
   decide: (taskId: string, decision: 'approved' | 'rejected', comment: string) => Promise<void>;
@@ -90,8 +108,11 @@ export const useRunsStore = create<RunsStore>((set, get) => {
   }
 
   function handleEvent(taskId: string, ev: StreamEvent, ac: AbortController): void {
-    if (ev.type === 'step') {
-      patch(taskId, (r) => ({ steps: mergeStepEvent(r.steps, ev) }));
+    patch(taskId, (r) => ({ lastSeq: Math.max(r.lastSeq, ev.seqNo) }));
+    if (ev.type === 'turn') {
+      patch(taskId, { turn: ev.turn, status: 'RUNNING' });
+    } else if (ev.type === 'step') {
+      patch(taskId, (r) => ({ steps: mergeStepEvent(r.steps, { ...ev, turn: ev.turn ?? r.turn }) }));
     } else if (ev.type === 'deliverable') {
       patch(taskId, (r) =>
         r.deliverables.some((d) => d.id === ev.deliverable.id)
@@ -99,28 +120,40 @@ export const useRunsStore = create<RunsStore>((set, get) => {
           : { deliverables: [...r.deliverables, ev.deliverable] },
       );
     } else if (ev.type === 'approval') {
-      patch(taskId, { approval: ev.approval, status: 'SUSPENDED_WAITING_APPROVAL' });
+      // 多轮重放会带回历史审批：只有 PENDING 才作为当前待办，已决审批清空。
+      patch(
+        taskId,
+        ev.approval.status === 'PENDING'
+          ? { approval: ev.approval, status: 'SUSPENDED_WAITING_APPROVAL' }
+          : { approval: null },
+      );
     } else if (ev.type === 'status') {
       patch(taskId, { status: ev.status });
       if (isTerminal(ev.status)) ac.abort();
     }
   }
 
-  async function attachStream(taskId: string): Promise<void> {
+  async function attachStream(taskId: string, afterSeq?: number): Promise<void> {
+    const gen = (streamSeq.get(taskId) ?? 0) + 1;
+    streamSeq.set(taskId, gen);
+    controllers.get(taskId)?.abort();
     const ac = new AbortController();
     controllers.set(taskId, ac);
+    const lastEventId = afterSeq ?? get().runs[taskId]?.lastSeq ?? 0;
     patch(taskId, { running: true });
     try {
       await streamTask(
         taskId,
         (ev) => handleEvent(taskId, ev, ac),
         ac.signal,
+        lastEventId,
       );
     } catch (err) {
       if ((err as Error).name !== 'AbortError') {
         patch(taskId, { error: (err as Error).message || '任务执行失败' });
       }
     } finally {
+      if (streamSeq.get(taskId) !== gen) return;
       controllers.delete(taskId);
       patch(taskId, { running: false });
       void get().load(taskId);
@@ -133,13 +166,14 @@ export const useRunsStore = create<RunsStore>((set, get) => {
     async start(args) {
       const context = buildTaskContext(args.config);
       const prompt = args.prompt.trim();
-      const fullPrompt = context ? `${context}\n\n---\n\n${prompt}` : prompt;
       const task = await createTask({
         employeeKey: args.employeeKey,
         inputFiles: args.files,
-        prompt: fullPrompt,
+        prompt,
+        context,
       });
       const id = task.id;
+      const startedAt = new Date().toISOString();
       set((s) => ({
         runs: {
           ...s.runs,
@@ -147,14 +181,26 @@ export const useRunsStore = create<RunsStore>((set, get) => {
             taskId: id,
             employeeKey: args.employeeKey,
             status: 'CREATED',
-            steps: buildSopSteps(args.manifest),
+            steps: buildSopSteps(args.manifest).map((st) => ({ ...st, turn: 1 })),
             deliverables: [],
             approval: null,
             resolved: null,
             events: [],
             running: true,
             prompt,
-            startedAt: new Date().toISOString(),
+            startedAt,
+            lastSeq: 0,
+            turn: 1,
+            messages: [
+              {
+                id: `local-${id}-1`,
+                turnNo: 1,
+                role: 'user',
+                content: prompt,
+                inputFiles: args.files,
+                createdAt: startedAt,
+              },
+            ],
             feedbacks: {},
           },
         },
@@ -163,33 +209,88 @@ export const useRunsStore = create<RunsStore>((set, get) => {
       return id;
     },
 
+    async followUp(taskId, content, files, mode = 'followup') {
+      const current = get().runs[taskId];
+      if (!current) return;
+      const res = await appendTaskMessage(taskId, {
+        content,
+        inputFiles: files,
+        mode,
+      } satisfies AppendTaskMessageInput);
+      const turn = res.messages.reduce((max, m) => Math.max(max, m.turnNo), 1);
+      // 只保留仍出现在可见消息中的轮次；编辑/重新生成替代的旧轮次不再展示。
+      const visibleTurns = new Set(res.messages.map((m) => m.turnNo));
+      const keepTurn = (t: number | undefined) => !visibleTurns.size || visibleTurns.has(t ?? 1);
+      patch(taskId, {
+        messages: res.messages,
+        turn,
+        steps: current.steps.filter((s) => keepTurn(s.turn)),
+        deliverables: current.deliverables.filter((d) => keepTurn(d.turn)),
+        approval: null,
+        resolved: null,
+        error: undefined,
+        status: res.task.status,
+        prompt: res.messages.filter((m) => m.role === 'user').at(-1)?.content ?? current.prompt,
+        running: true,
+      });
+      await attachStream(taskId, current.lastSeq);
+    },
+
     async load(taskId) {
       try {
         const d = await getTask(taskId);
-        const stepEvents = (d.events ?? []).filter((e) => e.eventType === 'skill_invoked');
-        const loadedSteps: StepState[] = stepEvents.map((e) => ({
-          key: e.skillRef ?? String(e.seqNo),
-          skillRef: e.skillRef ?? '',
-          title: payloadText(e) || e.skillRef || '',
-          status: 'success' as const,
-          evidence: (e.payload as Record<string, unknown>).evidence as StepState['evidence'],
-        }));
+        const visibleTurns = new Set((d.messages ?? []).map((m) => m.turnNo));
+        const loadedSteps: StepState[] = [];
+        let turn = 1;
+        for (const e of d.events ?? []) {
+          if (e.eventType === 'task_started') {
+            turn = Number((e.payload as Record<string, unknown>).turn ?? turn + 1) || turn;
+          } else if (e.eventType === 'skill_invoked') {
+            // 被编辑/重新生成替代的轮次仍留在审计流里，但不再进入当前会话时间线。
+            if (visibleTurns.size && !visibleTurns.has(turn)) continue;
+            loadedSteps.push({
+              key: `${turn}:${e.skillRef ?? String(e.seqNo)}`,
+              skillRef: e.skillRef ?? '',
+              title: payloadText(e) || e.skillRef || '',
+              status: 'success' as const,
+              turn,
+              evidence: (e.payload as Record<string, unknown>).evidence as StepState['evidence'],
+            });
+          }
+        }
+        const currentTurn = (d.messages ?? []).reduce((max, m) => Math.max(max, m.turnNo), 1);
         set((s) => {
           const cur = s.runs[taskId];
           const steps = cur && cur.steps.length ? cur.steps : loadedSteps;
+          const messages = d.messages?.length ? d.messages : (cur?.messages ?? []);
+          const serverDeliverables = d.deliverables ?? [];
+          // 流结束后以服务端为准（编辑/重新生成会减少旧轮产物）；运行中保留更完整的本地状态。
+          const deliverables =
+            serverDeliverables.length >= (cur?.deliverables.length ?? 0) || !cur?.running
+              ? serverDeliverables
+              : cur!.deliverables;
           const next: RunState = {
             taskId,
             employeeKey: d.employeeKey,
             status: d.status,
             steps,
-            deliverables: cur?.deliverables.length ? cur.deliverables : (d.deliverables ?? []),
-            approval: d.pendingApproval ?? cur?.approval ?? null,
+            deliverables,
+            approval: d.pendingApproval ?? null,
             resolved: cur?.resolved ?? null,
             events: d.events ?? [],
             running: cur?.running ?? false,
-            prompt: cur?.prompt ?? '',
+            prompt:
+              cur?.prompt ??
+              messages.filter((m) => m.role === 'user').at(-1)?.content ??
+              '',
             startedAt: d.createdAt,
             error: cur?.error,
+            lastSeq: Math.max(
+              cur?.lastSeq ?? 0,
+              (d.events ?? []).reduce((max, e) => Math.max(max, e.seqNo), 0),
+            ),
+            turn: currentTurn,
+            messages,
             feedbacks: cur?.feedbacks ?? {},
           };
           return { runs: { ...s.runs, [taskId]: next } };

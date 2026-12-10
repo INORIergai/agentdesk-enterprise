@@ -15,6 +15,7 @@ import { mandateIsActive, signMandate, verifyMandateSignature } from '../src/lib
 import { PolicyService } from '../src/services/policyService.js';
 import { toStreamEvent, type SessionEventRow } from '../src/db/events.js';
 import { EvalService } from '../src/services/evalService.js';
+import { planMessageAppend } from '../src/lib/conversation.js';
 import type { DbPool } from '../src/db/pool.js';
 import type { MandateScope } from '@agentdesk/shared-types';
 
@@ -369,5 +370,86 @@ describe('AI 员工质量聚合（Issue #4）', () => {
     expect(report.totals.acceptRate).toBeNull();
     expect(report.totals.rejectRate).toBeNull();
     expect(report.employees).toEqual([]);
+  });
+});
+
+describe('任务内多轮消息规划（v1.6.0）', () => {
+  const messages = [
+    { id: 'u1', turnNo: 1, role: 'user' as const, content: '初审这份课题', inputFiles: [{ name: 'a.docx', path: '/a.docx' }], createdAt: '2026-12-10T00:00:00Z' },
+    { id: 'a1', turnNo: 1, role: 'assistant' as const, content: '已完成', createdAt: '2026-12-10T00:01:00Z' },
+  ];
+
+  it('followup 新增一轮并累加附件', () => {
+    const plan = planMessageAppend({
+      live: messages,
+      mode: 'followup',
+      content: '把 ROI 写得更保守',
+      files: [{ name: 'b.xlsx', path: '/b.xlsx' }],
+      existingFiles: [{ name: 'a.docx', path: '/a.docx' }],
+    });
+    expect(plan.turnNo).toBe(2);
+    expect(plan.content).toBe('把 ROI 写得更保守');
+    expect(plan.supersededIds).toEqual([]);
+    expect(plan.mergedFiles.map((f) => f.name)).toEqual(['a.docx', 'b.xlsx']);
+  });
+
+  it('edit 复用当前轮并替代该轮用户与助手消息', () => {
+    const plan = planMessageAppend({
+      live: messages,
+      mode: 'edit',
+      content: '改成更严格的初审口径',
+      files: [],
+      existingFiles: [],
+    });
+    expect(plan.turnNo).toBe(2);
+    expect(plan.replacedTurnNo).toBe(1);
+    expect(plan.supersededIds).toEqual(['u1', 'a1']);
+    expect(plan.mergedFiles.map((f) => f.name)).toEqual(['a.docx']);
+  });
+
+  it('regenerate 复用上一条用户消息，只替代助手输出', () => {
+    const plan = planMessageAppend({
+      live: messages,
+      mode: 'regenerate',
+      content: '',
+      files: [],
+      existingFiles: [],
+    });
+    expect(plan.turnNo).toBe(2);
+    expect(plan.replacedTurnNo).toBe(1);
+    expect(plan.content).toBe('初审这份课题');
+    expect(plan.supersededIds).toEqual(['u1', 'a1']);
+  });
+
+  it('没有用户消息时拒绝重新生成，空追问也拒绝', () => {
+    expect(() =>
+      planMessageAppend({ live: [], mode: 'regenerate', content: '', files: [], existingFiles: [] }),
+    ).toThrow();
+    expect(() =>
+      planMessageAppend({ live: messages, mode: 'followup', content: '   ', files: [], existingFiles: [] }),
+    ).toThrow();
+  });
+});
+
+describe('SSE 轮次事件（v1.6.0）', () => {
+  it('把 task_started.payload.turn 映射为 turn 事件', () => {
+    const ev = toStreamEvent({
+      id: 'e2',
+      task_id: 't1',
+      seq_no: 20,
+      event_type: 'task_started',
+      actor_type: 'system',
+      actor_id: null,
+      ai_employee_version: '1.0.0',
+      skill_ref: null,
+      payload: { status: 'RUNNING', turn: 2, followUp: true },
+      model_name: null,
+      prompt_tokens: 0,
+      completion_tokens: 0,
+      cost_cny: '0',
+      department_id: 'dept-test',
+      created_at: new Date('2026-12-10T00:00:00Z'),
+    } as SessionEventRow);
+    expect(ev).toMatchObject({ type: 'turn', turn: 2 });
   });
 });

@@ -57,4 +57,26 @@ export async function runAppendOnlyMigrations(pool: DbPool): Promise<void> {
       ADD COLUMN IF NOT EXISTS step_skill VARCHAR(128),
       ADD COLUMN IF NOT EXISTS employee_version VARCHAR(32)
   `);
+  // 任务内多轮：追加追问 / 修改 / 重新生成都写入同一任务的 task_messages。
+  // 旧任务没有历史消息时按空会话处理，不影响已完成的审计与交付物。
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS task_messages (
+      id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      task_id       UUID NOT NULL REFERENCES tasks(id),
+      turn_no       INT NOT NULL CHECK (turn_no >= 1),
+      role          VARCHAR(16) NOT NULL CHECK (role IN ('user', 'assistant')),
+      content       TEXT NOT NULL DEFAULT '',
+      input_files   JSONB NOT NULL DEFAULT '[]'::jsonb,
+      superseded_by UUID REFERENCES task_messages(id),
+      created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_task_messages_task_turn
+      ON task_messages(task_id, turn_no, created_at)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_task_messages_live
+      ON task_messages(task_id, created_at) WHERE superseded_by IS NULL
+  `);
 }

@@ -7,9 +7,11 @@ import {
   MessagesSquare,
   Package,
   Paperclip,
+  Pencil,
   PenLine,
   Plus,
   Repeat,
+  RotateCcw,
   ScanLine,
   Settings2,
   ShieldAlert,
@@ -37,6 +39,7 @@ import { WorkbenchSidebar } from '../components/WorkbenchSidebar';
 import { WorkbenchConfig } from '../components/WorkbenchConfig';
 import { CommandPalette, type Command } from '../components/CommandPalette';
 import { BluejayMark } from '../components/BluejayMark';
+import { Markdown } from '../components/Markdown';
 import { applyAgentTheme } from '../lib/agent-theme';
 import {
   addSession,
@@ -89,6 +92,7 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
   const [toast, setToast] = useState('');
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('overview');
+  const [editingTurn, setEditingTurn] = useState(false);
 
   const fileInput = useRef<HTMLInputElement | null>(null);
 
@@ -180,6 +184,7 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
     setWbState((prev) => setActiveWorkbench(prev, id));
     setActiveSessionId(null);
     setFocused(null);
+    setEditingTurn(false);
   }
 
   function newWorkbench() {
@@ -207,6 +212,7 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
     setActiveSessionId(null);
     setDraft('');
     setFiles([]);
+    setEditingTurn(false);
   }
 
   function renameSessionTitle(taskId: string, name: string) {
@@ -239,7 +245,36 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
       showToast('请输入任务目标或添加附件');
       return;
     }
-    if (run?.running) return;
+    if (running) return;
+    if (activeSessionId && !run) {
+      showToast('会话仍在加载，请稍后再试');
+      return;
+    }
+    // 已完成的会话：默认在当前任务内继续追问，而不是悄悄新建一条任务。
+    if (activeSessionId && run) {
+      if (!canContinue) {
+        showToast(
+          approval
+            ? '请先处理待审批事项，再继续本轮会话'
+            : '本轮仍在执行，请等待结束后再继续',
+        );
+        return;
+      }
+      const captured = files;
+      const mode = editingTurn ? 'edit' : 'followup';
+      setDraft('');
+      setFiles([]);
+      setEditingTurn(false);
+      try {
+        await useRunsStore.getState().followUp(activeSessionId, text, captured, mode);
+      } catch (err) {
+        setDraft(text);
+        setFiles(captured);
+        setEditingTurn(mode === 'edit');
+        showToast((err as Error).message || '继续执行失败');
+      }
+      return;
+    }
     if (!effectiveKey) {
       showToast('请先在「工作台设定」中绑定 AI 员工');
       setFocused('config');
@@ -265,6 +300,42 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
       setFiles(captured);
       showToast((err as Error).message || '任务执行失败');
     }
+  }
+
+  function beginEditMessage(content: string, inputFiles: Array<{ name: string; path: string; text?: string }> | undefined) {
+    setDraft(content);
+    setFiles(inputFiles ?? []);
+    setEditingTurn(true);
+    setFocused('composer');
+  }
+
+  async function regenerate() {
+    if (!activeSessionId || !canContinue) return;
+    try {
+      await useRunsStore.getState().followUp(activeSessionId, '', [], 'regenerate');
+    } catch (err) {
+      showToast((err as Error).message || '重新生成失败');
+    }
+  }
+
+  function renderDeliverable(d: Deliverable) {
+    return (
+      <InlineDeliverable
+        key={d.id}
+        deliverable={d}
+        feedback={run?.feedbacks[d.id]}
+        disabled={running || !isTerminalStatus(status)}
+        onFeedback={(v, c) =>
+          activeSessionId &&
+          void useRunsStore
+            .getState()
+            .feedback(activeSessionId, v, c, {
+              deliverableId: d.id,
+              stepRef: d.stepRef,
+            })
+        }
+      />
+    );
   }
 
   async function onPickFiles(e: React.ChangeEvent<HTMLInputElement>) {
@@ -307,6 +378,12 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
   const resolved = run?.resolved ?? null;
   const running = run?.running ?? false;
   const status = run?.status ?? '';
+  const messages = run?.messages ?? [];
+  const hasConversation = messages.length > 0;
+  const canContinue = Boolean(activeSessionId && run && isTerminalStatus(status) && !running && !approval);
+  const latestTurn = run?.turn ?? 1;
+  const latestTurnSteps = steps.filter((s) => (s.turn ?? 1) === latestTurn);
+  const sopSteps = latestTurnSteps.length ? latestTurnSteps : steps;
   // 实际事件可能多于 manifest 预览（历史会话/兜底步骤），取两者最大值，避免出现 4/2 或 >100%。
   const total = Math.max(manifest?.process?.length ?? 0, steps.length);
   const done = steps.filter((s) => s.status === 'success').length;
@@ -488,7 +565,98 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
                 </>
               ) : null}
 
-              {run && steps.length ? (
+              {run && hasConversation ? (
+                <>
+                  <div className="tl-head">
+                    <h2>会话</h2>
+                    <span className="cnt">
+                      {messages.filter((m) => m.role === 'user').length} 轮 · {done} / {total || 0} 步
+                    </span>
+                  </div>
+                  <div className="chat-thread">
+                    {messages.map((m) => {
+                      const isUser = m.role === 'user';
+                      const turnSteps = steps.filter((s) => (s.turn ?? 1) === m.turnNo);
+                      const turnDeliverables = deliverables.filter(
+                        (d) => (d.turn ?? 1) === m.turnNo,
+                      );
+                      const lastUserMessage = [...messages].reverse().find((x) => x.role === 'user');
+                      const lastAssistantMessage = [...messages]
+                        .reverse()
+                        .find((x) => x.role === 'assistant');
+                      const showEdit = isUser && m.id === lastUserMessage?.id && canContinue;
+                      const showRegenerate =
+                        !isUser && m.id === lastAssistantMessage?.id && canContinue;
+                      return (
+                        <div
+                          key={m.id}
+                          className={cn('chat-turn', isUser ? 'is-user' : 'is-assistant')}
+                        >
+                          <div className="chat-bubble">
+                            {isUser ? (
+                              <p className="chat-text">{m.content}</p>
+                            ) : (
+                              <Markdown text={m.content} />
+                            )}
+                            {m.inputFiles?.length ? (
+                              <div className="chat-files">
+                                {m.inputFiles.map((f) => (
+                                  <span key={`${m.id}-${f.path}`} className="chat-file">
+                                    <Paperclip size={10} /> {f.name}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : null}
+                            {showEdit || showRegenerate ? (
+                              <div className="chat-acts">
+                                {showEdit ? (
+                                  <button
+                                    type="button"
+                                    className="chat-act"
+                                    onClick={() => beginEditMessage(m.content, m.inputFiles)}
+                                  >
+                                    <Pencil size={11} /> 编辑
+                                  </button>
+                                ) : null}
+                                {showRegenerate ? (
+                                  <button
+                                    type="button"
+                                    className="chat-act"
+                                    onClick={() => void regenerate()}
+                                  >
+                                    <RotateCcw size={11} /> 重新生成
+                                  </button>
+                                ) : null}
+                              </div>
+                            ) : null}
+                          </div>
+                          {isUser && (turnSteps.length || turnDeliverables.length) ? (
+                            <div className="chat-exec">
+                              <div className="timeline">
+                                {turnSteps.map((s) => (
+                                  <Fragment key={s.key}>
+                                    <StepCard step={s} />
+                                    {turnDeliverables
+                                      .filter((d) => d.stepRef === s.skillRef)
+                                      .map(renderDeliverable)}
+                                  </Fragment>
+                                ))}
+                                {turnDeliverables
+                                  .filter(
+                                    (d) => !turnSteps.some((s) => s.skillRef === d.stepRef),
+                                  )
+                                  .map(renderDeliverable)}
+                              </div>
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : null}
+
+              {run && !hasConversation && steps.length ? (
                 <>
                   <div className="tl-head">
                     <h2>执行时间线</h2>
@@ -502,45 +670,13 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
                       return (
                         <Fragment key={s.key}>
                           <StepCard step={s} />
-                          {inline.map((d) => (
-                            <InlineDeliverable
-                              key={d.id}
-                              deliverable={d}
-                              feedback={run.feedbacks[d.id]}
-                              disabled={running || !isTerminalStatus(status)}
-                              onFeedback={(v, c) =>
-                                activeSessionId &&
-                                void useRunsStore
-                                  .getState()
-                                  .feedback(activeSessionId, v, c, {
-                                    deliverableId: d.id,
-                                    stepRef: d.stepRef,
-                                  })
-                              }
-                            />
-                          ))}
+                          {inline.map(renderDeliverable)}
                         </Fragment>
                       );
                     })}
                     {deliverables
                       .filter((d) => !steps.some((s) => s.skillRef === d.stepRef))
-                      .map((d) => (
-                        <InlineDeliverable
-                          key={d.id}
-                          deliverable={d}
-                          feedback={run.feedbacks[d.id]}
-                          disabled={running || !isTerminalStatus(status)}
-                          onFeedback={(v, c) =>
-                            activeSessionId &&
-                            void useRunsStore
-                              .getState()
-                              .feedback(activeSessionId, v, c, {
-                                deliverableId: d.id,
-                                stepRef: d.stepRef,
-                              })
-                          }
-                        />
-                      ))}
+                      .map(renderDeliverable)}
                   </div>
                 </>
               ) : null}
@@ -666,7 +802,7 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
                 {inspectorTab === 'sop' ? (
                   <ol className="sop-list">
                     {(manifest?.process ?? []).map((p, i) => {
-                      const st = steps[i]?.status ?? 'pending';
+                      const st = sopSteps[i]?.status ?? 'pending';
                       return (
                         <li key={i}>
                           <span className="n">{i + 1}</span>
@@ -722,6 +858,22 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
             onFocusChange={setFocused}
           >
             <div className="composer-block">
+              {editingTurn ? (
+                <div className="composer-edit-banner" role="status">
+                  <Pencil size={12} />
+                  <span>正在编辑上一轮要求；发送后会替换该轮并重新执行。</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingTurn(false);
+                      setDraft('');
+                      setFiles([]);
+                    }}
+                  >
+                    取消
+                  </button>
+                </div>
+              ) : null}
               {files.length ? (
                 <div className="flex flex-wrap gap-1.5 mb-2">
                   {files.map((f, i) => (
@@ -739,20 +891,33 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
                   className="w-full bg-transparent outline-none resize-none text-[13.5px] leading-relaxed"
                   style={{ minHeight: 56 }}
                   placeholder={
-                    activeSessionId
-                      ? '开始新的一次会话（将作为新会话保存）…'
-                      : '描述任务目标，开始本工作台的一次会话…'
+                    editingTurn
+                      ? '修改上一轮要求后重新执行…'
+                      : activeSessionId
+                        ? canContinue
+                          ? '继续追问，或要求修改本轮结果…'
+                          : approval
+                            ? '请先处理上方审批，再继续本轮会话…'
+                            : '本轮执行中…'
+                        : '描述任务目标，开始本工作台的一次会话…'
                   }
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                   onKeyDown={(e) => {
+                    if (e.key === 'Escape' && editingTurn) {
+                      e.preventDefault();
+                      setEditingTurn(false);
+                      setDraft('');
+                      setFiles([]);
+                      return;
+                    }
                     if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault();
                       void send();
                     }
                   }}
                   disabled={running}
-                  aria-label="任务输入"
+                  aria-label={editingTurn ? '修改上一轮任务输入' : '任务输入'}
                 />
                 <div className="composer-bar">
                   <input ref={fileInput} type="file" multiple className="hidden" onChange={onPickFiles} />
@@ -760,7 +925,7 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
                     <Paperclip size={13} /> 附件
                   </Button>
                   <span className="kbd">
-                    <kbd>Enter</kbd> 执行 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 换行
+                    <kbd>Enter</kbd> {canContinue ? '继续' : '执行'} · <kbd>Shift</kbd>+<kbd>Enter</kbd> 换行
                   </span>
                   <span className="sp" />
                   {running ? (
@@ -768,14 +933,32 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
                       <Square size={13} /> 终止
                     </Button>
                   ) : (
-                    <Button variant="primary" disabled={!effectiveKey} onClick={() => void send()}>
-                      <Play size={13} /> 执行
+                    <Button
+                      variant="primary"
+                      disabled={activeSessionId ? !canContinue : !effectiveKey}
+                      onClick={() => void send()}
+                    >
+                      {editingTurn ? (
+                        <>
+                          <RotateCcw size={13} /> 重新执行
+                        </>
+                      ) : canContinue ? (
+                        <>
+                          <Repeat size={13} /> 继续
+                        </>
+                      ) : (
+                        <>
+                          <Play size={13} /> 执行
+                        </>
+                      )}
                     </Button>
                   )}
                 </div>
               </div>
               <p className="composer-hint">
-                将生效：{effectiveEmployee?.name ?? '未绑定员工'} · agent.md · {workbench.config.skillKeys.length} Skills · 循环 {maxLoops} 次 · 预算 ¥{budget}
+                {activeSessionId
+                  ? `同一任务内多轮 · 仍复用 ${effectiveEmployee?.name ?? '当前员工'} 的 SOP、审批与预算`
+                  : `将生效：${effectiveEmployee?.name ?? '未绑定员工'} · agent.md · ${workbench.config.skillKeys.length} Skills · 循环 ${maxLoops} 次 · 预算 ¥${budget}`}
               </p>
             </div>
           </Block>

@@ -394,6 +394,22 @@ CREATE INDEX idx_session_events_task_seq ON session_events(task_id, seq_no);
 CREATE INDEX idx_session_events_dept_time ON session_events(department_id, created_at DESC);
 CREATE INDEX idx_session_events_type_time ON session_events(event_type, created_at DESC);
 
+-- 8a-2. 任务内多轮消息：同一任务内追加追问 / 修改 / 重新生成，仍复用同一条 Mandate 与 SOP。
+-- 被编辑或重新生成替代的消息通过 superseded_by 指向新消息，原始内容保留用于审计追溯。
+CREATE TABLE task_messages (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    task_id             UUID NOT NULL REFERENCES tasks(id),
+    turn_no             INT NOT NULL CHECK (turn_no >= 1),
+    role                VARCHAR(16) NOT NULL CHECK (role IN ('user', 'assistant')),
+    content             TEXT NOT NULL DEFAULT '',
+    input_files         JSONB NOT NULL DEFAULT '[]'::jsonb,
+    superseded_by       UUID REFERENCES task_messages(id),
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_task_messages_task_turn ON task_messages(task_id, turn_no, created_at);
+CREATE INDEX idx_task_messages_live ON task_messages(task_id, created_at) WHERE superseded_by IS NULL;
+
 CREATE OR REPLACE FUNCTION prevent_session_events_mutation()
 RETURNS TRIGGER AS $$
 BEGIN

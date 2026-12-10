@@ -49,9 +49,10 @@
 | GET `/market/skills` | `SkillSummary[]` |
 | POST `/employees` / PUT `/employees/:id` | Studio 保存草稿，服务端按 `specs/schemas/role-manifest.schema.json`（ajv）校验 |
 | POST `/employees/:id/submit` | 提交审核，生成 `asset_reviews` |
-| POST `/tasks` | `{employeeKey,inputFiles:[{name,path,text?}],prompt}` → `TaskSummary`；签发 Mandate（HMAC-SHA256），异步启动执行。`text` 为可选内联文本：桌面端不在线或 `local_tool_call` 超时时作为兜底，事件标注 `simulated`。 |
-| GET `/tasks` / GET `/tasks/:id` | `TaskSummary[]` / `TaskDetail` |
-| GET `/tasks/:id/stream` | SSE `StreamEvent`，`id:`=seqNo，支持 `Last-Event-ID` |
+| POST `/tasks` | `{employeeKey,inputFiles:[{name,path,text?}],prompt,context?}` → `TaskSummary`；签发 Mandate（HMAC-SHA256），异步启动执行。`text` 为可选内联文本：桌面端不在线或 `local_tool_call` 超时时作为兜底，事件标注 `simulated`。`context` 承载工作台级 agent.md / Skills / 约束，只进入 LLM 提示词，不进入对话气泡。 |
+| GET `/tasks` / GET `/tasks/:id` | `TaskSummary[]` / `TaskDetail`（`TaskDetail.messages` 为当前有效轮次消息） |
+| POST `/tasks/:id/messages` | `{content?,inputFiles?,mode?:'followup'|'edit'|'regenerate'}` → `{task,messages}`；任务内多轮，追加新轮次并重跑同一条 Mandate/SOP/审批边界。不提供自由聊天。 |
+| GET `/tasks/:id/stream` | SSE `StreamEvent`，`id:`=seqNo，支持 `Last-Event-ID`；`task_started` 映射为 `{type:'turn',turn}`，`step` 携带 `turn` |
 | POST `/tasks/:id/cancel` | 取消 |
 | GET `/approvals?status=PENDING` | 当前用户待审批 |
 | POST `/approvals/:id/decide` | `{decision,comment,version}`，`version` 乐观锁，冲突 409；通过后校验 Mandate → `RESUMING` → 完成 |
@@ -72,3 +73,10 @@
 4. `sfdx-review-report-gen@1.0.1`：LLM 生成意见书（`LLM_BASE_URL` 未配置→确定性 mock 模型）。
 `boundaries.approval.high_risk` 中的动作（如“向内网课题系统回写初审意见”）触发 Guard 拦截 → 写 `approvals`、`suspend_checkpoint`，释放执行；审批通过后从 checkpoint 恢复。
 每步写 `session_events`（only-append，seq_no 单调）。预算超出 `budget_per_task_cny` 或循环超 `max_loops` 触发 `guard_blocked`。
+
+## 任务内多轮（v1.6.0）
+- `task_messages` 按 `turn_no` 保存每轮 user/assistant 消息，历史消息不删除，被替代时写 `superseded_by`（append-only 审计保持完整）。
+- `mode=followup`：新增一轮，保留原产出，多轮上下文仅注入 LLM 意见书生成；ROI / 查重等确定性校验只看当前轮输入。
+- `mode=edit` / `mode=regenerate`：追加一轮并替代上一轮的全部消息与交付物，避免同一轮事件在重放时混在一起。
+- 每轮重新执行同一 Mandate、SOP、预算与审批边界；高风险动作仍需人工审批，不做自由聊天。
+- 每次追加都会产生新的 `task_started` 事件（`payload.turn`），客户端据此把步骤/交付物归属到轮次，并用 `Last-Event-ID` 续传，避免旧终态事件中断新一轮。

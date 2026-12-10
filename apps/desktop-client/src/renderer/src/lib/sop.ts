@@ -24,15 +24,19 @@ export function mergeStepEvent(
   steps: StepState[],
   ev: Extract<StreamEvent, { type: 'step' }>,
 ): StepState[] {
-  const idx = steps.findIndex((s) => s.skillRef === ev.skillRef || s.key === ev.skillRef);
+  const turn = ev.turn ?? 1;
+  const idx = steps.findIndex(
+    (s) => (s.turn ?? 1) === turn && (s.skillRef === ev.skillRef || s.key === ev.skillRef),
+  );
   const patch: StepState = {
-    key: ev.skillRef,
+    key: `${turn}:${ev.skillRef}`,
     skillRef: ev.skillRef,
     title: ev.title,
     status: ev.status,
     durationMs: ev.durationMs,
     costCny: ev.costCny,
     detail: ev.detail,
+    turn,
     ...(ev.evidence ? { evidence: ev.evidence } : {}),
   };
   if (idx >= 0) {
