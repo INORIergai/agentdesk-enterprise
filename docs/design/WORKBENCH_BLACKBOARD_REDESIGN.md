@@ -43,12 +43,13 @@
 | 交付物 Markdown 预览 / 导出 / 溯源 | ✅（沿用） |
 | 审批、审计留痕、预算事实 | ✅（沿用） |
 | 后台/并发会话（切换不中断） | ✅ |
+| 会话重命名 / 移除 / 置顶 / 搜索 | ✅ v1.5.0，见 `SESSION_MANAGEMENT_QUALITY_STATS.md` |
+| 命令面板跨工作台跳转会话 | ✅ v1.5.0 |
 
 ### 仍缺（建议优先级）
 
 | 优先级 | 缺失能力 | 说明 / 落点 |
 |---|---|---|
-| P0 | 会话重命名 / 删除 / 置顶 / 搜索 | 目前会话由任务派生，只能看不能管；需在 workbench-store 增加 `sessionMeta` 与 UI |
 | P0 | 多轮对话（追问 / 编辑消息 / 重新生成） | 当前一次会话=一次任务；需后端支持任务内追加消息 |
 | P1 | 拖拽上传 + 附件缩略图预览 | 现在仅按钮选择文件；可复用 workspace API |
 | P1 | 项目知识库（工作台级资料，供整个工作台复用） | 与 agent.md 一起作为工作台资产 |
@@ -67,7 +68,7 @@
 - `components/WorkbenchSidebar.tsx`：工作台与会话导航。
 - `components/WorkbenchConfig.tsx`：员工 / Skills / loop / 预算 / agent.md。
 - `components/CommandPalette.tsx`：Ctrl/⌘ K。
-- `lib/workbench-store.ts`：工作台模型 + 持久化（纯函数，单测 8 例）。
+- `lib/workbench-store.ts`：工作台模型 + 会话元数据（重命名/置顶/隐藏）+ 持久化（纯函数，单测 10 例）。
 - `lib/runs-store.ts`：跨会话运行状态与 SSE 合并（切换不中断）。
 - `lib/view-transition.ts`：View Transitions 封装（含减弱动效/降级）。
 - `index.css`：`.wk / .board / .blk / .cfg / .cmdk` 与响应式（≤980 单列、≤820 隐藏侧栏）。

@@ -784,6 +784,36 @@ export function createMockTransport(): Transport {
       return ok({ id, status: 'disabled' });
     }
 
+    // ---------- AI 员工质量（Issue #4） ----------
+    if (path === '/api/admin/eval/quality' && method === 'GET') {
+      await delay(160);
+      const days = Number(query.days ?? 30) || 30;
+      const key = (query.employeeKey ?? '').trim();
+      if (!key) {
+        return ok({ ...state.evalQuality, rangeDays: days, generatedAt: new Date().toISOString() });
+      }
+      const employees = state.evalQuality.employees.filter((e) => e.employeeKey === key);
+      const versions = state.evalQuality.versions.filter((e) => e.employeeKey === key);
+      const totals = employees.reduce(
+        (acc, e) => ({
+          total: acc.total + e.total,
+          accepted: acc.accepted + e.accepted,
+          corrected: acc.corrected + e.corrected,
+          rejected: acc.rejected + e.rejected,
+        }),
+        { total: 0, accepted: 0, corrected: 0, rejected: 0 },
+      );
+      const rate = (n: number) => (totals.total ? Math.round((n / totals.total) * 10000) / 10000 : null);
+      return ok({
+        generatedAt: new Date().toISOString(),
+        rangeDays: days,
+        totals: { ...totals, acceptRate: rate(totals.accepted), rejectRate: rate(totals.rejected), correctionRate: rate(totals.corrected) },
+        employees,
+        versions,
+        skills: state.evalQuality.skills,
+      });
+    }
+
     // ---------- 模型网关配置 ----------
     if (path === '/api/admin/settings/llm' && method === 'GET') {
       await delay(120);

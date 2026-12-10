@@ -28,3 +28,8 @@ export function statusTone(status: string): StatusTone {
 export function isTerminalStatus(status: string): boolean {
   return status === 'COMPLETED' || status === 'FAILED' || status === 'REJECTED' || status === 'CANCELLED';
 }
+
+/** 真正占用后台执行的状态；等待审批不算「在后台运行」。 */
+export function isActiveStatus(status: string): boolean {
+  return status === 'CREATED' || status === 'RUNNING' || status === 'RESUMING';
+}

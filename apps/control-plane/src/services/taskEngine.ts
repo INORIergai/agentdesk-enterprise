@@ -389,8 +389,8 @@ export class TaskEngine {
     const res = await this.pool.query<{ id: string }>(
       `INSERT INTO eval_samples
          (dataset_id, ai_employee_key, source_task_id, input_snapshot, agent_output,
-          human_verdict, human_correction, deliverable_id, step_skill, reviewer_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+          human_verdict, human_correction, deliverable_id, step_skill, employee_version, reviewer_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
        RETURNING id`,
       [
         datasetId,
@@ -402,6 +402,7 @@ export class TaskEngine {
         input.correction ? JSON.stringify({ correction: input.correction }) : null,
         picked?.id ?? null,
         stepSkill ?? null,
+        task.employee_version,
         user.id,
       ],
     );

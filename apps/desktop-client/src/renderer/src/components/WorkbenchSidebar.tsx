@@ -1,12 +1,26 @@
+import { useEffect, useMemo, useState } from 'react';
 import type { TaskSummary } from '@agentdesk/shared-types';
-import { ChevronDown, Plus, Settings2, Trash2 } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  Pencil,
+  Pin,
+  PinOff,
+  Plus,
+  Search,
+  Settings2,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { cn, Pill, fmtDate } from './ui';
-import type { WorkbenchState } from '../lib/workbench-store';
-import { isTerminalStatus, statusLabel, statusTone } from '../lib/task-status';
+import type { SessionMeta, WorkbenchState } from '../lib/workbench-store';
+import { sessionTitle } from '../lib/workbench-store';
+import { isActiveStatus, statusLabel, statusTone } from '../lib/task-status';
 
 /**
  * 工作台导航：左侧列出所有工作台（即不同黑板），当前工作台展开其会话历史。
- * 交互对齐 Claude：顶部「新建工作台」，每个工作台下「新会话」+ 历史会话。
+ * 交互对齐 Claude：顶部「新建工作台」，每个工作台下「新会话」+ 历史会话，
+ * 支持会话搜索、重命名、置顶与从工作台移除。
  */
 export function WorkbenchSidebar({
   state,
@@ -18,6 +32,9 @@ export function WorkbenchSidebar({
   onNewSession,
   onSelectSession,
   onOpenConfig,
+  onRenameSession,
+  onTogglePinSession,
+  onDeleteSession,
 }: {
   state: WorkbenchState;
   activeSessionId: string | null;
@@ -28,8 +45,32 @@ export function WorkbenchSidebar({
   onNewSession: () => void;
   onSelectSession: (taskId: string) => void;
   onOpenConfig: () => void;
+  onRenameSession: (taskId: string, name: string) => void;
+  onTogglePinSession: (taskId: string) => void;
+  onDeleteSession: (taskId: string) => void;
 }) {
-  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
+  const [query, setQuery] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editValue, setEditValue] = useState('');
+
+  useEffect(() => {
+    setEditingId(null);
+    setQuery('');
+  }, [state.activeWorkbenchId]);
+
+  function beginRename(t: TaskSummary, meta: SessionMeta | undefined) {
+    setEditingId(t.id);
+    setEditValue(sessionTitle(meta, t.employeeName));
+  }
+
+  function commitRename() {
+    if (!editingId) return;
+    onRenameSession(editingId, editValue);
+    setEditingId(null);
+  }
+
+  const keyword = query.trim().toLowerCase();
 
   return (
     <aside className="wk-side" aria-label="工作台与会话">
@@ -47,9 +88,23 @@ export function WorkbenchSidebar({
         {state.workbenches.map((wb) => {
           const active = wb.id === state.activeWorkbenchId;
           const sessions = wb.sessionIds.map((id) => byId.get(id)).filter((t): t is TaskSummary => Boolean(t));
-          const runningCount =
-            wb.sessionIds.length -
-            sessions.filter((t) => isTerminalStatus(t.status)).length;
+          const runningCount = sessions.filter((t) => isActiveStatus(t.status)).length;
+          const visible = sessions.filter((t) => {
+            if (!keyword) return true;
+            const meta = state.sessionMeta?.[t.id];
+            return (
+              sessionTitle(meta, t.employeeName).toLowerCase().includes(keyword) ||
+              t.employeeName.toLowerCase().includes(keyword) ||
+              t.id.toLowerCase().includes(keyword)
+            );
+          });
+          visible.sort((a, b) => {
+            const pa = state.sessionMeta?.[a.id]?.pinnedAt;
+            const pb = state.sessionMeta?.[b.id]?.pinnedAt;
+            if (Boolean(pa) !== Boolean(pb)) return pa ? -1 : 1;
+            if (pa && pb) return pb.localeCompare(pa);
+            return b.createdAt.localeCompare(a.createdAt);
+          });
           return (
             <div key={wb.id} className={cn('wk-wb', active && 'active')}>
               <div className="wk-wb-row">
@@ -94,34 +149,130 @@ export function WorkbenchSidebar({
                   <button type="button" className="wk-new-session" onClick={onNewSession}>
                     <Plus size={14} /> 新会话
                   </button>
+
+                  {sessions.length > 0 ? (
+                    <label className="wk-sess-search">
+                      <Search size={12} aria-hidden />
+                      <input
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        placeholder="搜索会话"
+                        aria-label="搜索本工作台会话"
+                      />
+                      {query ? (
+                        <button
+                          type="button"
+                          className="wk-sess-search-clear"
+                          onClick={() => setQuery('')}
+                          aria-label="清空搜索"
+                        >
+                          <X size={11} />
+                        </button>
+                      ) : null}
+                    </label>
+                  ) : null}
+
                   {sessions.length === 0 ? (
                     <p className="wk-sessions-empty">
                       还没有会话。描述一个目标，本工作台会按它的员工与 agent.md 开始。
                     </p>
+                  ) : visible.length === 0 ? (
+                    <p className="wk-sessions-empty">没有匹配「{query.trim()}」的会话。</p>
                   ) : (
                     <div role="list">
-                      {sessions
-                        .slice()
-                        .reverse()
-                        .map((t) => (
-                          <button
+                      {visible.map((t) => {
+                        const meta = state.sessionMeta?.[t.id];
+                        const pinned = Boolean(meta?.pinnedAt);
+                        const title = sessionTitle(meta, t.employeeName);
+                        const editing = editingId === t.id;
+                        return (
+                          <div
                             key={t.id}
-                            type="button"
                             role="listitem"
-                            className={cn('wk-sess', activeSessionId === t.id && 'on')}
-                            onClick={() => onSelectSession(t.id)}
-                            aria-current={activeSessionId === t.id}
+                            className={cn('wk-sess-wrap', activeSessionId === t.id && 'on', pinned && 'pinned')}
                           >
-                            <span className="wk-sess-top">
-                              <span className="wk-sess-name truncate">{t.employeeName}</span>
-                              <Pill tone={statusTone(t.status)}>{statusLabel(t.status)}</Pill>
-                            </span>
-                            <span className="wk-sess-sub">
-                              <span className="truncate">{t.id === activeSessionId ? '当前会话' : '会话'}</span>
-                              <span className="wk-sess-time">{fmtDate(t.createdAt).slice(5, 16)}</span>
-                            </span>
-                          </button>
-                        ))}
+                            {editing ? (
+                              <form
+                                className="wk-sess-edit"
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  commitRename();
+                                }}
+                              >
+                                <input
+                                  autoFocus
+                                  value={editValue}
+                                  onChange={(e) => setEditValue(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Escape') {
+                                      e.preventDefault();
+                                      setEditingId(null);
+                                    }
+                                  }}
+                                  onBlur={commitRename}
+                                  maxLength={80}
+                                  aria-label="会话名称"
+                                />
+                                <button type="submit" className="icon-btn sm" aria-label="保存名称">
+                                  <Check size={13} />
+                                </button>
+                              </form>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  className={cn('wk-sess', activeSessionId === t.id && 'on')}
+                                  onClick={() => onSelectSession(t.id)}
+                                  aria-current={activeSessionId === t.id}
+                                >
+                                  <span className="wk-sess-top">
+                                    <span className="wk-sess-name truncate">
+                                      {pinned ? <Pin size={10} className="wk-sess-pin" aria-hidden /> : null}
+                                      {title}
+                                    </span>
+                                    <Pill tone={statusTone(t.status)}>{statusLabel(t.status)}</Pill>
+                                  </span>
+                                  <span className="wk-sess-sub">
+                                    <span className="truncate">
+                                      {t.id === activeSessionId ? '当前会话' : t.employeeName}
+                                    </span>
+                                    <span className="wk-sess-time">{fmtDate(t.createdAt).slice(5, 16)}</span>
+                                  </span>
+                                </button>
+                                <div className="wk-sess-actions">
+                                  <button
+                                    type="button"
+                                    className="wk-sess-act"
+                                    onClick={() => onTogglePinSession(t.id)}
+                                    title={pinned ? '取消置顶' : '置顶会话'}
+                                    aria-label={pinned ? `取消置顶 ${title}` : `置顶 ${title}`}
+                                  >
+                                    {pinned ? <PinOff size={12} /> : <Pin size={12} />}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="wk-sess-act"
+                                    onClick={() => beginRename(t, meta)}
+                                    title="重命名会话"
+                                    aria-label={`重命名 ${title}`}
+                                  >
+                                    <Pencil size={12} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="wk-sess-act danger-hover"
+                                    onClick={() => onDeleteSession(t.id)}
+                                    title="从工作台移除（任务记录保留）"
+                                    aria-label={`移除会话 ${title}`}
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                   {runningCount > 0 ? (

@@ -7,10 +7,15 @@ import {
   addWorkbench,
   clampBudget,
   clampLoops,
+  hideSession,
+  isSessionHidden,
   makeDefaultState,
   makeWorkbench,
   parseState,
   removeWorkbench,
+  renameSession,
+  sessionTitle,
+  togglePinSession,
   updateConfig,
 } from '../src/renderer/src/lib/workbench-store';
 
@@ -96,5 +101,39 @@ describe('workbench-store · mutations', () => {
     expect(next.workbenches.find((w) => w.id === id)!.sessionIds).toContain('t9');
     // no-op when all known
     expect(adoptOrphanSessions(next, ['t9'])).toBe(next);
+  });
+
+  it('renames, pins and hides sessions without touching task ownership', () => {
+    const base = makeDefaultState();
+    let s = addSession(base, base.workbenches[0]!.id, 'task-1');
+    s = addSession(s, s.activeWorkbenchId, 'task-2');
+    s = renameSession(s, 'task-1', '  周报评审  ');
+    expect(s.sessionMeta?.['task-1']?.name).toBe('周报评审');
+    expect(sessionTitle(s.sessionMeta?.['task-1'], '员工名')).toBe('周报评审');
+    s = togglePinSession(s, 'task-1');
+    expect(s.sessionMeta?.['task-1']?.pinnedAt).toBeTruthy();
+    s = togglePinSession(s, 'task-1');
+    expect(s.sessionMeta?.['task-1']?.pinnedAt).toBeUndefined();
+
+    const wbId = s.activeWorkbenchId;
+    s = hideSession(s, wbId, 'task-2');
+    expect(s.workbenches.find((w) => w.id === wbId)!.sessionIds).toEqual(['task-1']);
+    expect(isSessionHidden(s, 'task-2')).toBe(true);
+    // 升级兼容不得把已移除会话自动迁回
+    const afterAdopt = adoptOrphanSessions(s, ['task-2']);
+    expect(afterAdopt.workbenches.flatMap((w) => w.sessionIds)).not.toContain('task-2');
+  });
+
+  it('keeps session metadata across parse and clears it on re-add', () => {
+    const base = makeDefaultState();
+    let s = addSession(base, base.workbenches[0]!.id, 'task-1');
+    s = renameSession(s, 'task-1', '合同复核');
+    s = hideSession(s, s.activeWorkbenchId, 'task-1');
+    const parsed = parseState(JSON.stringify(s));
+    expect(parsed.sessionMeta?.['task-1']?.name).toBe('合同复核');
+    expect(parsed.sessionMeta?.['task-1']?.hiddenAt).toBeTruthy();
+    const readded = addSession(parsed, parsed.activeWorkbenchId, 'task-1');
+    expect(readded.sessionMeta?.['task-1']?.hiddenAt).toBeUndefined();
+    expect(readded.workbenches.flatMap((w) => w.sessionIds)).toContain('task-1');
   });
 });

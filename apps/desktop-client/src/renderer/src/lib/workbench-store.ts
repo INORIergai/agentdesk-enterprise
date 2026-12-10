@@ -28,10 +28,22 @@ export interface Workbench {
   createdAt: string;
 }
 
+/** 会话级元数据：自定义名称、置顶、从工作台移除（仅本地隐藏，任务本身保留）。 */
+export interface SessionMeta {
+  /** 用户重命名后的会话标题；为空时显示 AI 员工名 */
+  name?: string;
+  /** 置顶时间（ISO）；存在即置顶 */
+  pinnedAt?: string;
+  /** 从工作台移除的时间（ISO）；用于阻止“孤儿会话”自动迁回 */
+  hiddenAt?: string;
+}
+
 export interface WorkbenchState {
   version: 1;
   workbenches: Workbench[];
   activeWorkbenchId: string;
+  /** 会话级元数据，按 taskId 索引 */
+  sessionMeta?: Record<string, SessionMeta>;
 }
 
 export const LOOPS_MIN = 1;
@@ -134,6 +146,21 @@ function sanitizeWorkbench(raw: unknown): Workbench | null {
   };
 }
 
+function sanitizeSessionMeta(raw: unknown): Record<string, SessionMeta> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const out: Record<string, SessionMeta> = {};
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!id || !value || typeof value !== 'object') continue;
+    const m = value as Partial<SessionMeta>;
+    const meta: SessionMeta = {};
+    if (typeof m.name === 'string' && m.name.trim()) meta.name = m.name.trim().slice(0, 80);
+    if (typeof m.pinnedAt === 'string' && m.pinnedAt) meta.pinnedAt = m.pinnedAt;
+    if (typeof m.hiddenAt === 'string' && m.hiddenAt) meta.hiddenAt = m.hiddenAt;
+    if (Object.keys(meta).length) out[id] = meta;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 /** 解析持久化 JSON：容错、校验、去重；失败时回退到默认工作台。 */
 export function parseState(raw: string | null): WorkbenchState {
   if (!raw) return makeDefaultState();
@@ -147,7 +174,12 @@ export function parseState(raw: string | null): WorkbenchState {
       typeof obj.activeWorkbenchId === 'string' && list.some((w) => w.id === obj.activeWorkbenchId)
         ? obj.activeWorkbenchId
         : list[0]!.id;
-    return { version: 1, workbenches: list, activeWorkbenchId: active };
+    return {
+      version: 1,
+      workbenches: list,
+      activeWorkbenchId: active,
+      sessionMeta: sanitizeSessionMeta(obj.sessionMeta),
+    };
   } catch {
     return makeDefaultState();
   }
@@ -214,9 +246,17 @@ export function renameWorkbench(state: WorkbenchState, id: string, name: string)
 
 /** 把会话（taskId）挂到工作台，幂等去重并置为活动工作台。 */
 export function addSession(state: WorkbenchState, workbenchId: string, taskId: string): WorkbenchState {
+  const meta = state.sessionMeta?.[taskId];
   return {
     ...state,
     activeWorkbenchId: workbenchId,
+    sessionMeta:
+      meta?.hiddenAt
+        ? {
+            ...state.sessionMeta,
+            [taskId]: { ...meta, hiddenAt: undefined },
+          }
+        : state.sessionMeta,
     workbenches: state.workbenches.map((w) =>
       w.id === workbenchId && !w.sessionIds.includes(taskId)
         ? { ...w, sessionIds: [...w.sessionIds, taskId] }
@@ -228,7 +268,9 @@ export function addSession(state: WorkbenchState, workbenchId: string, taskId: s
 /** 把未归属任何工作台的既有任务迁移进首个工作台（升级兼容）。 */
 export function adoptOrphanSessions(state: WorkbenchState, taskIds: string[]): WorkbenchState {
   const known = new Set(state.workbenches.flatMap((w) => w.sessionIds));
-  const orphans = taskIds.filter((id) => !known.has(id));
+  const orphans = taskIds.filter(
+    (id) => !known.has(id) && !state.sessionMeta?.[id]?.hiddenAt,
+  );
   if (!orphans.length) return state;
   const target = state.workbenches.find((w) => w.id === state.activeWorkbenchId) ?? state.workbenches[0];
   if (!target) return state;
@@ -238,4 +280,68 @@ export function adoptOrphanSessions(state: WorkbenchState, taskIds: string[]): W
       w.id === target.id ? { ...w, sessionIds: [...orphans, ...w.sessionIds] } : w,
     ),
   };
+}
+
+function patchSessionMeta(
+  state: WorkbenchState,
+  taskId: string,
+  patch: SessionMeta | null,
+): WorkbenchState {
+  const current = state.sessionMeta ?? {};
+  if (!patch) {
+    if (!current[taskId]) return state;
+    const next = { ...current };
+    delete next[taskId];
+    return { ...state, sessionMeta: Object.keys(next).length ? next : undefined };
+  }
+  const merged: SessionMeta = { ...current[taskId], ...patch };
+  for (const key of Object.keys(merged) as Array<keyof SessionMeta>) {
+    if (!merged[key]) delete merged[key];
+  }
+  if (!Object.keys(merged).length) {
+    if (!current[taskId]) return state;
+    const next = { ...current };
+    delete next[taskId];
+    return { ...state, sessionMeta: Object.keys(next).length ? next : undefined };
+  }
+  return { ...state, sessionMeta: { ...current, [taskId]: merged } };
+}
+
+/** 重命名会话；空名称恢复为员工默认标题。 */
+export function renameSession(state: WorkbenchState, taskId: string, name: string): WorkbenchState {
+  const clean = name.trim().slice(0, 80);
+  return patchSessionMeta(state, taskId, clean ? { name: clean } : null);
+}
+
+/** 置顶 / 取消置顶会话。 */
+export function togglePinSession(state: WorkbenchState, taskId: string): WorkbenchState {
+  const pinned = Boolean(state.sessionMeta?.[taskId]?.pinnedAt);
+  return patchSessionMeta(state, taskId, pinned ? { pinnedAt: undefined } : { pinnedAt: new Date().toISOString() });
+}
+
+/**
+ * 从工作台移除会话：仅解除挂载并记录 hiddenAt，不删除任务与审计数据。
+ * hiddenAt 同时阻止升级兼容逻辑把该任务再次自动迁回。
+ */
+export function hideSession(
+  state: WorkbenchState,
+  workbenchId: string,
+  taskId: string,
+): WorkbenchState {
+  const next = patchSessionMeta(state, taskId, { hiddenAt: new Date().toISOString() });
+  return {
+    ...next,
+    workbenches: next.workbenches.map((w) =>
+      w.id === workbenchId ? { ...w, sessionIds: w.sessionIds.filter((id) => id !== taskId) } : w,
+    ),
+  };
+}
+
+export function isSessionHidden(state: WorkbenchState, taskId: string): boolean {
+  return Boolean(state.sessionMeta?.[taskId]?.hiddenAt);
+}
+
+/** 会话展示标题：自定义名优先，否则回退到 AI 员工名。 */
+export function sessionTitle(meta: SessionMeta | undefined, fallback: string): string {
+  return meta?.name?.trim() || fallback;
 }

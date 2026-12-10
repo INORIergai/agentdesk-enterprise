@@ -14,6 +14,7 @@ import { redactBreadcrumbs, redactText } from '../src/lib/redact.js';
 import { mandateIsActive, signMandate, verifyMandateSignature } from '../src/lib/mandate.js';
 import { PolicyService } from '../src/services/policyService.js';
 import { toStreamEvent, type SessionEventRow } from '../src/db/events.js';
+import { EvalService } from '../src/services/evalService.js';
 import type { DbPool } from '../src/db/pool.js';
 import type { MandateScope } from '@agentdesk/shared-types';
 
@@ -286,7 +287,8 @@ describe('SSE 判断依据透传（Issue #4）', () => {
       model_name: null,
       prompt_tokens: 0,
       completion_tokens: 10,
-      cost_cny: 0.02,
+      cost_cny: '0.02',
+      department_id: 'dept-test',
       created_at: new Date('2026-12-10T00:00:00Z'),
     } as SessionEventRow);
     expect(ev.type).toBe('step');
@@ -295,5 +297,77 @@ describe('SSE 判断依据透传（Issue #4）', () => {
       expect(ev.evidence?.basis).toHaveLength(2);
       expect(ev.evidence?.confidence).toBe('high');
     }
+  });
+});
+
+describe('AI 员工质量聚合（Issue #4）', () => {
+  const rows = [
+    {
+      employee_key: 'sfdx-project-reviewer',
+      employee_name: 'SF/DX 课题初审员',
+      employee_version: '1.0.1',
+      step_skill: 'sfdx-review-report-gen@1.0.1',
+      total: 4,
+      accepted: 3,
+      corrected: 0,
+      rejected: 1,
+      last_feedback_at: new Date('2026-12-10T09:00:00Z'),
+    },
+    {
+      employee_key: 'sfdx-project-reviewer',
+      employee_name: 'SF/DX 课题初审员',
+      employee_version: '1.0.1',
+      step_skill: 'sfdx-roi-sanity-check@1.0.0',
+      total: 2,
+      accepted: 2,
+      corrected: 0,
+      rejected: 0,
+      last_feedback_at: new Date('2026-12-10T08:00:00Z'),
+    },
+    {
+      employee_key: 'contract-clause-reviewer',
+      employee_name: '合同条款比对员',
+      employee_version: null,
+      step_skill: null,
+      total: 1,
+      accepted: 0,
+      corrected: 1,
+      rejected: 0,
+      last_feedback_at: new Date('2026-12-09T08:00:00Z'),
+    },
+  ];
+
+  function pool(): DbPool {
+    return {
+      query: async () => ({ rows, rowCount: rows.length }),
+    } as unknown as DbPool;
+  }
+
+  it('按员工 / 版本 / 步骤聚合，并计算采纳、修正、点踩率', async () => {
+    const report = await new EvalService(pool()).quality({ days: 30 });
+    expect(report.totals.total).toBe(7);
+    expect(report.totals.accepted).toBe(5);
+    expect(report.totals.corrected).toBe(1);
+    expect(report.totals.rejected).toBe(1);
+    expect(report.totals.acceptRate).toBe(0.7143);
+    expect(report.employees).toHaveLength(2);
+    expect(report.employees[0]!.employeeKey).toBe('sfdx-project-reviewer');
+    expect(report.employees[0]!.total).toBe(6);
+    expect(report.employees[0]!.employeeVersion).toBe('1.0.1');
+    expect(report.versions).toHaveLength(2);
+    expect(report.versions.some((v) => v.employeeVersion === 'unknown')).toBe(true);
+    expect(report.skills).toHaveLength(3);
+    expect(report.skills.find((s) => s.stepSkill === 'sfdx-review-report-gen@1.0.1')?.acceptRate).toBe(0.75);
+    expect(report.employees[0]!.lastFeedbackAt).toBe('2026-12-10T09:00:00.000Z');
+  });
+
+  it('无样本时比率返回 null，避免把 0/0 显示成 0%', async () => {
+    const empty = { query: async () => ({ rows: [], rowCount: 0 }) } as unknown as DbPool;
+    const report = await new EvalService(empty).quality({ days: 7 });
+    expect(report.rangeDays).toBe(7);
+    expect(report.totals.total).toBe(0);
+    expect(report.totals.acceptRate).toBeNull();
+    expect(report.totals.rejectRate).toBeNull();
+    expect(report.employees).toEqual([]);
   });
 });

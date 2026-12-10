@@ -49,10 +49,12 @@ export async function runAppendOnlyMigrations(pool: DbPool): Promise<void> {
       updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
-  // 反馈样本定位到具体交付物 / SOP 步骤（Issue #4）。旧数据保持 NULL。
+  // 反馈样本定位到具体交付物 / SOP 步骤，并记录产出该输出的员工版本（Issue #4）。
+  // 旧数据保持 NULL，聚合查询会回退到员工当前上架版本。
   await pool.query(`
     ALTER TABLE eval_samples
       ADD COLUMN IF NOT EXISTS deliverable_id TEXT,
-      ADD COLUMN IF NOT EXISTS step_skill VARCHAR(128)
+      ADD COLUMN IF NOT EXISTS step_skill VARCHAR(128),
+      ADD COLUMN IF NOT EXISTS employee_version VARCHAR(32)
   `);
 }

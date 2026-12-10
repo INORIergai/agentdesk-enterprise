@@ -330,6 +330,44 @@ export interface OverviewStats {
   tasks24h: number;
   cost24hCny: number;
 }
+// ---------- AI 员工质量聚合（Issue #4） ----------
+/** 反馈口径：采纳 / 修正 / 点踩，以及由样本数推导的比率（0..1，无样本为 null）。 */
+export interface EvalQualityTotals {
+  total: number;
+  accepted: number;
+  corrected: number;
+  rejected: number;
+  acceptRate: number | null;
+  rejectRate: number | null;
+  correctionRate: number | null;
+}
+export interface EvalQualityEmployee extends EvalQualityTotals {
+  employeeKey: string;
+  employeeName: string;
+  /** 当前上架版本（历史样本无版本字段时回退到该值） */
+  employeeVersion: string | null;
+  lastFeedbackAt: string | null;
+}
+export interface EvalQualityVersion extends EvalQualityTotals {
+  employeeKey: string;
+  employeeName: string;
+  employeeVersion: string;
+  lastFeedbackAt: string | null;
+}
+export interface EvalQualitySkill extends EvalQualityTotals {
+  /** 反馈所在 SOP 步骤；null 表示整任务级反馈 */
+  stepSkill: string | null;
+  lastFeedbackAt: string | null;
+}
+export interface EvalQualityReport {
+  generatedAt: string;
+  rangeDays: number;
+  totals: EvalQualityTotals;
+  employees: EvalQualityEmployee[];
+  versions: EvalQualityVersion[];
+  skills: EvalQualitySkill[];
+}
+
 export interface AuditLogEntry {
   id: number;
   source: 'admin' | 'session';

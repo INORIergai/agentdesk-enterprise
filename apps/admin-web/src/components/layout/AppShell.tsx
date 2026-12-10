@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
+  BarChart3,
   Bug,
   Cpu,
   FileCheck2,
@@ -34,6 +35,7 @@ const NAV_ITEMS = [
   { id: 'notices', path: '/notices', label: '全员通知中心', icon: Megaphone },
   { id: 'bugs', path: '/bugs', label: '故障与 Bug 上报', icon: Bug },
   { id: 'assets', path: '/assets', label: '资产审核与配额', icon: FileCheck2 },
+  { id: 'quality', path: '/quality', label: 'AI 员工质量', icon: BarChart3 },
   { id: 'users', path: '/users', label: '用户与权限管理', icon: Users },
   { id: 'model', path: '/model', label: '模型网关配置', icon: Cpu },
   { id: 'audit', path: '/audit', label: '全局审计日志', icon: ScrollText },

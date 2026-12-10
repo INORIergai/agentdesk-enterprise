@@ -5,6 +5,8 @@ import type {
   BugDetail,
   BugGroup,
   DepartmentQuota,
+  EvalQualityReport,
+  EvalQualityTotals,
   ManagedPolicyRecord,
   McpToolRecord,
   OverviewStats,
@@ -920,6 +922,54 @@ export interface MockAccount {
   createdAt: string;
 }
 
+function qualityTotals(total: number, accepted: number, corrected: number, rejected: number): EvalQualityTotals {
+  const rate = (n: number) => (total > 0 ? Math.round((n / total) * 10000) / 10000 : null);
+  return {
+    total,
+    accepted,
+    corrected,
+    rejected,
+    acceptRate: rate(accepted),
+    rejectRate: rate(rejected),
+    correctionRate: rate(corrected),
+  };
+}
+
+/** 演示用质量聚合：口径与真实接口一致，不含业务正文。 */
+export function makeEvalQuality(): EvalQualityReport {
+  const employees = [
+    { employeeKey: 'sfdx-project-reviewer', employeeName: 'SF/DX 课题初审员', employeeVersion: '1.0.1', total: 128, accepted: 112, corrected: 12, rejected: 4, lastFeedbackAt: iso(hours(2)) },
+    { employeeKey: 'contract-clause-reviewer', employeeName: '合同条款比对员', employeeVersion: '0.9.2', total: 64, accepted: 55, corrected: 7, rejected: 2, lastFeedbackAt: iso(hours(9)) },
+    { employeeKey: 'expense-auditor', employeeName: '差旅报销稽核员', employeeVersion: '1.2.0', total: 21, accepted: 14, corrected: 5, rejected: 2, lastFeedbackAt: iso(days(1) + hours(3)) },
+    { employeeKey: 'meeting-minutes', employeeName: '会议纪要整理员', employeeVersion: '1.0.3', total: 9, accepted: 8, corrected: 1, rejected: 0, lastFeedbackAt: iso(days(2)) },
+  ].map((row) => ({ ...row, ...qualityTotals(row.total, row.accepted, row.corrected, row.rejected) }));
+
+  const versions = employees.map((row) => ({
+    employeeKey: row.employeeKey,
+    employeeName: row.employeeName,
+    employeeVersion: row.employeeVersion,
+    lastFeedbackAt: row.lastFeedbackAt,
+    ...qualityTotals(row.total, row.accepted, row.corrected, row.rejected),
+  }));
+
+  const skills = [
+    { stepSkill: 'sfdx-review-report-gen@1.0.1', total: 118, accepted: 104, corrected: 12, rejected: 2, lastFeedbackAt: iso(hours(2)) },
+    { stepSkill: 'sfdx-roi-sanity-check@1.0.0', total: 52, accepted: 46, corrected: 4, rejected: 2, lastFeedbackAt: iso(hours(9)) },
+    { stepSkill: 'sfdx-duplicate-and-align@1.0.2', total: 28, accepted: 23, corrected: 3, rejected: 2, lastFeedbackAt: iso(days(1)) },
+    { stepSkill: 'local-doc-extract@1.1.0', total: 18, accepted: 12, corrected: 4, rejected: 2, lastFeedbackAt: iso(days(2)) },
+    { stepSkill: null, total: 6, accepted: 4, corrected: 2, rejected: 0, lastFeedbackAt: iso(days(3)) },
+  ].map((row) => ({ ...row, ...qualityTotals(row.total, row.accepted, row.corrected, row.rejected) }));
+
+  return {
+    generatedAt: new Date().toISOString(),
+    rangeDays: 30,
+    totals: qualityTotals(222, 189, 25, 8),
+    employees,
+    versions,
+    skills,
+  };
+}
+
 export interface MockState {
   user: UserProfile;
   overview: OverviewStats;
@@ -932,6 +982,7 @@ export interface MockState {
   audit: AuditLogEntry[];
   connectors: McpToolRecord[];
   accounts: MockAccount[];
+  evalQuality: EvalQualityReport;
   llm: { baseUrl: string | null; model: string; apiKeyConfigured: boolean; apiKeyHint: string | null; source: 'database' | 'env' | 'none' };
   seq: number;
 }
@@ -949,6 +1000,7 @@ export function createMockState(): MockState {
     audit: structuredClone(initialAudit),
     connectors: structuredClone(initialConnectors),
     accounts: structuredClone(initialAccounts),
+    evalQuality: makeEvalQuality(),
     llm: { baseUrl: 'http://litellm.internal:4000/v1', model: 'internal-fast', apiKeyConfigured: true, apiKeyHint: '••••8f3a', source: 'database' },
     seq: 100,
   };

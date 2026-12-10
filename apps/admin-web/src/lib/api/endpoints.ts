@@ -7,6 +7,7 @@ import type {
   BugStatus,
   DepartmentQuota,
   EffectivePolicy,
+  EvalQualityReport,
   LoginResponse,
   ManagedPolicyRecord,
   McpToolRecord,
@@ -319,6 +320,18 @@ export const adminApi = {
 
   connectors(): Promise<McpToolRecord[]> {
     return apiRequest<McpToolRecord[]>({ method: 'GET', path: '/api/admin/connectors' });
+  },
+
+  // ---- AI 员工输出质量（Issue #4） ----
+  evalQuality(query: { days?: number; employeeKey?: string } = {}): Promise<EvalQualityReport> {
+    return apiRequest<EvalQualityReport>({
+      method: 'GET',
+      path: '/api/admin/eval/quality',
+      query: {
+        days: query.days,
+        employeeKey: query.employeeKey?.trim() || undefined,
+      },
+    });
   },
 
   // ---- 用户与权限管理 ----

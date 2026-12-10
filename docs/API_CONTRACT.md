@@ -33,6 +33,7 @@
 | PATCH `/quotas/:deptId` (PA) | `{monthlyBudgetCny}` |
 | GET `/audit?source=&action=&from=&to=&limit=&offset=` | `Page<AuditLogEntry>`（合并 admin_audit_logs 与 session_events） |
 | GET `/connectors` | `McpToolRecord[]`（Dify/Teams/LiteLLM 未配置时 `mock:true`） |
+| GET `/eval/quality?days=&employeeKey=` | `EvalQualityReport`：按员工 / 员工版本 / SOP 步骤聚合采纳、修正、点踩；仅返回聚合值，不含输入快照或交付物正文 |
 | GET `/accounts` / POST `/accounts` (PA) | 账号管理（创建本地账号） |
 
 ## 客户端（/api）
@@ -54,7 +55,7 @@
 | POST `/tasks/:id/cancel` | 取消 |
 | GET `/approvals?status=PENDING` | 当前用户待审批 |
 | POST `/approvals/:id/decide` | `{decision,comment,version}`，`version` 乐观锁，冲突 409；通过后校验 Mandate → `RESUMING` → 完成 |
-| POST `/tasks/:id/observe` | `{verdict:'accepted'|'corrected'|'rejected',correction?}` → 写 `eval_samples` 与 `observe_feedback` 事件 |
+| POST `/tasks/:id/observe` | `{verdict:'accepted'|'corrected'|'rejected',correction?,deliverableId?,stepRef?}` → 写 `eval_samples`（含 `deliverable_id`/`step_skill`/`employee_version`）与 `observe_feedback` 事件 |
 | GET `/usage/stats` | 个人使用统计（热力图 + 趋势） |
 | GET `/connectors` | 只读连接器列表 |
 

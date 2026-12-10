@@ -1628,7 +1628,51 @@ body::before {
   color: var(--text-muted);
   line-height: 1.5;
 }
+.wk-sess-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 1px 0 3px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-surface) 70%, transparent);
+  color: var(--text-muted);
+}
+.wk-sess-search:focus-within {
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.wk-sess-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+}
+.wk-sess-search input::placeholder {
+  color: var(--text-muted);
+}
+.wk-sess-search-clear {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  color: var(--text-muted);
+}
+.wk-sess-search-clear:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.wk-sess-wrap {
+  position: relative;
+  border-radius: 9px;
+}
 .wk-sess {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -1638,13 +1682,93 @@ body::before {
   border-radius: 9px;
   color: var(--text-secondary);
   border: 1px solid transparent;
+  transition: padding-right 0.16s ease;
 }
 .wk-sess:hover {
   background: var(--bg-hover);
 }
+.wk-sess-wrap.on .wk-sess,
 .wk-sess.on {
   background: var(--accent-soft);
   border-color: var(--accent-border);
+}
+.wk-sess-wrap.pinned .wk-sess::before {
+  content: '';
+  position: absolute;
+  left: 1px;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 99px;
+  background: var(--grad-accent);
+  opacity: 0.8;
+}
+.wk-sess-pin {
+  display: inline-block;
+  margin-right: 4px;
+  vertical-align: -1px;
+  color: var(--accent);
+}
+.wk-sess-actions {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
+  box-shadow: var(--shadow-sm);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s ease;
+}
+.wk-sess-wrap:hover .wk-sess,
+.wk-sess-wrap:focus-within .wk-sess {
+  padding-right: 82px;
+}
+.wk-sess-wrap:hover .wk-sess-actions,
+.wk-sess-wrap:focus-within .wk-sess-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+.wk-sess-act {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+}
+.wk-sess-act:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.wk-sess-act.danger-hover:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.wk-sess-edit {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 6px 5px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--accent-border);
+  background: var(--bg-surface);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.wk-sess-edit input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
 }
 .wk-sess-top {
   display: flex;

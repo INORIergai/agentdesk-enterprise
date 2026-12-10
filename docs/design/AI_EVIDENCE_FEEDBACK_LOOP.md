@@ -86,7 +86,8 @@ export interface Evidence {
 1. ✅ 关键步骤可展开看到判断依据 + 引用来源（真实 Electron 截图核对）。
 2. ✅ AI 输出正文内联在时间线，可折叠，无需切右侧 tab。
 3. ✅ 交付物卡片采纳/修正/点踩成功；数据库记录含 `deliverable_id` / `step_skill`。
-4. ⏳ 管理端按员工/版本聚合采纳率与点踩统计：数据已具备，页面下一迭代实现。
+4. ✅ 管理端按员工 / Manifest 版本 / SOP 步骤聚合采纳率与点踩统计：v1.5.0 已实现
+   `GET /api/admin/eval/quality` 与「AI 员工质量」页，见 `SESSION_MANAGEMENT_QUALITY_STATS.md`。
 5. ✅ 没有逐 token 思考流；时间线默认仍是流程视图。
 
 ## 5. 验证记录（2026-12-10）

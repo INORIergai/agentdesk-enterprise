@@ -445,6 +445,8 @@ CREATE TABLE eval_samples (
     -- 反馈可定位到具体交付物 / SOP 步骤（Issue #4）；为空表示整任务级反馈
     deliverable_id      TEXT,
     step_skill          VARCHAR(128),
+    -- 产出该输出的 AI 员工版本，用于按版本聚合质量（旧数据为空时回退当前上架版本）
+    employee_version    VARCHAR(32),
     reviewer_id         UUID NOT NULL REFERENCES accounts(id),
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

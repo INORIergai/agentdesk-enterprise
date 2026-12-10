@@ -43,11 +43,15 @@ import {
   addWorkbench,
   adoptOrphanSessions,
   findWorkbench,
+  hideSession,
   loadState,
   makeWorkbench,
   removeWorkbench,
+  renameSession,
   saveState,
+  sessionTitle,
   setActiveWorkbench,
+  togglePinSession,
   updateConfig,
   type WorkbenchState,
 } from '../lib/workbench-store';
@@ -205,6 +209,26 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
     setFiles([]);
   }
 
+  function renameSessionTitle(taskId: string, name: string) {
+    setWbState((prev) => renameSession(prev, taskId, name));
+  }
+
+  function pinSession(taskId: string) {
+    setWbState((prev) => togglePinSession(prev, taskId));
+  }
+
+  function deleteSession(taskId: string) {
+    const task = tasks.find((t) => t.id === taskId);
+    const meta = wbState.sessionMeta?.[taskId];
+    const title = sessionTitle(meta, task?.employeeName ?? '此会话');
+    if (!window.confirm(`从「${workbench.name}」移除「${title}」？\n\n仅从工作台隐藏，任务与审计记录仍保留；后台运行的会话不会被停止。`)) {
+      return;
+    }
+    setWbState((prev) => hideSession(prev, workbench.id, taskId));
+    if (activeSessionId === taskId) setActiveSessionId(null);
+    showToast('已从工作台移除，任务记录仍保留');
+  }
+
   function updateCfg(patch: Parameters<typeof updateConfig>[2]) {
     setWbState((prev) => updateConfig(prev, workbench.id, patch));
   }
@@ -307,14 +331,36 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
       keywords: 'workbench 工作台',
       run: () => selectWorkbench(w.id),
     }));
+    const sessionCmds: Command[] = wbState.workbenches.flatMap((w) =>
+      w.sessionIds.flatMap((taskId) => {
+        if (wbState.sessionMeta?.[taskId]?.hiddenAt) return [];
+        const task = tasks.find((t) => t.id === taskId);
+        if (!task) return [];
+        return [
+          {
+            id: `sess-${taskId}`,
+            label: `会话：${sessionTitle(wbState.sessionMeta?.[taskId], task.employeeName)}`,
+            hint: w.name,
+            icon: MessagesSquare,
+            keywords: `session 会话 ${task.employeeName} ${task.status}`,
+            run: () => {
+              setWbState((prev) => setActiveWorkbench(prev, w.id));
+              setActiveSessionId(taskId);
+              setFocused(null);
+            },
+          } satisfies Command,
+        ];
+      }),
+    );
     return [
       { id: 'new-session', label: '新会话', hint: workbench.name, icon: Plus, run: newSession },
       { id: 'new-wb', label: '新建工作台', icon: Sparkles, run: newWorkbench },
       ...wbCmds,
+      ...sessionCmds,
       ...focusCmds,
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wbState, workbench.id, workbench.name]);
+  }, [wbState, workbench.id, workbench.name, tasks]);
 
   return (
     <div className={cn('wk', focused && 'focusing')}>
@@ -331,6 +377,9 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
           setFocused(null);
         }}
         onOpenConfig={() => setFocused('config')}
+        onRenameSession={renameSessionTitle}
+        onTogglePinSession={pinSession}
+        onDeleteSession={deleteSession}
       />
 
       <main className="wk-main">

@@ -260,6 +260,21 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: AppContext)
     return reply.send(await ctx.stats.connectors());
   });
 
+  // AI 员工输出质量聚合（Issue #4）：按员工 / 版本 / SOP 步骤统计采纳、修正与点踩。
+  app.get('/api/admin/eval/quality', { preHandler: admin }, async (request, reply) => {
+    const q = request.query as { days?: string; employeeKey?: string };
+    const days = q.days === undefined || q.days === '' ? 30 : Number(q.days);
+    if (!Number.isInteger(days) || days < 1 || days > 365) {
+      throw badRequest('DAYS_INVALID', 'days 必须是 1-365 的整数');
+    }
+    if (q.employeeKey && q.employeeKey.length > 128) {
+      throw badRequest('EMPLOYEE_KEY_INVALID', 'employeeKey 过长');
+    }
+    return reply.send(
+      await ctx.evals.quality({ days, employeeKey: q.employeeKey?.trim() || undefined }),
+    );
+  });
+
   app.get('/api/admin/accounts', { preHandler: admin }, async (request, reply) => {
     return reply.send(await ctx.stats.listAccounts(request.user!));
   });

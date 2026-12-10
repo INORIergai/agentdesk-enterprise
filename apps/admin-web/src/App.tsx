@@ -24,6 +24,7 @@ import { AuditPage } from './pages/AuditPage';
 import { ConnectorsPage } from './pages/ConnectorsPage';
 import { UsersPage } from './pages/UsersPage';
 import { ModelSettingsPage } from './pages/ModelSettingsPage';
+import { QualityPage } from './pages/QualityPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -83,6 +84,7 @@ const router = createHashRouter([
           { path: 'notices', element: <NoticesPage /> },
           { path: 'bugs', element: <BugsPage /> },
           { path: 'assets', element: <AssetsPage /> },
+          { path: 'quality', element: <QualityPage /> },
           { path: 'users', element: <UsersPage /> },
           { path: 'model', element: <ModelSettingsPage /> },
           { path: 'audit', element: <AuditPage /> },
