@@ -666,8 +666,12 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
       <main className="chat-main">
         <header className="chat-top">
           <div className="chat-top-id">
-            <span className="chat-top-avatar" style={{ background: 'var(--grad-accent)' }}>
-              {effectiveEmployee?.name.slice(0, 1) ?? workbench.emoji}
+            <span className={cn('chat-top-avatar', running && 'chat-top-avatar-bird')}>
+              {running ? (
+                <BluejayMark size={28} withBadge thinking state="running" />
+              ) : (
+                effectiveEmployee?.name.slice(0, 1) ?? workbench.emoji
+              )}
             </span>
             <div className="chat-top-meta">
               <div className="chat-top-line">
@@ -821,8 +825,12 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
                 return (
                   <div key={m.id} className={cn('chat-turn', isUser ? 'is-user' : 'is-assistant')}>
                     {!isUser ? (
-                      <span className="chat-avatar" style={{ background: 'var(--grad-accent)' }}>
-                        {effectiveEmployee?.name.slice(0, 1) ?? 'B'}
+                      <span className={cn('chat-avatar', running && 'chat-avatar-bird')}>
+                        {running ? (
+                          <BluejayMark size={26} withBadge thinking state="running" />
+                        ) : (
+                          effectiveEmployee?.name.slice(0, 1) ?? 'B'
+                        )}
                       </span>
                     ) : null}
                     <div className="chat-col">

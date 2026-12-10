@@ -5344,5 +5344,27 @@ body::after {
   background: var(--danger);
   box-shadow: 0 0 0 2px var(--bg-rail);
 }
+/* ---------- 思考中的蓝松鸦：跃动 + 呼吸光 ---------- */
+@keyframes bj-think {
+  0% { transform: translateY(0) scale(1) rotate(0deg); }
+  22% { transform: translateY(-3px) scale(1.06) rotate(-3deg); }
+  46% { transform: translateY(0) scale(1.02) rotate(2deg); }
+  70% { transform: translateY(-2px) scale(1.05) rotate(-1deg); }
+  100% { transform: translateY(0) scale(1) rotate(0deg); }
+}
+.bj-mark-thinking {
+  transform-origin: 50% 60%;
+  animation: bj-think 1.15s ease-in-out infinite;
+  filter: drop-shadow(0 4px 10px rgba(56, 189, 248, 0.35));
+}
+.chat-avatar.chat-avatar-bird,
+.chat-top-avatar.chat-top-avatar-bird {
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bj-mark-thinking { animation: none; }
+}
 
 

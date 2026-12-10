@@ -8,11 +8,14 @@ export function BluejayMark({
   withBadge = true,
   state,
   className,
+  thinking = false,
   title = 'Bluejay 蓝松鸦',
 }: {
   size?: number;
   withBadge?: boolean;
   state?: BluejayState;
+  /** 思考/输出中：外描边呼吸 + 上下跃动动画 */
+  thinking?: boolean;
   className?: string;
   title?: string;
 }) {
@@ -31,8 +34,8 @@ export function BluejayMark({
       xmlns="http://www.w3.org/2000/svg"
       role="img"
       aria-label={title}
-      className={className}
-      data-state={state}
+      className={[className, thinking ? 'bj-mark-thinking' : ''].filter(Boolean).join(' ')}
+      data-state={state ?? (thinking ? 'running' : undefined)}
     >
       <defs>
         <linearGradient id={bg} x1="24" y1="20" x2="232" y2="236" gradientUnits="userSpaceOnUse">
