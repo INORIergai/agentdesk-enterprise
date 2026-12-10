@@ -137,6 +137,9 @@ export const taskCreateSchema = z.object({
 export const observeSchema = z.object({
   verdict: z.enum(['accepted', 'corrected', 'rejected']),
   correction: z.string().max(20000).optional(),
+  /** 反馈定位到具体交付物 / SOP 步骤（Issue #4），缺省表示整任务级反馈 */
+  deliverableId: z.string().max(64).optional(),
+  stepRef: z.string().max(160).optional(),
 });
 
 export const approvalDecisionSchema = z.object({

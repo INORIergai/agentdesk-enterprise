@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { ApprovalDto, Deliverable } from '@agentdesk/shared-types';
+import type { ApprovalDto, Deliverable, Evidence } from '@agentdesk/shared-types';
 import {
   Check,
   ChevronDown,
@@ -12,6 +12,10 @@ import {
   AlertTriangle,
   FileText,
   ShieldCheck,
+  Lightbulb,
+  PenLine,
+  ThumbsDown,
+  ThumbsUp,
 } from 'lucide-react';
 import { Pill, Button, cn } from './ui';
 import { Markdown } from './Markdown';
@@ -26,6 +30,8 @@ export interface StepState {
   detail?: string;
   /** manifest.process 中的原始步骤描述，展开时展示 */
   manifestStep?: string;
+  /** 该步骤的判断依据（Issue #4）：折叠只显示 summary，展开看 basis/citations */
+  evidence?: Evidence;
 }
 
 const STATUS_META: Record<StepState['status'], { tone: string; label: string; node: string }> = {
@@ -47,7 +53,11 @@ export function StepCard({ step }: { step: StepState }) {
   const meta = STATUS_META[step.status];
   const [open, setOpen] = useState(step.status === 'running');
   const hasDetail =
-    Boolean(step.detail) || Boolean(step.manifestStep) || step.durationMs != null || step.costCny != null;
+    Boolean(step.detail) ||
+    Boolean(step.manifestStep) ||
+    Boolean(step.evidence) ||
+    step.durationMs != null ||
+    step.costCny != null;
 
   return (
     <div className={cn('timeline-item', 'step', `st-${step.status}`)}>
@@ -65,6 +75,12 @@ export function StepCard({ step }: { step: StepState }) {
           <span className="min-w-0 flex-1 text-left">
             <span className="block text-[14px] font-semibold truncate">{step.title}</span>
             <span className="mono block text-[11.5px] muted truncate mt-0.5">{step.skillRef}</span>
+            {step.evidence ? (
+              <span className="step-evidence-line" title={step.evidence.summary}>
+                <Lightbulb size={11} className="shrink-0" />
+                <span className="truncate">{step.evidence.summary}</span>
+              </span>
+            ) : null}
           </span>
           <span className="flex items-center gap-2.5 shrink-0">
             {step.durationMs != null || step.costCny != null ? (
@@ -93,6 +109,36 @@ export function StepCard({ step }: { step: StepState }) {
                   <dd>{step.manifestStep}</dd>
                 </div>
               ) : null}
+              {step.evidence ? (
+                <div className="row">
+                  <dt>判断依据</dt>
+                  <dd>
+                    <div className="ev-summary">{step.evidence.summary}</div>
+                    {step.evidence.basis.length ? (
+                      <ul className="ev-list">
+                        {step.evidence.basis.map((b, i) => (
+                          <li key={i}>{b}</li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {step.evidence.citations?.length ? (
+                      <div className="ev-cites">
+                        {step.evidence.citations.map((c) => (
+                          <span key={`${c.marker}-${c.file}`} className="ev-cite" title={c.excerpt}>
+                            <Quote size={10} /> {c.marker} {c.file}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                    {step.evidence.confidence ? (
+                      <div className="ev-conf">
+                        置信度：
+                        {step.evidence.confidence === 'high' ? '高' : step.evidence.confidence === 'medium' ? '中' : '低'}
+                      </div>
+                    ) : null}
+                  </dd>
+                </div>
+              ) : null}
               {step.detail ? (
                 <div className="row">
                   <dt>结果</dt>
@@ -116,6 +162,99 @@ export function StepCard({ step }: { step: StepState }) {
             </div>
           </div>
         ) : null}
+      </div>
+    </div>
+  );
+}
+
+export type FeedbackVerdict = 'accepted' | 'corrected' | 'rejected';
+
+/**
+ * 时间线内联交付物（Issue #4）：折叠显示标题/摘要/字数，展开看正文与引用，
+ * 底部可直接采纳 / 修正 / 点踩，反馈定位到该交付物。
+ */
+export function InlineDeliverable({
+  deliverable,
+  feedback,
+  onFeedback,
+  disabled,
+}: {
+  deliverable: Deliverable;
+  feedback?: FeedbackVerdict | null;
+  onFeedback: (verdict: FeedbackVerdict, correction?: string) => void;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [correction, setCorrection] = useState('');
+  const preview = deliverable.content
+    .replace(/[#>*_`\-[\]()]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120);
+
+  return (
+    <div className={cn('inline-deliv', feedback && 'is-feedback')}>
+      <button type="button" className="inline-deliv-head" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <span className="inline-deliv-ic">
+          <FileText size={14} />
+        </span>
+        <span className="min-w-0 flex-1 text-left">
+          <span className="inline-deliv-title">{deliverable.title}</span>
+          <span className="inline-deliv-preview">{preview || '（空交付物）'}</span>
+        </span>
+        <span className="inline-deliv-meta mono">{deliverable.content.length} 字符</span>
+        <ChevronDown size={14} className={cn('muted transition-transform', open && 'rotate-180')} />
+      </button>
+      {open ? (
+        <div className="inline-deliv-body">
+          <Markdown text={deliverable.content} />
+        </div>
+      ) : null}
+      <div className="inline-deliv-foot">
+        {feedback ? (
+          <Pill tone={feedback === 'accepted' ? 'success' : feedback === 'corrected' ? 'warning' : 'danger'}>
+            {feedback === 'accepted' ? '已采纳' : feedback === 'corrected' ? '已修正' : '已点踩'}
+          </Pill>
+        ) : editing ? (
+          <div className="w-full">
+            <textarea
+              className="input h-16 resize-none"
+              placeholder="填写修正后的结论或补充说明…"
+              value={correction}
+              onChange={(e) => setCorrection(e.target.value)}
+              aria-label="修正内容"
+            />
+            <div className="mt-2 flex justify-end gap-2">
+              <Button className="btn-sm" onClick={() => setEditing(false)}>
+                取消
+              </Button>
+              <Button
+                className="btn-sm"
+                variant="primary"
+                disabled={disabled || !correction.trim()}
+                onClick={() => {
+                  onFeedback('corrected', correction.trim());
+                  setEditing(false);
+                }}
+              >
+                提交修正
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center gap-1.5">
+            <Button className="btn-sm" disabled={disabled} onClick={() => onFeedback('accepted')}>
+              <ThumbsUp size={12} /> 采纳
+            </Button>
+            <Button className="btn-sm" disabled={disabled} onClick={() => setEditing(true)}>
+              <PenLine size={12} /> 修正
+            </Button>
+            <Button className="btn-sm" disabled={disabled} onClick={() => onFeedback('rejected')}>
+              <ThumbsDown size={12} /> 点踩
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );

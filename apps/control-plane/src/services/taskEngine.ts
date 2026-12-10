@@ -3,6 +3,7 @@ import type {
   ApprovalDto,
   CreateTaskInput,
   Deliverable,
+  Evidence,
   MandateScope,
   RoleManifest,
   SessionEventType,
@@ -359,7 +360,12 @@ export class TaskEngine {
   async observe(
     user: UserProfile,
     taskId: string,
-    input: { verdict: 'accepted' | 'corrected' | 'rejected'; correction?: string },
+    input: {
+      verdict: 'accepted' | 'corrected' | 'rejected';
+      correction?: string;
+      deliverableId?: string;
+      stepRef?: string;
+    },
   ): Promise<{ ok: true; sampleId: string }> {
     const task = await this.loadTask(taskId);
     this.assertAccess(user, task);
@@ -369,23 +375,33 @@ export class TaskEngine {
     if (!['accepted', 'corrected', 'rejected'].includes(input.verdict)) {
       throw badRequest('VERDICT_INVALID', 'verdict 非法');
     }
+    const allDeliverables = (task.deliverables_json ?? []) as Deliverable[];
+    const picked = input.deliverableId
+      ? allDeliverables.find((d) => d.id === input.deliverableId)
+      : undefined;
+    if (input.deliverableId && !picked) {
+      throw badRequest('DELIVERABLE_NOT_FOUND', '反馈指向的交付物不存在');
+    }
     const datasetId = String(
       (task.manifest_json.eval?.golden_dataset_id as string | undefined) ?? 'default',
     );
+    const stepSkill = input.stepRef ?? picked?.stepRef;
     const res = await this.pool.query<{ id: string }>(
       `INSERT INTO eval_samples
          (dataset_id, ai_employee_key, source_task_id, input_snapshot, agent_output,
-          human_verdict, human_correction, reviewer_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+          human_verdict, human_correction, deliverable_id, step_skill, reviewer_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
        RETURNING id`,
       [
         datasetId,
         task.employee_key,
         task.id,
         JSON.stringify(task.input_json ?? {}),
-        JSON.stringify({ deliverables: task.deliverables_json ?? [] }),
+        JSON.stringify({ deliverables: picked ? [picked] : allDeliverables, stepRef: stepSkill ?? null }),
         input.verdict,
         input.correction ? JSON.stringify({ correction: input.correction }) : null,
+        picked?.id ?? null,
+        stepSkill ?? null,
         user.id,
       ],
     );
@@ -393,7 +409,13 @@ export class TaskEngine {
       eventType: 'observe_feedback',
       actorType: 'user',
       actorId: user.id,
-      payload: { verdict: input.verdict, sampleId: res.rows[0]!.id, hasCorrection: Boolean(input.correction) },
+      payload: {
+        verdict: input.verdict,
+        sampleId: res.rows[0]!.id,
+        hasCorrection: Boolean(input.correction),
+        deliverableId: picked?.id ?? null,
+        stepRef: stepSkill ?? null,
+      },
     });
     return { ok: true, sampleId: res.rows[0]!.id };
   }
@@ -626,6 +648,22 @@ export class TaskEngine {
             this.config,
             `${ctx.task.input_json.prompt ?? ''}\n${ctx.extractedText}`,
           );
+          const topMatches = duplicateResult.matches.slice(0, 3).map(
+            (m) =>
+              `${m.projectCode} ${m.title}（${m.department} · ${m.year} · 相似度 ${Math.round(m.score * 100)}%）`,
+          );
+          const duplicateEvidence: Evidence = {
+            summary: duplicateResult.matches.length
+              ? `检索到 ${duplicateResult.matches.length} 条历史课题，最高相似度 ${Math.round(
+                  duplicateResult.matches[0]!.score * 100,
+                )}%`
+              : '历史课题库中未发现相似项目',
+            basis: [
+              ...topMatches,
+              ...duplicateResult.alignment.slice(0, 2).map((a) => `${a.stage}：${a.rationale}`),
+            ],
+            confidence: duplicateResult.mock ? 'medium' : 'high',
+          };
           await this.emitEvent(ctx.task, {
             eventType: 'skill_invoked',
             actorType: 'agent',
@@ -637,10 +675,26 @@ export class TaskEngine {
               note: duplicateResult.note,
               matches: duplicateResult.matches,
               alignment: duplicateResult.alignment,
+              evidence: duplicateEvidence,
             },
           });
         } else if (skillKey === 'sfdx-roi-sanity-check') {
           roiResult = checkRoi(`${ctx.task.input_json.prompt ?? ''}\n${ctx.extractedText}`);
+          const roiBasis = [
+            `投资额：${roiResult.investmentWan != null ? `¥${roiResult.investmentWan} 万` : '未识别'}`,
+            `年收益：${roiResult.annualBenefitWan != null ? `¥${roiResult.annualBenefitWan} 万` : '未识别'}`,
+            `ROI：${roiResult.roiPercent != null ? `${roiResult.roiPercent}%` : '无法计算'}`,
+            `回收期：${roiResult.paybackMonths != null ? `${roiResult.paybackMonths} 个月` : '无法计算'}`,
+            ...roiResult.findings.map((f) => f.message),
+            ...roiResult.missing.map((m) => `缺失：${m}`),
+          ];
+          const roiEvidence: Evidence = {
+            summary: roiResult.passed
+              ? 'ROI 计算口径通过校验，可用于评审'
+              : `ROI 校验未通过${roiResult.findings.length ? `：${roiResult.findings[0]!.message}` : ''}`,
+            basis: roiBasis,
+            confidence: 'high',
+          };
           await this.emitEvent(ctx.task, {
             eventType: 'skill_invoked',
             actorType: 'agent',
@@ -649,6 +703,7 @@ export class TaskEngine {
               title: 'ROI 合理性校验（确定性代码）',
               status: 'success',
               roi: roiResult,
+              evidence: roiEvidence,
             },
           });
         } else if (skillKey === 'sfdx-review-report-gen') {
@@ -666,20 +721,34 @@ export class TaskEngine {
           }, llmOverride);
           ctx.totalTokens += llm.promptTokens + llm.completionTokens;
           ctx.totalCostCny = Math.round((ctx.totalCostCny + llm.costCny) * 1_000_000) / 1_000_000;
+          const citations = ctx.fileExtractions
+            .filter((f) => f.text)
+            .map((f, i) => ({
+              marker: `[${i + 1}]`,
+              file: f.name,
+              excerpt: f.text.slice(0, 120),
+            }));
           const deliverable: Deliverable = {
             id: randomUUID(),
             kind: 'markdown',
             title: 'SF/DX 课题初审意见书',
             content: llm.content,
-            citations: ctx.fileExtractions
-              .filter((f) => f.text)
-              .map((f, i) => ({
-                marker: `[${i + 1}]`,
-                file: f.name,
-                excerpt: f.text.slice(0, 120),
-              })),
+            citations,
+            stepRef: step.skill,
           };
           ctx.deliverables.push(deliverable);
+          const sourceCount = ctx.fileExtractions.filter((f) => f.text).length;
+          const reviewEvidence: Evidence = {
+            summary: `基于 ${sourceCount} 份材料、${duplicateResult.matches.length} 条查重结果与 ROI 校验生成意见书`,
+            basis: [
+              `读取材料：${sourceCount} 份${ctx.missingFiles.length ? `（缺失 ${ctx.missingFiles.length} 份）` : ''}`,
+              `历史查重：${duplicateResult.matches.length} 条相似课题`,
+              `ROI 校验：${roiResult.passed ? '通过' : '未通过'}`,
+              `输出正文：${llm.content.length} 字符`,
+            ],
+            confidence: llm.mock ? 'medium' : 'high',
+            citations,
+          };
           await this.emitEvent(ctx.task, {
             eventType: 'skill_invoked',
             actorType: 'agent',
@@ -691,6 +760,7 @@ export class TaskEngine {
               mock: llm.mock,
               model: llm.model,
               note: llm.note,
+              evidence: reviewEvidence,
             },
             modelName: llm.model,
             promptTokens: llm.promptTokens,
@@ -817,6 +887,20 @@ export class TaskEngine {
       .map((e) => `### ${e.name}\n${e.text}`)
       .join('\n\n');
     const usedFallback = extractions.some((e) => e.source !== 'ws');
+    const readable = extractions.filter((e) => e.text);
+    const extractEvidence: Evidence = {
+      summary: extractions.length
+        ? `读取 ${extractions.length} 份材料，${readable.length} 份可用于分析${
+            ctx.missingFiles.length ? `，${ctx.missingFiles.length} 份缺失` : ''
+          }`
+        : '本次任务未提供待分析材料',
+      basis: extractions.map((e) =>
+        e.text
+          ? `${e.name || e.path}：${e.chars} 字符（${e.source === 'ws' ? '本地读取' : '内联文本兜底'}）`
+          : `${e.name || e.path}：未读取到内容`,
+      ),
+      confidence: readable.length ? (usedFallback ? 'medium' : 'high') : 'low',
+    };
     await this.emitEvent(ctx.task, {
       eventType: 'skill_invoked',
       actorType: 'agent',
@@ -836,6 +920,7 @@ export class TaskEngine {
         note: usedFallback
           ? '桌面端不在线或未提供可用本地工具，已使用 inlineTexts 兜底并标注 simulated'
           : undefined,
+        evidence: extractEvidence,
       },
     });
   }

@@ -192,6 +192,8 @@ export async function registerClientRoutes(app: FastifyInstance, ctx: AppContext
       await ctx.tasks.observe(request.user!, id, {
         verdict: body.verdict,
         correction: body.correction,
+        deliverableId: body.deliverableId,
+        stepRef: body.stepRef,
       }),
     );
   });

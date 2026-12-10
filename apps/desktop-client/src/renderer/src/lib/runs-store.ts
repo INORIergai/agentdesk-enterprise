@@ -8,7 +8,7 @@ import type {
 } from '@agentdesk/shared-types';
 import { createTask, decideApproval, getTask, observe, streamTask } from './backend';
 import { buildSopSteps, mergeStepEvent } from './sop';
-import type { StepState } from '../components/workbench-parts';
+import type { FeedbackVerdict, StepState } from '../components/workbench-parts';
 import type { WorkbenchConfig } from './workbench-store';
 
 export interface ResolvedDecision {
@@ -30,6 +30,8 @@ export interface RunState {
   prompt: string;
   startedAt: string;
   error?: string;
+  /** 按交付物 id 记录已提交的反馈，避免重复提交并即时回显 */
+  feedbacks: Record<string, FeedbackVerdict>;
 }
 
 export interface StartArgs {
@@ -67,7 +69,12 @@ interface RunsStore {
   load: (taskId: string) => Promise<void>;
   stop: (taskId: string) => void;
   decide: (taskId: string, decision: 'approved' | 'rejected', comment: string) => Promise<void>;
-  feedback: (taskId: string, verdict: 'accepted' | 'corrected' | 'rejected', correction?: string) => Promise<void>;
+  feedback: (
+    taskId: string,
+    verdict: 'accepted' | 'corrected' | 'rejected',
+    correction?: string,
+    meta?: { deliverableId?: string; stepRef?: string },
+  ) => Promise<void>;
   clearResolved: (taskId: string) => void;
   clearError: (taskId: string) => void;
 }
@@ -148,6 +155,7 @@ export const useRunsStore = create<RunsStore>((set, get) => {
             running: true,
             prompt,
             startedAt: new Date().toISOString(),
+            feedbacks: {},
           },
         },
       }));
@@ -164,6 +172,7 @@ export const useRunsStore = create<RunsStore>((set, get) => {
           skillRef: e.skillRef ?? '',
           title: payloadText(e) || e.skillRef || '',
           status: 'success' as const,
+          evidence: (e.payload as Record<string, unknown>).evidence as StepState['evidence'],
         }));
         set((s) => {
           const cur = s.runs[taskId];
@@ -181,6 +190,7 @@ export const useRunsStore = create<RunsStore>((set, get) => {
             prompt: cur?.prompt ?? '',
             startedAt: d.createdAt,
             error: cur?.error,
+            feedbacks: cur?.feedbacks ?? {},
           };
           return { runs: { ...s.runs, [taskId]: next } };
         });
@@ -212,9 +222,14 @@ export const useRunsStore = create<RunsStore>((set, get) => {
       }
     },
 
-    async feedback(taskId, verdict, correction) {
+    async feedback(taskId, verdict, correction, meta) {
       try {
-        await observe(taskId, verdict, correction);
+        await observe(taskId, verdict, correction, meta);
+        if (meta?.deliverableId) {
+          patch(taskId, (r) => ({
+            feedbacks: { ...r.feedbacks, [meta.deliverableId!]: verdict },
+          }));
+        }
       } catch (err) {
         patch(taskId, { error: (err as Error).message || '反馈提交失败' });
       }

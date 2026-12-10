@@ -49,4 +49,10 @@ export async function runAppendOnlyMigrations(pool: DbPool): Promise<void> {
       updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  // 反馈样本定位到具体交付物 / SOP 步骤（Issue #4）。旧数据保持 NULL。
+  await pool.query(`
+    ALTER TABLE eval_samples
+      ADD COLUMN IF NOT EXISTS deliverable_id TEXT,
+      ADD COLUMN IF NOT EXISTS step_skill VARCHAR(128)
+  `);
 }

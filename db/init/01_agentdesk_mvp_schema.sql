@@ -442,6 +442,9 @@ CREATE TABLE eval_samples (
     agent_output        JSONB NOT NULL,
     human_verdict       VARCHAR(16) NOT NULL CHECK (human_verdict IN ('accepted', 'corrected', 'rejected')),
     human_correction    JSONB,
+    -- 反馈可定位到具体交付物 / SOP 步骤（Issue #4）；为空表示整任务级反馈
+    deliverable_id      TEXT,
+    step_skill          VARCHAR(128),
     reviewer_id         UUID NOT NULL REFERENCES accounts(id),
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

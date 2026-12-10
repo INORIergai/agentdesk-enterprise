@@ -272,7 +272,7 @@ export const mockBackend = {
     }
     return t as TaskSummary;
   },
-  async observe(_taskId?: string, _verdict?: string): Promise<void> {
+  async observe(_taskId?: string, _verdict?: string, _correction?: string, _meta?: unknown): Promise<void> {
     /* no-op in mock */
   },
   async listApprovals(): Promise<ApprovalDto[]> {
@@ -303,11 +303,51 @@ export const mockBackend = {
       await sleep(420);
     };
     t.status = 'RUNNING';
+    const citations = (t.inputFiles ?? []).map((f, i) => ({
+      marker: `[${i + 1}]`,
+      file: f.name,
+      excerpt: (f.text ?? '').slice(0, 80) || '（本地文件，经授权目录读取）',
+    }));
     const steps = [
-      { skillRef: 'local-doc-extract@1.1.0', title: '读取本地课题材料' },
-      { skillRef: 'sfdx-duplicate-and-align@1.0.2', title: '历史查重与 DX 路线图匹配' },
-      { skillRef: 'sfdx-roi-sanity-check@1.0.0', title: 'ROI 合理性校验（确定性代码）' },
-      { skillRef: 'sfdx-review-report-gen@1.0.1', title: '生成结构化初审意见书' },
+      {
+        skillRef: 'local-doc-extract@1.1.0',
+        title: '读取本地课题材料',
+        evidence: {
+          summary: (t.inputFiles?.length ?? 0)
+            ? `读取 ${t.inputFiles!.length} 份材料，已提取正文用于分析`
+            : '本次任务未提供待分析材料',
+          basis: (t.inputFiles ?? []).map((f) => `${f.name}：${f.text?.length ?? 0} 字符`),
+          confidence: (t.inputFiles?.length ?? 0) ? ('high' as const) : ('low' as const),
+        },
+      },
+      {
+        skillRef: 'sfdx-duplicate-and-align@1.0.2',
+        title: '历史查重与 DX 路线图匹配',
+        evidence: {
+          summary: '检索到 2 条历史课题，最高相似度 86%',
+          basis: ['2024-IT-017 设备预测性维护平台（制造部 · 2024 · 86%）', 'DX 阶段：数据治理 → 试点线体'],
+          confidence: 'medium' as const,
+        },
+      },
+      {
+        skillRef: 'sfdx-roi-sanity-check@1.0.0',
+        title: 'ROI 合理性校验（确定性代码）',
+        evidence: {
+          summary: 'ROI 计算口径通过校验，可用于评审',
+          basis: ['投资额：¥120 万', '年收益：¥180 万', 'ROI：50%', '回收期：8 个月'],
+          confidence: 'high' as const,
+        },
+      },
+      {
+        skillRef: 'sfdx-review-report-gen@1.0.1',
+        title: '生成结构化初审意见书',
+        evidence: {
+          summary: '基于 1 份材料、2 条查重结果与 ROI 校验生成意见书',
+          basis: ['读取材料：1 份', '历史查重：2 条相似课题', 'ROI 校验：通过'],
+          confidence: 'medium' as const,
+          citations,
+        },
+      },
     ];
     for (const s of steps) {
       await emit({ type: 'step', skillRef: s.skillRef, title: s.title, status: 'running' });
@@ -319,6 +359,7 @@ export const mockBackend = {
         durationMs: 320 + Math.floor(Math.random() * 900),
         costCny: 0.02,
         detail: s.skillRef.startsWith('sfdx-roi') ? 'ROI 80%，静态回收期 6.7 个月，处于合理区间' : undefined,
+        evidence: s.evidence,
       });
     }
     const deliverable: Deliverable = {
@@ -326,11 +367,8 @@ export const mockBackend = {
       kind: 'markdown',
       title: 'SF/DX 课题初审意见书',
       content: REVIEW_MD,
-      citations: (t.inputFiles ?? []).map((f, i) => ({
-        marker: `[${i + 1}]`,
-        file: f.name,
-        excerpt: (f.text ?? '').slice(0, 80) || '（本地文件，经授权目录读取）',
-      })),
+      citations,
+      stepRef: 'sfdx-review-report-gen@1.0.1',
     };
     t.deliverables = [deliverable];
     await emit({ type: 'deliverable', deliverable });

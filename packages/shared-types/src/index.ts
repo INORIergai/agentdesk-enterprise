@@ -243,12 +243,23 @@ export interface Citation {
   file: string;
   excerpt: string;
 }
+/** 单步判断依据：给用户「可查证」的摘要，而不是逐 token 思考流。 */
+export interface Evidence {
+  /** 一句话结论：这一步判断了什么 */
+  summary: string;
+  /** 依据列表：命中的规则 / 检索来源 / 计算口径 */
+  basis: string[];
+  confidence?: 'high' | 'medium' | 'low';
+  citations?: Citation[];
+}
 export interface Deliverable {
   id: string;
   kind: 'markdown' | 'table' | 'checklist';
   title: string;
   content: string;
   citations?: Citation[];
+  /** 产出该交付物的 SOP 步骤（skillRef），用于时间线内联定位 */
+  stepRef?: string;
 }
 export interface ApprovalDto {
   id: string;
@@ -299,6 +310,7 @@ export type StreamEvent =
       durationMs?: number;
       costCny?: number;
       detail?: string;
+      evidence?: Evidence;
     }
   | { type: 'token'; seqNo: number; text: string }
   | { type: 'approval'; seqNo: number; approval: ApprovalDto }

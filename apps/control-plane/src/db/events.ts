@@ -1,5 +1,6 @@
 import type {
   Deliverable,
+  Evidence,
   SessionEventDto,
   SessionEventType,
   StreamEvent,
@@ -111,6 +112,7 @@ export function toStreamEvent(row: SessionEventRow): StreamEvent {
         durationMs: typeof p.durationMs === 'number' ? p.durationMs : undefined,
         costCny: Number(row.cost_cny) || undefined,
         detail: typeof p.detail === 'string' ? p.detail : undefined,
+        evidence: (p.evidence as Evidence | undefined) ?? undefined,
       };
     }
     case 'tool_called':

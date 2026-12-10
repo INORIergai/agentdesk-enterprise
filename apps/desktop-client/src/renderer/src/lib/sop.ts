@@ -33,6 +33,7 @@ export function mergeStepEvent(
     durationMs: ev.durationMs,
     costCny: ev.costCny,
     detail: ev.detail,
+    ...(ev.evidence ? { evidence: ev.evidence } : {}),
   };
   if (idx >= 0) {
     const copy = [...steps];

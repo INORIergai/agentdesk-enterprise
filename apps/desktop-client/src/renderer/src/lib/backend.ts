@@ -124,11 +124,12 @@ export async function observe(
   taskId: string,
   verdict: 'accepted' | 'corrected' | 'rejected',
   correction?: string,
+  meta?: { deliverableId?: string; stepRef?: string },
 ): Promise<void> {
   if (isMock()) return mockBackend.observe(taskId, verdict);
   await http(`/api/tasks/${taskId}/observe`, {
     method: 'POST',
-    body: JSON.stringify({ verdict, correction }),
+    body: JSON.stringify({ verdict, correction, ...meta }),
   });
 }
 

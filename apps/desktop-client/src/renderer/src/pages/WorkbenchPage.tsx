@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { Deliverable } from '@agentdesk/shared-types';
 import {
@@ -28,6 +28,7 @@ import { Button, Pill, Spinner, cn, fmtDate } from '../components/ui';
 import {
   ApprovalCard,
   ArtifactPanel,
+  InlineDeliverable,
   ObserveBar,
   StepCard,
 } from '../components/workbench-parts';
@@ -52,7 +53,7 @@ import {
 } from '../lib/workbench-store';
 import { useRun, useRunsStore } from '../lib/runs-store';
 import { buildSopSteps } from '../lib/sop';
-import { statusLabel, statusTone } from '../lib/task-status';
+import { isTerminalStatus, statusLabel, statusTone } from '../lib/task-status';
 
 interface AttachedFile {
   name: string;
@@ -282,9 +283,10 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
   const resolved = run?.resolved ?? null;
   const running = run?.running ?? false;
   const status = run?.status ?? '';
-  const total = manifest?.process?.length ?? steps.length;
+  // 实际事件可能多于 manifest 预览（历史会话/兜底步骤），取两者最大值，避免出现 4/2 或 >100%。
+  const total = Math.max(manifest?.process?.length ?? 0, steps.length);
   const done = steps.filter((s) => s.status === 'success').length;
-  const progress = total ? Math.round((done / total) * 100) : 0;
+  const progress = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
   const cost = steps.reduce((sum, s) => sum + (s.costCny ?? 0), 0);
   const budget = workbench.config.budgetCny;
   const maxLoops = workbench.config.maxLoops;
@@ -365,6 +367,32 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
           </div>
         </div>
 
+        {employeesQ.isError || (employeesQ.isSuccess && employees.length === 0) ? (
+          <div className="conn-banner" role="alert">
+            <ShieldAlert size={15} className="shrink-0" />
+            <div className="min-w-0 flex-1">
+              <b>未能加载 AI 员工列表</b>
+              <span>
+                {employeesQ.isError
+                  ? (employeesQ.error as Error)?.message || '请求失败'
+                  : '控制面返回 0 个 AI 员工；请确认员工已在管理端上架，并检查当前账号可见范围。'}
+              </span>
+              <span className="conn-banner-hint">
+                检查登录页的控制面地址与网络后重试；仍失败请查看主进程日志中的 [api] 记录。
+              </span>
+            </div>
+            <Button
+              className="btn-sm"
+              onClick={() => {
+                void employeesQ.refetch();
+                void skillsQ.refetch();
+              }}
+            >
+              重试
+            </Button>
+          </div>
+        ) : null}
+
         <Board focused={focused}>
           {/* 1. 会话时间线 */}
           <Block
@@ -420,9 +448,50 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
                     </span>
                   </div>
                   <div className="timeline">
-                    {steps.map((s) => (
-                      <StepCard key={s.key} step={s} />
-                    ))}
+                    {steps.map((s) => {
+                      const inline = deliverables.filter((d) => d.stepRef === s.skillRef);
+                      return (
+                        <Fragment key={s.key}>
+                          <StepCard step={s} />
+                          {inline.map((d) => (
+                            <InlineDeliverable
+                              key={d.id}
+                              deliverable={d}
+                              feedback={run.feedbacks[d.id]}
+                              disabled={running || !isTerminalStatus(status)}
+                              onFeedback={(v, c) =>
+                                activeSessionId &&
+                                void useRunsStore
+                                  .getState()
+                                  .feedback(activeSessionId, v, c, {
+                                    deliverableId: d.id,
+                                    stepRef: d.stepRef,
+                                  })
+                              }
+                            />
+                          ))}
+                        </Fragment>
+                      );
+                    })}
+                    {deliverables
+                      .filter((d) => !steps.some((s) => s.skillRef === d.stepRef))
+                      .map((d) => (
+                        <InlineDeliverable
+                          key={d.id}
+                          deliverable={d}
+                          feedback={run.feedbacks[d.id]}
+                          disabled={running || !isTerminalStatus(status)}
+                          onFeedback={(v, c) =>
+                            activeSessionId &&
+                            void useRunsStore
+                              .getState()
+                              .feedback(activeSessionId, v, c, {
+                                deliverableId: d.id,
+                                stepRef: d.stepRef,
+                              })
+                          }
+                        />
+                      ))}
                   </div>
                 </>
               ) : null}

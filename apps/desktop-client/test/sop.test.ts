@@ -53,6 +53,35 @@ describe('SOP preview & SSE merge', () => {
     expect(next[0]!.skillRef).toBe('doc-extract@1');
   });
 
+  it('carries evidence and keeps it when a later event omits it', () => {
+    const steps = buildSopSteps(manifest);
+    const withEvidence = mergeStepEvent(steps, {
+      type: 'step',
+      seqNo: 3,
+      skillRef: 'roi@1',
+      title: 'ROI 合理性校验',
+      status: 'success',
+      evidence: {
+        summary: 'ROI 校验通过',
+        basis: ['投资额 120 万', '年收益 180 万'],
+        confidence: 'high',
+      },
+    });
+    expect(withEvidence[1]!.evidence?.summary).toBe('ROI 校验通过');
+    expect(withEvidence[1]!.evidence?.basis).toHaveLength(2);
+
+    const updated = mergeStepEvent(withEvidence, {
+      type: 'step',
+      seqNo: 4,
+      skillRef: 'roi@1',
+      title: 'ROI 合理性校验',
+      status: 'success',
+      durationMs: 800,
+    });
+    expect(updated[1]!.evidence?.summary).toBe('ROI 校验通过');
+    expect(updated[1]!.durationMs).toBe(800);
+  });
+
   it('appends an unknown step event', () => {
     const steps = buildSopSteps(manifest);
     const next = mergeStepEvent(steps, {

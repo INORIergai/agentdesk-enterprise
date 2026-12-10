@@ -13,6 +13,7 @@ import { checkRoi } from '../src/lib/roi.js';
 import { redactBreadcrumbs, redactText } from '../src/lib/redact.js';
 import { mandateIsActive, signMandate, verifyMandateSignature } from '../src/lib/mandate.js';
 import { PolicyService } from '../src/services/policyService.js';
+import { toStreamEvent, type SessionEventRow } from '../src/db/events.js';
 import type { DbPool } from '../src/db/pool.js';
 import type { MandateScope } from '@agentdesk/shared-types';
 
@@ -259,5 +260,40 @@ describe('有效策略与模型网关单一事实源', () => {
     });
     const brokenEffective = await brokenService.getEffective(null);
     expect(brokenEffective.policy['llm.gatewayUrl']).toBe('http://litellm.agentdesk.internal/v1');
+  });
+});
+
+describe('SSE 判断依据透传（Issue #4）', () => {
+  it('把 skill_invoked.payload.evidence 映射到 step 事件', () => {
+    const ev = toStreamEvent({
+      id: 'e1',
+      task_id: 't1',
+      seq_no: 7,
+      event_type: 'skill_invoked',
+      actor_type: 'agent',
+      actor_id: null,
+      ai_employee_version: '1.0.0',
+      skill_ref: 'sfdx-roi-sanity-check@1.0.0',
+      payload: {
+        title: 'ROI 合理性校验',
+        status: 'success',
+        evidence: {
+          summary: 'ROI 校验通过',
+          basis: ['投资额 120 万', '年收益 180 万'],
+          confidence: 'high',
+        },
+      },
+      model_name: null,
+      prompt_tokens: 0,
+      completion_tokens: 10,
+      cost_cny: 0.02,
+      created_at: new Date('2026-12-10T00:00:00Z'),
+    } as SessionEventRow);
+    expect(ev.type).toBe('step');
+    if (ev.type === 'step') {
+      expect(ev.evidence?.summary).toBe('ROI 校验通过');
+      expect(ev.evidence?.basis).toHaveLength(2);
+      expect(ev.evidence?.confidence).toBe('high');
+    }
   });
 });
