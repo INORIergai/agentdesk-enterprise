@@ -28,10 +28,10 @@ export interface AgentPalette {
 
 /** 与 index.css 中 :root[data-agent] 的 RGB 三元组保持一致（必须落在 html 上，渐变令牌才会随主题重算）。 */
 const PALETTES: Record<AgentFamily, AgentPalette> = {
-  sfdx: { accent: '#2563eb', accent2: '#38bdf8', accent3: '#8b5cf6', soft: '#e8eefd' },
-  code: { accent: '#0ea5e9', accent2: '#2dd4bf', accent3: '#a78bfa', soft: '#e0f2fe' },
-  office: { accent: '#d97706', accent2: '#f59e0b', accent3: '#fb7185', soft: '#fdf3e0' },
-  research: { accent: '#10b981', accent2: '#34d399', accent3: '#84cc16', soft: '#e3f4ec' },
+  sfdx: { accent: '#2f6bfa', accent2: '#60a5fa', accent3: '#7c83ff', soft: '#e8f0ff' },
+  code: { accent: '#2563eb', accent2: '#38bdf8', accent3: '#818cf8', soft: '#e4efff' },
+  office: { accent: '#3b6fe0', accent2: '#7dd3fc', accent3: '#8b5cf6', soft: '#e8f2ff' },
+  research: { accent: '#0ea5e9', accent2: '#22d3ee', accent3: '#6366f1', soft: '#e3f6ff' },
 };
 
 export function familyFor(key: string | null | undefined): AgentFamily {

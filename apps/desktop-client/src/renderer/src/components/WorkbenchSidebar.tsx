@@ -26,6 +26,9 @@ export function WorkbenchSidebar({
   state,
   activeSessionId,
   tasks,
+  width,
+  brand,
+  brandSub,
   onSelectWorkbench,
   onNewWorkbench,
   onDeleteWorkbench,
@@ -39,6 +42,10 @@ export function WorkbenchSidebar({
   state: WorkbenchState;
   activeSessionId: string | null;
   tasks: TaskSummary[];
+  /** 可拖拽宽度（由页面持有并持久化） */
+  width?: number;
+  brand?: string;
+  brandSub?: string;
   onSelectWorkbench: (id: string) => void;
   onNewWorkbench: () => void;
   onDeleteWorkbench: (id: string) => void;
@@ -73,10 +80,39 @@ export function WorkbenchSidebar({
   const keyword = query.trim().toLowerCase();
 
   return (
-    <aside className="wk-side" aria-label="工作台与会话">
+    <aside
+      className="wk-side"
+      aria-label="工作台与会话"
+      style={width ? { width, flexBasis: width } : undefined}
+    >
+      {brand ? (
+        <div className="wk-brand">
+          <span className="wk-brand-mark" aria-hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path d="M4 15c2.2-6.8 5.1-10 9.2-9.4 4 .6 6.2 3.8 6.8 8.4-2.4-2.2-4.5-3.1-6.5-2.7 2.9.9 4.6 2.5 5.4 4.9-4.4-1.6-8.6-1.9-12.4-.7" stroke="url(#bjg)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              <defs>
+                <linearGradient id="bjg" x1="4" y1="6" x2="21" y2="18" gradientUnits="userSpaceOnUse">
+                  <stop stopColor="#2f6bfa" />
+                  <stop offset=".55" stopColor="#38bdf8" />
+                  <stop offset="1" stopColor="#7c83ff" />
+                </linearGradient>
+              </defs>
+            </svg>
+          </span>
+          <div className="min-w-0">
+            <div className="wk-brand-name">{brand}</div>
+            {brandSub ? <div className="wk-brand-sub truncate">{brandSub}</div> : null}
+          </div>
+        </div>
+      ) : null}
+
+      <button type="button" className="wk-newtask" onClick={onNewSession}>
+        <Plus size={15} /> 新建任务
+      </button>
+
       <div className="wk-side-head">
         <div>
-          <div className="wk-side-kicker">WORKBENCHES</div>
+          <div className="wk-side-kicker">PROJECTS</div>
           <h2 className="wk-side-title">工作台</h2>
         </div>
         <button type="button" className="icon-btn" onClick={onNewWorkbench} title="新建工作台" aria-label="新建工作台">
@@ -146,10 +182,6 @@ export function WorkbenchSidebar({
 
               {active ? (
                 <div className="wk-sessions">
-                  <button type="button" className="wk-new-session" onClick={onNewSession}>
-                    <Plus size={14} /> 新会话
-                  </button>
-
                   {sessions.length > 0 ? (
                     <label className="wk-sess-search">
                       <Search size={12} aria-hidden />

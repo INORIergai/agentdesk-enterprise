@@ -2,45 +2,40 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { Deliverable } from '@agentdesk/shared-types';
 import {
-  Coins,
+  ArrowUp,
+  ChevronRight,
   Command as CommandIcon,
-  MessagesSquare,
-  Package,
+  FileText,
+  Layers,
   Paperclip,
   Pencil,
-  PenLine,
   Plus,
   Repeat,
   RotateCcw,
-  ScanLine,
   Settings2,
   ShieldAlert,
-  Square,
   Sparkles,
-  Play,
+  Square,
 } from 'lucide-react';
 import {
   getEmployee,
   listApprovals,
+  listConnectors,
   listEmployees,
   listSkills,
   listTasks,
 } from '../lib/backend';
-import { Button, Pill, Spinner, cn, fmtDate } from '../components/ui';
-import {
-  ApprovalCard,
-  ArtifactPanel,
-  InlineDeliverable,
-  ObserveBar,
-  StepCard,
-} from '../components/workbench-parts';
-import { Board, Block } from '../components/Blackboard';
+import { Button, Pill, Spinner, cn } from '../components/ui';
+import { ApprovalCard, StepCard, type FeedbackVerdict } from '../components/workbench-parts';
 import { WorkbenchSidebar } from '../components/WorkbenchSidebar';
-import { WorkbenchConfig } from '../components/WorkbenchConfig';
+import { ComposerPlus } from '../components/ComposerPlus';
+import { RightPanel, type RightTab } from '../components/RightPanel';
 import { CommandPalette, type Command } from '../components/CommandPalette';
 import { BluejayMark } from '../components/BluejayMark';
 import { Markdown } from '../components/Markdown';
+import { Splitter } from '../components/Splitter';
 import { applyAgentTheme } from '../lib/agent-theme';
+import { clampWidth, loadLayout, saveLayout, type PanelLayout } from '../lib/panel-layout';
 import {
   addSession,
   addWorkbench,
@@ -68,36 +63,37 @@ interface AttachedFile {
   text?: string;
 }
 
-type InspectorTab = 'overview' | 'sop' | 'audit';
-
-const STEP_LABEL: Record<string, string> = {
-  pending: '待执行',
-  running: '执行中',
-  success: '完成',
-  blocked: '已拦截',
-  failed: '失败',
-};
+const SUGGESTIONS = [
+  '把本周周会纪要整理成一页行动项清单。',
+  '初审这份课题材料，给出是否进入立项评审会的结论。',
+  '把这份合同与标准模板逐条比对，标出偏离条款。',
+];
 
 export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
   const employeesQ = useQuery({ queryKey: ['employees'], queryFn: () => listEmployees() });
   const skillsQ = useQuery({ queryKey: ['skills'], queryFn: listSkills });
+  const connectorsQ = useQuery({ queryKey: ['connectors'], queryFn: listConnectors });
   const tasksQ = useQuery({ queryKey: ['tasks'], queryFn: listTasks, refetchInterval: 5000 });
   const approvalsQ = useQuery({ queryKey: ['approvals'], queryFn: () => listApprovals(), refetchInterval: 5000 });
 
   const [wbState, setWbState] = useState<WorkbenchState>(() => loadState());
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const [focused, setFocused] = useState<string | null>(null);
+  const [layout, setLayout] = useState<PanelLayout>(() => loadLayout());
+  const [rightOpen, setRightOpen] = useState(false);
+  const [rightTab, setRightTab] = useState<RightTab>('timeline');
   const [draft, setDraft] = useState('');
   const [files, setFiles] = useState<AttachedFile[]>([]);
   const [toast, setToast] = useState('');
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('overview');
+  const [plusOpen, setPlusOpen] = useState(false);
   const [editingTurn, setEditingTurn] = useState(false);
 
   const fileInput = useRef<HTMLInputElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const employees = employeesQ.data ?? [];
   const skills = skillsQ.data ?? [];
+  const connectors = connectorsQ.data ?? [];
   const tasks = tasksQ.data ?? [];
   const workbench = findWorkbench(wbState, wbState.activeWorkbenchId) ?? wbState.workbenches[0]!;
   const run = useRun(activeSessionId);
@@ -120,6 +116,10 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
   useEffect(() => {
     saveState(wbState);
   }, [wbState]);
+
+  useEffect(() => {
+    saveLayout(layout);
+  }, [layout]);
 
   // 升级兼容：把既有任务挂到当前工作台，避免历史会话消失。
   useEffect(() => {
@@ -161,14 +161,32 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
     if (!useRunsStore.getState().runs[activeSessionId]) void useRunsStore.getState().load(activeSessionId);
   }, [activeSessionId]);
 
+  // 新交付物出现时自动展开右侧栏，省掉“去哪里看结果”的一步。
+  const deliverableCount = run?.deliverables.length ?? 0;
+  useEffect(() => {
+    if (!deliverableCount) return;
+    const latest = run?.deliverables[deliverableCount - 1];
+    if (!latest) return;
+    setRightOpen(true);
+    setRightTab((cur) => (cur.startsWith('d:') ? cur : `d:${latest.id}`));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deliverableCount, run?.deliverables[deliverableCount - 1]?.id]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+  }, [run?.messages.length, run?.status, run?.approval?.id]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen((v) => !v);
       } else if (e.key === 'Escape') {
-        setFocused(null);
         setPaletteOpen(false);
+        setPlusOpen(false);
+        setRightOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -183,7 +201,6 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
   function selectWorkbench(id: string) {
     setWbState((prev) => setActiveWorkbench(prev, id));
     setActiveSessionId(null);
-    setFocused(null);
     setEditingTurn(false);
   }
 
@@ -192,7 +209,8 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
     const wb = makeWorkbench(name);
     setWbState((prev) => addWorkbench(prev, wb));
     setActiveSessionId(null);
-    setFocused('config');
+    setRightTab('config');
+    setRightOpen(true);
   }
 
   function deleteWorkbench(id: string) {
@@ -213,6 +231,7 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
     setDraft('');
     setFiles([]);
     setEditingTurn(false);
+    setRightOpen(false);
   }
 
   function renameSessionTitle(taskId: string, name: string) {
@@ -237,6 +256,21 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
 
   function updateCfg(patch: Parameters<typeof updateConfig>[2]) {
     setWbState((prev) => updateConfig(prev, workbench.id, patch));
+  }
+
+  function pickEmployee(key: string) {
+    const e = employees.find((x) => x.employeeKey === key);
+    updateCfg({ employeeKeys: [key, ...workbench.config.employeeKeys.filter((k) => k !== key)] });
+    showToast(e ? `已加载 AI 员工：${e.name}` : '已切换 AI 员工');
+  }
+
+  function toggleSkill(key: string) {
+    const on = workbench.config.skillKeys.includes(key);
+    updateCfg({
+      skillKeys: on
+        ? workbench.config.skillKeys.filter((k) => k !== key)
+        : [...workbench.config.skillKeys, key],
+    });
   }
 
   async function send() {
@@ -276,8 +310,8 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
       return;
     }
     if (!effectiveKey) {
-      showToast('请先在「工作台设定」中绑定 AI 员工');
-      setFocused('config');
+      showToast('请先在输入框的 + 号里选择 AI 员工');
+      setPlusOpen(true);
       return;
     }
     const captured = files;
@@ -294,6 +328,7 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
       if (id) {
         setWbState((prev) => addSession(prev, workbench.id, id));
         setActiveSessionId(id);
+        setRightTab('timeline');
       }
     } catch (err) {
       setDraft(text);
@@ -306,7 +341,6 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
     setDraft(content);
     setFiles(inputFiles ?? []);
     setEditingTurn(true);
-    setFocused('composer');
   }
 
   async function regenerate() {
@@ -318,24 +352,9 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
     }
   }
 
-  function renderDeliverable(d: Deliverable) {
-    return (
-      <InlineDeliverable
-        key={d.id}
-        deliverable={d}
-        feedback={run?.feedbacks[d.id]}
-        disabled={running || !isTerminalStatus(status)}
-        onFeedback={(v, c) =>
-          activeSessionId &&
-          void useRunsStore
-            .getState()
-            .feedback(activeSessionId, v, c, {
-              deliverableId: d.id,
-              stepRef: d.stepRef,
-            })
-        }
-      />
-    );
+  function openDeliverable(d: Deliverable) {
+    setRightTab(`d:${d.id}`);
+    setRightOpen(true);
   }
 
   async function onPickFiles(e: React.ChangeEvent<HTMLInputElement>) {
@@ -381,31 +400,26 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
   const messages = run?.messages ?? [];
   const hasConversation = messages.length > 0;
   const canContinue = Boolean(activeSessionId && run && isTerminalStatus(status) && !running && !approval);
-  const latestTurn = run?.turn ?? 1;
-  const latestTurnSteps = steps.filter((s) => (s.turn ?? 1) === latestTurn);
-  const sopSteps = latestTurnSteps.length ? latestTurnSteps : steps;
-  // 实际事件可能多于 manifest 预览（历史会话/兜底步骤），取两者最大值，避免出现 4/2 或 >100%。
   const total = Math.max(manifest?.process?.length ?? 0, steps.length);
   const done = steps.filter((s) => s.status === 'success').length;
   const progress = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
-  const cost = steps.reduce((sum, s) => sum + (s.costCny ?? 0), 0);
-  const budget = workbench.config.budgetCny;
-  const maxLoops = workbench.config.maxLoops;
   const pendingCount = (approvalsQ.data ?? []).length;
+  const meta = activeSessionId ? wbState.sessionMeta?.[activeSessionId] : undefined;
+  const sessionTitleText = activeSessionId
+    ? sessionTitle(meta, run?.employeeKey ? (effectiveEmployee?.name ?? '会话') : '会话')
+    : '新会话';
 
   const commands: Command[] = useMemo(() => {
-    const focusCmds: Command[] = [
-      { id: 'focus-timeline', label: '聚焦：会话时间线', icon: MessagesSquare, keywords: 'timeline 执行', run: () => setFocused('timeline') },
-      { id: 'focus-artifacts', label: '聚焦：交付物', icon: Package, run: () => setFocused('artifacts') },
-      { id: 'focus-inspector', label: '聚焦：检视台', icon: ScanLine, keywords: 'audit sop', run: () => setFocused('inspector') },
-      { id: 'focus-composer', label: '聚焦：任务输入', icon: PenLine, run: () => setFocused('composer') },
-      { id: 'focus-config', label: '聚焦：工作台设定', icon: Settings2, keywords: 'agent.md skills', run: () => setFocused('config') },
+    const viewCmds: Command[] = [
+      { id: 'open-timeline', label: '打开：会话时间线', icon: Layers, keywords: 'timeline 执行', run: () => { setRightOpen(true); setRightTab('timeline'); } },
+      { id: 'open-audit', label: '打开：留痕', icon: FileText, keywords: 'audit 审计', run: () => { setRightOpen(true); setRightTab('audit'); } },
+      { id: 'open-config', label: '打开：工作台设定', icon: Settings2, keywords: 'agent.md skills 预算', run: () => { setRightOpen(true); setRightTab('config'); } },
     ];
     const wbCmds: Command[] = wbState.workbenches.map((w) => ({
       id: `wb-${w.id}`,
       label: `切换工作台：${w.name}`,
       hint: w.id === workbench.id ? '当前' : `${w.sessionIds.length} 会话`,
-      keywords: 'workbench 工作台',
+      keywords: 'workbench 工作台 项目',
       run: () => selectWorkbench(w.id),
     }));
     const sessionCmds: Command[] = wbState.workbenches.flatMap((w) =>
@@ -418,12 +432,11 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
             id: `sess-${taskId}`,
             label: `会话：${sessionTitle(wbState.sessionMeta?.[taskId], task.employeeName)}`,
             hint: w.name,
-            icon: MessagesSquare,
+            icon: Sparkles,
             keywords: `session 会话 ${task.employeeName} ${task.status}`,
             run: () => {
               setWbState((prev) => setActiveWorkbench(prev, w.id));
               setActiveSessionId(taskId);
-              setFocused(null);
             },
           } satisfies Command,
         ];
@@ -434,64 +447,95 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
       { id: 'new-wb', label: '新建工作台', icon: Sparkles, run: newWorkbench },
       ...wbCmds,
       ...sessionCmds,
-      ...focusCmds,
+      ...viewCmds,
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wbState, workbench.id, workbench.name, tasks]);
 
   return (
-    <div className={cn('wk', focused && 'focusing')}>
+    <div className="wk">
       <WorkbenchSidebar
         state={wbState}
         activeSessionId={activeSessionId}
         tasks={tasks}
+        width={layout.railW}
+        brand="Bluejay"
+        brandSub="企业工作 Agent"
         onSelectWorkbench={selectWorkbench}
         onNewWorkbench={newWorkbench}
         onDeleteWorkbench={deleteWorkbench}
         onNewSession={newSession}
         onSelectSession={(id) => {
           setActiveSessionId(id);
-          setFocused(null);
         }}
-        onOpenConfig={() => setFocused('config')}
+        onOpenConfig={() => {
+          setRightTab('config');
+          setRightOpen(true);
+        }}
         onRenameSession={renameSessionTitle}
         onTogglePinSession={pinSession}
         onDeleteSession={deleteSession}
       />
+      <Splitter
+        side="left"
+        label="调整左侧栏宽度"
+        onResize={(_side, dx) =>
+          setLayout((l) => ({ ...l, railW: clampWidth('left', l.railW + dx) }))
+        }
+      />
 
-      <main className="wk-main">
-        <div className="wk-topbar">
-          <div className="wk-top-id" style={{ background: 'var(--grad-accent)' }}>
-            {workbench.emoji}
-          </div>
-          <div className="wk-top-meta">
-            <div className="wk-top-line">
-              <h1 className="truncate">{workbench.name}</h1>
-              {status ? <Pill tone={statusTone(status)}>{statusLabel(status)}</Pill> : null}
-              {pendingCount ? (
-                <span className="wk-badge" title="待审批">
-                  <ShieldAlert size={11} /> {pendingCount}
-                </span>
-              ) : null}
+      <main className="chat-main">
+        <header className="chat-top">
+          <div className="chat-top-id">
+            <span className="chat-top-avatar" style={{ background: 'var(--grad-accent)' }}>
+              {effectiveEmployee?.name.slice(0, 1) ?? workbench.emoji}
+            </span>
+            <div className="chat-top-meta">
+              <div className="chat-top-line">
+                <h1 className="truncate">{sessionTitleText}</h1>
+                {status ? <Pill tone={statusTone(status)}>{statusLabel(status)}</Pill> : null}
+                {pendingCount ? (
+                  <span className="wk-badge" title="待审批">
+                    <ShieldAlert size={11} /> {pendingCount}
+                  </span>
+                ) : null}
+              </div>
+              <p className="chat-top-sub truncate">
+                {effectiveEmployee ? effectiveEmployee.name : '未选择 AI 员工'}
+                <span className="chat-top-dot">·</span>
+                {workbench.name}
+                {workbench.config.skillKeys.length
+                  ? ` · ${workbench.config.skillKeys.length} Skills`
+                  : ''}
+              </p>
             </div>
-            <p className="wk-top-sub truncate">
-              {effectiveEmployee ? `${effectiveEmployee.name} · ${effectiveEmployee.departmentName}` : '未绑定员工'}
-              {workbench.config.agentMd ? ' · 已配置 agent.md' : ''}
-              {workbench.config.skillKeys.length ? ` · ${workbench.config.skillKeys.length} Skills` : ''}
-            </p>
           </div>
-          <div className="wk-top-tools">
+          <div className="chat-top-tools">
+            {activeSessionId ? (
+              <button
+                type="button"
+                className={cn('tl-capsule', running && 'is-live')}
+                onClick={() => {
+                  setRightTab('timeline');
+                  setRightOpen((v) => (rightTab === 'timeline' ? !v : true));
+                }}
+                title="展开会话时间线"
+              >
+                <span className="tl-capsule-dot" />
+                <span className="tl-capsule-txt">
+                  {done}/{total || 0} 步
+                </span>
+                <ChevronRight size={12} />
+              </button>
+            ) : null}
             <Button className="btn-sm" onClick={newSession} title="新会话">
               <Plus size={13} /> 新会话
-            </Button>
-            <Button className="btn-sm" onClick={() => setFocused('config')} title="工作台设定">
-              <Settings2 size={13} /> 设定
             </Button>
             <Button className="btn-sm" onClick={() => setPaletteOpen(true)} title="命令面板 Ctrl/⌘ K">
               <CommandIcon size={13} /> <span className="kbd-inline">K</span>
             </Button>
           </div>
-        </div>
+        </header>
 
         {employeesQ.isError || (employeesQ.isSuccess && employees.length === 0) ? (
           <div className="conn-banner" role="alert">
@@ -502,9 +546,6 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
                 {employeesQ.isError
                   ? (employeesQ.error as Error)?.message || '请求失败'
                   : '控制面返回 0 个 AI 员工；请确认员工已在管理端上架，并检查当前账号可见范围。'}
-              </span>
-              <span className="conn-banner-hint">
-                检查登录页的控制面地址与网络后重试；仍失败请查看主进程日志中的 [api] 记录。
               </span>
             </div>
             <Button
@@ -519,169 +560,142 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
           </div>
         ) : null}
 
-        <Board focused={focused}>
-          {/* 1. 会话时间线 */}
-          <Block
-            id="timeline"
-            title="会话时间线"
-            icon={MessagesSquare}
-            area="timeline"
-            focused={focused}
-            onFocusChange={setFocused}
-            meta={
-              <span className="blk-meta-pill">
-                {done}/{total || 0} 步
-                {running ? <span className="live-dot" /> : null}
-              </span>
-            }
-          >
-            <div className="tl-scroll">
-              {activeSessionId && !run ? <Spinner /> : null}
-              {!activeSessionId && !previewSteps.length ? (
-                <div className="board-empty">
-                  <BluejayMark size={48} withBadge={false} className="opacity-20" />
-                  <h2>开始本工作台的一次会话</h2>
-                  <p>
-                    {effectiveEmployee
-                      ? `由「${effectiveEmployee.name}」按 ${manifest?.process?.length ?? 0} 步 SOP 执行；高风险动作会停下等你审批。`
-                      : '请先在「工作台设定」中绑定 AI 员工。'}
-                  </p>
-                </div>
-              ) : null}
+        <div className="chat-scroll" ref={scrollRef}>
+          {activeSessionId && !run ? <Spinner /> : null}
 
-              {!activeSessionId && previewSteps.length ? (
-                <>
-                  <div className="tl-head">
-                    <h2>待执行 SOP</h2>
-                    <span className="cnt">
-                      来自 manifest · {previewSteps.length} 步
-                    </span>
-                  </div>
-                  <div className="timeline">
-                    {previewSteps.map((s) => (
-                      <StepCard key={s.key} step={s} />
-                    ))}
-                  </div>
-                </>
-              ) : null}
+          {!activeSessionId ? (
+            <div className="chat-hero">
+              <div className="chat-hero-mark">
+                <BluejayMark size={54} withBadge={false} />
+              </div>
+              <h2 className="chat-hero-title">
+                Bluejay，<span>我帮你</span>
+              </h2>
+              <p className="chat-hero-sub">
+                {effectiveEmployee
+                  ? `当前专家：${effectiveEmployee.name}。说出你的需求，我会按 ${manifest?.process?.length ?? 0} 步 SOP 执行，高风险动作会先征求你的同意。`
+                  : '在下面的输入框点击 + 号，搜索并加载一位 AI 员工，然后说出你的需求。'}
+              </p>
+              <div className="chat-sugs">
+                {SUGGESTIONS.map((s) => (
+                  <button key={s} type="button" className="chat-sug" onClick={() => setDraft(s)}>
+                    {s}
+                    <ChevronRight size={12} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
-              {run && hasConversation ? (
-                <>
-                  <div className="tl-head">
-                    <h2>会话</h2>
-                    <span className="cnt">
-                      {messages.filter((m) => m.role === 'user').length} 轮 · {done} / {total || 0} 步
-                    </span>
-                  </div>
-                  <div className="chat-thread">
-                    {messages.map((m) => {
-                      const isUser = m.role === 'user';
-                      const turnSteps = steps.filter((s) => (s.turn ?? 1) === m.turnNo);
-                      const turnDeliverables = deliverables.filter(
-                        (d) => (d.turn ?? 1) === m.turnNo,
-                      );
-                      const lastUserMessage = [...messages].reverse().find((x) => x.role === 'user');
-                      const lastAssistantMessage = [...messages]
-                        .reverse()
-                        .find((x) => x.role === 'assistant');
-                      const showEdit = isUser && m.id === lastUserMessage?.id && canContinue;
-                      const showRegenerate =
-                        !isUser && m.id === lastAssistantMessage?.id && canContinue;
-                      return (
-                        <div
-                          key={m.id}
-                          className={cn('chat-turn', isUser ? 'is-user' : 'is-assistant')}
-                        >
-                          <div className="chat-bubble">
-                            {isUser ? (
-                              <p className="chat-text">{m.content}</p>
-                            ) : (
-                              <Markdown text={m.content} />
-                            )}
-                            {m.inputFiles?.length ? (
-                              <div className="chat-files">
-                                {m.inputFiles.map((f) => (
-                                  <span key={`${m.id}-${f.path}`} className="chat-file">
-                                    <Paperclip size={10} /> {f.name}
-                                  </span>
-                                ))}
-                              </div>
-                            ) : null}
-                            {showEdit || showRegenerate ? (
-                              <div className="chat-acts">
-                                {showEdit ? (
-                                  <button
-                                    type="button"
-                                    className="chat-act"
-                                    onClick={() => beginEditMessage(m.content, m.inputFiles)}
-                                  >
-                                    <Pencil size={11} /> 编辑
-                                  </button>
-                                ) : null}
-                                {showRegenerate ? (
-                                  <button
-                                    type="button"
-                                    className="chat-act"
-                                    onClick={() => void regenerate()}
-                                  >
-                                    <RotateCcw size={11} /> 重新生成
-                                  </button>
-                                ) : null}
-                              </div>
-                            ) : null}
-                          </div>
-                          {isUser && (turnSteps.length || turnDeliverables.length) ? (
-                            <div className="chat-exec">
-                              <div className="timeline">
-                                {turnSteps.map((s) => (
-                                  <Fragment key={s.key}>
-                                    <StepCard step={s} />
-                                    {turnDeliverables
-                                      .filter((d) => d.stepRef === s.skillRef)
-                                      .map(renderDeliverable)}
-                                  </Fragment>
-                                ))}
-                                {turnDeliverables
-                                  .filter(
-                                    (d) => !turnSteps.some((s) => s.skillRef === d.stepRef),
-                                  )
-                                  .map(renderDeliverable)}
-                              </div>
+          {run && hasConversation ? (
+            <div className="chat-thread">
+              {messages.map((m) => {
+                const isUser = m.role === 'user';
+                const turnSteps = steps.filter((s) => (s.turn ?? 1) === m.turnNo);
+                const turnDeliverables = deliverables.filter((d) => (d.turn ?? 1) === m.turnNo);
+                const lastUserMessage = [...messages].reverse().find((x) => x.role === 'user');
+                const lastAssistantMessage = [...messages].reverse().find((x) => x.role === 'assistant');
+                const showEdit = isUser && m.id === lastUserMessage?.id && canContinue;
+                const showRegenerate = !isUser && m.id === lastAssistantMessage?.id && canContinue;
+                return (
+                  <div key={m.id} className={cn('chat-turn', isUser ? 'is-user' : 'is-assistant')}>
+                    {!isUser ? (
+                      <span className="chat-avatar" style={{ background: 'var(--grad-accent)' }}>
+                        {effectiveEmployee?.name.slice(0, 1) ?? 'B'}
+                      </span>
+                    ) : null}
+                    <div className="chat-col">
+                      {isUser ? (
+                        <div className="chat-bubble">
+                          <p className="chat-text">{m.content}</p>
+                          {m.inputFiles?.length ? (
+                            <div className="chat-files">
+                              {m.inputFiles.map((f) => (
+                                <span key={`${m.id}-${f.path}`} className="chat-file">
+                                  <Paperclip size={10} /> {f.name}
+                                </span>
+                              ))}
                             </div>
                           ) : null}
                         </div>
-                      );
-                    })}
-                  </div>
-                </>
-              ) : null}
+                      ) : (
+                        <div className="chat-bubble">
+                          <Markdown text={m.content} />
+                        </div>
+                      )}
 
-              {run && !hasConversation && steps.length ? (
-                <>
-                  <div className="tl-head">
-                    <h2>执行时间线</h2>
-                    <span className="cnt">
-                      {done} / {total} 步完成
-                    </span>
+                      {isUser && turnSteps.length ? (
+                        <div className="chat-exec">
+                          <div className="timeline">
+                            {turnSteps.map((s) => (
+                              <Fragment key={s.key}>
+                                <StepCard step={s} />
+                              </Fragment>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {!isUser && turnDeliverables.length ? (
+                        <div className="chat-artifacts">
+                          {turnDeliverables.map((d) => (
+                            <button
+                              key={d.id}
+                              type="button"
+                              className={cn('artifact-chip', rightTab === `d:${d.id}` && rightOpen && 'on')}
+                              onClick={() => openDeliverable(d)}
+                            >
+                              <span className="artifact-chip-ic">
+                                <FileText size={13} />
+                              </span>
+                              <span className="artifact-chip-main">
+                                <span className="artifact-chip-title truncate">{d.title}</span>
+                                <span className="artifact-chip-sub mono">
+                                  {d.content.length} 字符 · 点开在右侧查看
+                                </span>
+                              </span>
+                              <ChevronRight size={13} />
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+
+                      {showEdit || showRegenerate ? (
+                        <div className="chat-acts">
+                          {showEdit ? (
+                            <button type="button" className="chat-act" onClick={() => beginEditMessage(m.content, m.inputFiles)}>
+                              <Pencil size={11} /> 编辑
+                            </button>
+                          ) : null}
+                          {showRegenerate ? (
+                            <button type="button" className="chat-act" onClick={() => void regenerate()}>
+                              <RotateCcw size={11} /> 重新生成
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
+                );
+              })}
+
+              {!hasConversation && steps.length ? (
+                <div className="chat-exec is-solo">
                   <div className="timeline">
-                    {steps.map((s) => {
-                      const inline = deliverables.filter((d) => d.stepRef === s.skillRef);
-                      return (
-                        <Fragment key={s.key}>
-                          <StepCard step={s} />
-                          {inline.map(renderDeliverable)}
-                        </Fragment>
-                      );
-                    })}
-                    {deliverables
-                      .filter((d) => !steps.some((s) => s.skillRef === d.stepRef))
-                      .map(renderDeliverable)}
+                    {steps.map((s) => (
+                      <StepCard key={s.key} step={s} />
+                    ))}
                   </div>
-                </>
+                </div>
               ) : null}
 
-              {approval ? <ApprovalCard approval={approval} onDecide={(d, c) => activeSessionId && void useRunsStore.getState().decide(activeSessionId, d, c)} busy={false} /> : null}
+              {approval ? (
+                <ApprovalCard
+                  approval={approval}
+                  onDecide={(d, c) => activeSessionId && void useRunsStore.getState().decide(activeSessionId, d, c)}
+                  busy={false}
+                />
+              ) : null}
               {resolved ? (
                 <ApprovalCard
                   approval={resolved.approval}
@@ -694,295 +708,200 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
               {run?.error ? (
                 <div className="run-error" role="alert">
                   {run.error}
-                  <button type="button" onClick={() => activeSessionId && useRunsStore.getState().clearError(activeSessionId)}>
+                  <button
+                    type="button"
+                    onClick={() => activeSessionId && useRunsStore.getState().clearError(activeSessionId)}
+                  >
                     知道了
                   </button>
                 </div>
               ) : null}
-              {deliverables.length && status === 'COMPLETED' ? (
-                <ObserveBar
-                  onFeedback={(v, c) => activeSessionId && void useRunsStore.getState().feedback(activeSessionId, v, c)}
-                  disabled={running}
-                />
-              ) : null}
             </div>
-          </Block>
+          ) : null}
 
-          {/* 2. 交付物 */}
-          <Block
-            id="artifacts"
-            title="交付物"
-            icon={Package}
-            area="artifacts"
-            focused={focused}
-            onFocusChange={setFocused}
-            meta={deliverables.length ? <span className="blk-meta-pill">{deliverables.length}</span> : null}
-          >
-            <ArtifactPanel deliverables={deliverables} onExport={onExport} />
-          </Block>
+          {activeSessionId && run && !hasConversation && !steps.length && !running ? (
+            <div className="chat-hero">
+              <p className="chat-hero-sub">这个会话还没有内容，描述你的需求即可开始。</p>
+            </div>
+          ) : null}
+        </div>
 
-          {/* 3. 检视台 */}
-          <Block
-            id="inspector"
-            title="检视台"
-            icon={ScanLine}
-            area="inspector"
-            focused={focused}
-            onFocusChange={setFocused}
-            meta={events.length ? <span className="blk-meta-pill">{events.length} 留痕</span> : null}
-          >
-            <div className="insp">
-              <div className="insp-tabs" role="tablist">
-                {(
-                  [
-                    { id: 'overview', label: '概览' },
-                    { id: 'sop', label: 'SOP' },
-                    { id: 'audit', label: '留痕' },
-                  ] as Array<{ id: InspectorTab; label: string }>
-                ).map((t) => (
-                  <button
-                    key={t.id}
-                    role="tab"
-                    aria-selected={inspectorTab === t.id}
-                    className={cn(inspectorTab === t.id && 'on')}
-                    onClick={() => setInspectorTab(t.id)}
-                  >
-                    {t.label}
-                  </button>
+        <div className="composer-wrap">
+          <div className="composer-card">
+            {editingTurn ? (
+              <div className="composer-edit-banner" role="status">
+                <Pencil size={12} />
+                <span>正在编辑上一轮要求；发送后会替换该轮并重新执行。</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingTurn(false);
+                    setDraft('');
+                    setFiles([]);
+                  }}
+                >
+                  取消
+                </button>
+              </div>
+            ) : null}
+
+            {files.length ? (
+              <div className="composer-files">
+                {files.map((f, i) => (
+                  <span key={`${f.path}-${i}`} className="composer-file">
+                    <Paperclip size={11} /> {f.name}
+                    <button
+                      type="button"
+                      onClick={() => setFiles((p) => p.filter((_, j) => j !== i))}
+                      aria-label="移除附件"
+                    >
+                      ×
+                    </button>
+                  </span>
                 ))}
               </div>
-              <div className="insp-body">
-                {inspectorTab === 'overview' ? (
-                  <div className="fact-grid">
-                    <div className="fact">
-                      <div className="fact-k">SOP 进度</div>
-                      <div className="fact-v">
-                        <span className="num">{done}</span> / {total || 0} 步
-                      </div>
-                      <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
-                        <i style={{ width: `${progress}%` }} />
-                      </div>
-                    </div>
-                    <div className="fact">
-                      <div className="fact-k">
-                        <Coins size={11} /> 预算
-                      </div>
-                      <div className="fact-v">
-                        <span className="num">¥{cost.toFixed(2)}</span> <small>/ ¥{budget}</small>
-                      </div>
-                      <div className={cn('bar', budget > 0 && cost > budget && 'bad')}>
-                        <i style={{ width: `${budget > 0 ? Math.min(100, (cost / budget) * 100) : 0}%` }} />
-                      </div>
-                    </div>
-                    <div className="fact">
-                      <div className="fact-k">
-                        <Repeat size={11} /> 循环上限
-                      </div>
-                      <div className="fact-v">
-                        <span className="num">{maxLoops}</span> <small>次</small>
-                      </div>
-                    </div>
-                    <div className="fact">
-                      <div className="fact-k">
-                        <ShieldAlert size={11} /> 写权限
-                      </div>
-                      <div className="fact-v text-[13px]">
-                        {manifest?.boundaries.write_policy === 'workspace_output_only'
-                          ? '仅产物目录'
-                          : manifest?.boundaries.write_policy === 'none'
-                            ? '只读'
-                            : manifest?.boundaries.write_policy === 'approved_write'
-                              ? '审批后写入'
-                              : '—'}
-                      </div>
-                    </div>
-                  </div>
-                ) : null}
+            ) : null}
 
-                {inspectorTab === 'sop' ? (
-                  <ol className="sop-list">
-                    {(manifest?.process ?? []).map((p, i) => {
-                      const st = sopSteps[i]?.status ?? 'pending';
-                      return (
-                        <li key={i}>
-                          <span className="n">{i + 1}</span>
-                          <span className="min-w-0">
-                            <span className="block text-[12.5px]">{p.step}</span>
-                            <span className="sk mono">
-                              {p.skill} · {STEP_LABEL[st] ?? st}
-                            </span>
-                          </span>
-                        </li>
-                      );
-                    })}
-                    {!manifest?.process?.length ? <p className="hint">该岗位未声明 SOP。</p> : null}
-                  </ol>
-                ) : null}
+            <textarea
+              className="composer-input"
+              placeholder={
+                editingTurn
+                  ? '修改上一轮要求后重新执行…'
+                  : activeSessionId
+                    ? canContinue
+                      ? '继续追问，或要求修改本轮结果…'
+                      : approval
+                        ? '请先处理上方审批，再继续本轮会话…'
+                        : '本轮执行中…'
+                    : effectiveEmployee
+                      ? `告诉「${effectiveEmployee.name}」你要完成什么…`
+                      : '点击 + 选择 AI 员工，然后说出你的需求…'
+              }
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && editingTurn) {
+                  e.preventDefault();
+                  setEditingTurn(false);
+                  setDraft('');
+                  setFiles([]);
+                  return;
+                }
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  void send();
+                }
+              }}
+              disabled={running}
+              aria-label={editingTurn ? '修改上一轮任务输入' : '任务输入'}
+            />
 
-                {inspectorTab === 'audit' ? (
-                  events.length ? (
-                    <div className="evt-list">
-                      {events.map((e) => (
-                        <div className="evt" key={e.seqNo}>
-                          <span className="seq">#{e.seqNo}</span>
-                          <span className="min-w-0">
-                            <span className="ty">{EVENT_LABEL[e.eventType] ?? e.eventType}</span>
-                            <span className="ty muted font-normal"> · {e.actorType}</span>
-                            <div className="ds">{payloadText(e)}</div>
-                            <div className="tm">
-                              {fmtDate(e.createdAt)}
-                              {e.costCny ? ` · ¥${e.costCny.toFixed(3)}` : ''}
-                            </div>
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="right-empty">
-                      <b>还没有留痕</b>
-                      任务开始后，技能调用、工具调用、Guard 拦截与审批决策都会写入仅追加的 session_events 审计流。
-                    </div>
-                  )
-                ) : null}
-              </div>
+            <div className="composer-bar">
+              <button
+                type="button"
+                className={cn('composer-plus', plusOpen && 'on')}
+                onClick={() => setPlusOpen((v) => !v)}
+                title="加载 AI 员工、技能、连接器"
+                aria-label="加载 AI 员工、技能、连接器"
+                aria-expanded={plusOpen}
+              >
+                <Plus size={16} />
+              </button>
+              <input ref={fileInput} type="file" multiple className="hidden" onChange={onPickFiles} />
+              <button
+                type="button"
+                className="composer-tool"
+                onClick={() => fileInput.current?.click()}
+                title="添加附件"
+              >
+                <Paperclip size={14} />
+              </button>
+              <span className="composer-agent">
+                <span className="composer-agent-dot" style={{ background: 'var(--grad-accent)' }} />
+                {effectiveEmployee?.name ?? '未选择专家'}
+              </span>
+              <span className="sp" />
+              {running ? (
+                <button
+                  type="button"
+                  className="composer-send is-stop"
+                  onClick={() => activeSessionId && useRunsStore.getState().stop(activeSessionId)}
+                  title="终止任务"
+                  aria-label="终止任务"
+                >
+                  <Square size={14} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="composer-send"
+                  disabled={activeSessionId ? !canContinue : !effectiveKey}
+                  onClick={() => void send()}
+                  title={editingTurn ? '重新执行' : canContinue ? '继续' : '发送'}
+                  aria-label={editingTurn ? '重新执行' : canContinue ? '继续' : '发送'}
+                >
+                  {editingTurn ? <Repeat size={15} /> : <ArrowUp size={16} />}
+                </button>
+              )}
             </div>
-          </Block>
 
-          {/* 4. 任务输入 */}
-          <Block
-            id="composer"
-            title="任务输入"
-            icon={PenLine}
-            area="composer"
-            focused={focused}
-            onFocusChange={setFocused}
-          >
-            <div className="composer-block">
-              {editingTurn ? (
-                <div className="composer-edit-banner" role="status">
-                  <Pencil size={12} />
-                  <span>正在编辑上一轮要求；发送后会替换该轮并重新执行。</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingTurn(false);
-                      setDraft('');
-                      setFiles([]);
-                    }}
-                  >
-                    取消
-                  </button>
-                </div>
-              ) : null}
-              {files.length ? (
-                <div className="flex flex-wrap gap-1.5 mb-2">
-                  {files.map((f, i) => (
-                    <Pill key={`${f.path}-${i}`} tone="accent">
-                      <Paperclip size={11} /> {f.name}
-                      <button className="ml-1" onClick={() => setFiles((p) => p.filter((_, j) => j !== i))} aria-label="移除附件">
-                        ×
-                      </button>
-                    </Pill>
-                  ))}
-                </div>
-              ) : null}
-              <div className="composer-box">
-                <textarea
-                  className="w-full bg-transparent outline-none resize-none text-[13.5px] leading-relaxed"
-                  style={{ minHeight: 56 }}
-                  placeholder={
-                    editingTurn
-                      ? '修改上一轮要求后重新执行…'
-                      : activeSessionId
-                        ? canContinue
-                          ? '继续追问，或要求修改本轮结果…'
-                          : approval
-                            ? '请先处理上方审批，再继续本轮会话…'
-                            : '本轮执行中…'
-                        : '描述任务目标，开始本工作台的一次会话…'
-                  }
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape' && editingTurn) {
-                      e.preventDefault();
-                      setEditingTurn(false);
-                      setDraft('');
-                      setFiles([]);
-                      return;
-                    }
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      void send();
-                    }
-                  }}
-                  disabled={running}
-                  aria-label={editingTurn ? '修改上一轮任务输入' : '任务输入'}
-                />
-                <div className="composer-bar">
-                  <input ref={fileInput} type="file" multiple className="hidden" onChange={onPickFiles} />
-                  <Button className="btn-sm" onClick={() => fileInput.current?.click()}>
-                    <Paperclip size={13} /> 附件
-                  </Button>
-                  <span className="kbd">
-                    <kbd>Enter</kbd> {canContinue ? '继续' : '执行'} · <kbd>Shift</kbd>+<kbd>Enter</kbd> 换行
-                  </span>
-                  <span className="sp" />
-                  {running ? (
-                    <Button variant="danger-soft" onClick={() => activeSessionId && useRunsStore.getState().stop(activeSessionId)}>
-                      <Square size={13} /> 终止
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="primary"
-                      disabled={activeSessionId ? !canContinue : !effectiveKey}
-                      onClick={() => void send()}
-                    >
-                      {editingTurn ? (
-                        <>
-                          <RotateCcw size={13} /> 重新执行
-                        </>
-                      ) : canContinue ? (
-                        <>
-                          <Repeat size={13} /> 继续
-                        </>
-                      ) : (
-                        <>
-                          <Play size={13} /> 执行
-                        </>
-                      )}
-                    </Button>
-                  )}
-                </div>
-              </div>
-              <p className="composer-hint">
-                {activeSessionId
-                  ? `同一任务内多轮 · 仍复用 ${effectiveEmployee?.name ?? '当前员工'} 的 SOP、审批与预算`
-                  : `将生效：${effectiveEmployee?.name ?? '未绑定员工'} · agent.md · ${workbench.config.skillKeys.length} Skills · 循环 ${maxLoops} 次 · 预算 ¥${budget}`}
-              </p>
-            </div>
-          </Block>
+            <ComposerPlus
+              open={plusOpen}
+              onClose={() => setPlusOpen(false)}
+              employees={employees}
+              skills={skills}
+              connectors={connectors}
+              employeeKey={effectiveKey}
+              skillKeys={workbench.config.skillKeys}
+              onPickEmployee={pickEmployee}
+              onToggleSkill={toggleSkill}
+            />
+          </div>
+          <p className="composer-hint">
+            {activeSessionId
+              ? `同一任务内多轮 · 复用 ${effectiveEmployee?.name ?? '当前员工'} 的 SOP、审批与预算`
+              : `按 Enter 发送 · agent.md、Skills 与预算可在右侧「设定」中调整`}
+            {progress ? ` · 本轮 ${progress}%` : ''}
+          </p>
+        </div>
+      </main>
 
-          {/* 5. 工作台设定 */}
-          <Block
-            id="config"
-            title="工作台设定"
-            icon={Settings2}
-            area="config"
-            focused={focused}
-            onFocusChange={setFocused}
-            meta={<span className="blk-meta-pill">{workbench.config.employeeKeys.length} 员工</span>}
-          >
-            <WorkbenchConfig
+      {rightOpen ? (
+        <>
+          <Splitter
+            side="right"
+            label="调整右侧栏宽度"
+            onResize={(_side, dx) =>
+              setLayout((l) => ({ ...l, rightW: clampWidth('right', l.rightW + dx) }))
+            }
+          />
+          <div className="side-dock-wrap" style={{ width: layout.rightW }}>
+            <RightPanel
+              tab={rightTab}
+              onTab={setRightTab}
+              onClose={() => setRightOpen(false)}
+              deliverables={deliverables}
+              steps={steps}
+              events={events}
+              running={running}
+              feedbacks={run?.feedbacks ?? {}}
+              onFeedback={(d, v: FeedbackVerdict, c) =>
+                activeSessionId &&
+                void useRunsStore.getState().feedback(activeSessionId, v, c, {
+                  deliverableId: d.id,
+                  stepRef: d.stepRef,
+                })
+              }
+              onExport={onExport}
               config={workbench.config}
               employees={employees}
               skills={skills}
               manifest={manifest}
-              onChange={updateCfg}
+              onConfigChange={updateCfg}
             />
-          </Block>
-        </Board>
-      </main>
+          </div>
+        </>
+      ) : null}
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={commands} />
 
@@ -993,22 +912,4 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
       ) : null}
     </div>
   );
-}
-
-const EVENT_LABEL: Record<string, string> = {
-  task_started: '任务开始',
-  skill_invoked: '技能调用',
-  tool_called: '工具调用',
-  guard_blocked: 'Guard 拦截',
-  approval_requested: '审批请求',
-  approval_decided: '审批决策',
-  observe_feedback: '观察反馈',
-  task_completed: '任务完成',
-  error: '错误',
-};
-
-function payloadText(e: { seqNo: number; payload: Record<string, unknown>; skillRef: string | null }): string {
-  const p = e.payload;
-  const v = p.title ?? p.detail ?? p.summary;
-  return typeof v === 'string' && v ? v : (e.skillRef ?? '');
 }
