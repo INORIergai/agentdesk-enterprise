@@ -33,6 +33,12 @@ export interface DshRuntimeOptions {
   model: string;
   /** 单次会话超时（毫秒） */
   timeoutMs: number;
+  /** 预算上限（人民币）；运行中估算成本越线即中止会话（fail-closed） */
+  budget?: {
+    maxCostCny: number;
+    promptPer1kCny: number;
+    completionPer1kCny: number;
+  };
 }
 
 export interface DshEvent {
@@ -66,6 +72,8 @@ export interface DshRunResult {
   totalTokens: number;
   /** 失败原因 */
   error?: string;
+  /** 是否因预算越线被中止 */
+  budgetExceeded: boolean;
 }
 
 interface JsonRpcMessage {
@@ -128,20 +136,53 @@ export class DshSession {
   private readonly events: DshEvent[] = [];
   private resolveIdle: (() => void) | null = null;
   private stderr: string[] = [];
+  private stderrBytes = 0;
   private closed = false;
+  private idleReached = false;
+  private budgetExceeded = false;
+  private liveCostCny = 0;
+  private failure?: string;
+  private spawnError?: string;
 
   constructor(private readonly options: DshRuntimeOptions) {}
 
-  private send(msg: Record<string, unknown>): void {
-    this.child?.stdin.write(JSON.stringify(msg) + '\n');
+  private write(msg: Record<string, unknown>): boolean {
+    if (this.closed || !this.child || !this.child.stdin.writable) return false;
+    try {
+      this.child.stdin.write(JSON.stringify(msg) + '\n');
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private request(method: string, params: Record<string, unknown>): Promise<JsonRpcMessage> {
     const id = this.nextId++;
+    const timeoutMs = Math.max(200, this.options.timeoutMs);
     return new Promise((resolve) => {
-      this.pending.set(id, resolve);
-      this.send({ jsonrpc: '2.0', id, method, params });
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        resolve({ error: { code: -32000, message: `${method} 请求超时（${timeoutMs}ms）` } });
+      }, timeoutMs);
+      timer.unref?.();
+      this.pending.set(id, (msg) => {
+        clearTimeout(timer);
+        resolve(msg);
+      });
+      if (!this.write({ jsonrpc: '2.0', id, method, params })) {
+        clearTimeout(timer);
+        this.pending.delete(id);
+        resolve({ error: { code: -32001, message: 'DSH 进程不可写' } });
+      }
     });
+  }
+
+  /** 子进程退出/销毁时，让所有等待中的请求立刻失败，避免任务挂起。 */
+  private failPending(message: string): void {
+    for (const [id, resolve] of [...this.pending.entries()]) {
+      this.pending.delete(id);
+      resolve({ error: { code: -32002, message } });
+    }
   }
 
   private handleLine(line: string): void {
@@ -165,11 +206,11 @@ export class DshSession {
     // server → client 请求：M1 一律 fail-closed。
     if (msg.method && msg.id !== undefined) {
       if (msg.method === 'approval/request') {
-        this.send({ jsonrpc: '2.0', id: msg.id, result: { outcome: 'rejected' } });
+        this.write({ jsonrpc: '2.0', id: msg.id, result: { outcome: 'rejected' } });
       } else if (msg.method === 'user-question/ask') {
-        this.send({ jsonrpc: '2.0', id: msg.id, result: { cancelled: true } });
+        this.write({ jsonrpc: '2.0', id: msg.id, result: { cancelled: true } });
       } else {
-        this.send({
+        this.write({
           jsonrpc: '2.0',
           id: msg.id,
           error: { code: -32601, message: 'unsupported by control-plane M1 bridge' },
@@ -180,37 +221,95 @@ export class DshSession {
     // 通知
     if (msg.method === 'session.event') {
       const event = (msg.params?.event ?? {}) as Record<string, unknown>;
-      this.events.push({
-        type: String(event.type ?? ''),
-        data: (event.data ?? {}) as Record<string, unknown>,
-        raw: msg.params ?? {},
-      });
+      const type = String(event.type ?? '');
+      const data = (event.data ?? {}) as Record<string, unknown>;
+      this.events.push({ type, data, raw: msg.params ?? {} });
+      this.enforceLiveBudget(type, data);
       return;
     }
     if (msg.method === 'session.status' && msg.params?.status === 'idle') {
+      this.idleReached = true;
+      this.resolveIdle?.();
+    }
+  }
+
+  /**
+   * 运行中预算 Guard：按事件里的 usage 估算累计成本，越线立刻杀子进程。
+   * fail-closed：宁可提前中止，也不让单个任务无限烧 token。
+   */
+  private enforceLiveBudget(type: string, data: Record<string, unknown>): void {
+    const budget = this.options.budget;
+    if (!budget || this.budgetExceeded) return;
+    if (type !== 'assistant/attempt' && type !== 'assistant/message') return;
+    const usage = readUsage(data);
+    if (usage.inputTokens === 0 && usage.outputTokens === 0) return;
+    this.liveCostCny +=
+      (usage.inputTokens / 1000) * budget.promptPer1kCny +
+      (usage.outputTokens / 1000) * budget.completionPer1kCny;
+    if (this.liveCostCny > budget.maxCostCny) {
+      this.budgetExceeded = true;
+      this.failure = `预算超限：本轮已估算花费 ¥${this.liveCostCny.toFixed(4)}，超过剩余预算 ¥${budget.maxCostCny.toFixed(4)}，会话已中止`;
+      this.idleReached = true;
+      try {
+        this.child?.kill();
+      } catch {
+        /* 子进程可能已退出 */
+      }
       this.resolveIdle?.();
     }
   }
 
   private async start(): Promise<JsonRpcMessage> {
-    this.child = spawn(process.execPath, [this.options.binPath, '--profile', 'sdk', '--patch', this.options.patchPath], {
-      cwd: this.options.cwd,
-      env: {
-        ...process.env,
-        DSH_HOME: this.options.dshHome,
-        // 零遥测：必须显式注入，不能依赖默认值（默认是 FEEDBACK_ONLY，会外发）。
-        DSH_TELEMETRY_MODE: 'DISABLED',
-        // 只读沙箱：M1 不允许任何写操作。
-        DSH_PERMISSION_MODE: 'read-only',
-        [this.options.apiKeyEnv]: this.options.apiKey,
-      },
-      stdio: ['pipe', 'pipe', 'pipe'],
+    let child: ChildProcessWithoutNullStreams;
+    try {
+      child = spawn(process.execPath, [this.options.binPath, '--profile', 'sdk', '--patch', this.options.patchPath], {
+        cwd: this.options.cwd,
+        env: {
+          ...process.env,
+          DSH_HOME: this.options.dshHome,
+          // 零遥测：必须显式注入，不能依赖默认值（默认是 FEEDBACK_ONLY，会外发）。
+          DSH_TELEMETRY_MODE: 'DISABLED',
+          // 只读沙箱：M1 不允许任何写操作。
+          DSH_PERMISSION_MODE: 'read-only',
+          [this.options.apiKeyEnv]: this.options.apiKey,
+        },
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+    } catch (err) {
+      return { error: { code: -32003, message: `DSH 进程启动失败：${(err as Error).message}` } };
+    }
+    this.child = child;
+
+    // 子进程崩溃/退出时 stdin 会 EPIPE，吞掉即可，由 exit/error 统一收口。
+    child.stdin?.on('error', () => {
+      /* 子进程已退出 */
     });
-    this.child.stderr.on('data', (d) => this.stderr.push(String(d)));
-    const rl = createInterface({ input: this.child.stdout });
-    rl.on('line', (line) => this.handleLine(line));
-    this.child.on('exit', () => {
+    child.stderr?.on('data', (d) => {
+      const text = String(d);
+      this.stderr.push(text);
+      this.stderrBytes += text.length;
+      while (this.stderrBytes > 8000 && this.stderr.length > 1) {
+        this.stderrBytes -= this.stderr.shift()!.length;
+      }
+    });
+    if (child.stdout) {
+      const rl = createInterface({ input: child.stdout });
+      rl.on('line', (line) => this.handleLine(line));
+    }
+
+    child.on('error', (err) => {
+      this.spawnError = `DSH 进程启动失败：${err.message}`;
+      this.failPending(this.spawnError);
+      this.resolveIdle?.();
+    });
+    child.on('exit', (code, signal) => {
       this.closed = true;
+      if (!this.idleReached && !this.budgetExceeded && !this.spawnError && !this.failure) {
+        this.failure = `DSH 进程提前退出（code=${code ?? 'null'}${signal ? `，signal=${signal}` : ''}）`;
+        const tail = this.stderr.join('').slice(-800).trim();
+        if (tail) this.failure += `：${tail}`;
+      }
+      this.failPending(this.failure ?? this.spawnError ?? 'DSH 进程已退出');
       this.resolveIdle?.();
     });
 
@@ -224,10 +323,11 @@ export class DshSession {
     });
   }
 
-  /** 跑一轮对话，返回聚合结果。 */
+  /** 跑一轮对话，返回聚合结果。所有异常路径都收敛为结果对象，不向调用方抛错。 */
   async run(prompt: string): Promise<DshRunResult> {
     const init = await this.start();
     if (init.error) {
+      const error = `initialize failed: ${init.error.message}`;
       this.dispose();
       return {
         ok: false,
@@ -237,21 +337,47 @@ export class DshSession {
         inputTokens: 0,
         outputTokens: 0,
         totalTokens: 0,
-        error: `initialize failed: ${init.error.message}`,
+        budgetExceeded: false,
+        error,
       };
     }
 
     const idle = new Promise<void>((resolve) => {
       this.resolveIdle = resolve;
     });
-    await this.request('session/query', {
+    // 查询响应不阻塞主流程：真正的结束信号是 session.status=idle。
+    void this.request('session/query', {
       sessionId: `agentdesk-${randomUUID()}`,
       contentBlocks: [{ type: 'text', text: prompt }],
+    }).then((reply) => {
+      if (reply.error) {
+        this.failure ??= `session/query failed: ${reply.error.message}`;
+        try {
+          this.child?.kill();
+        } catch {
+          /* ignore */
+        }
+        this.resolveIdle?.();
+      }
     });
-    await Promise.race([
-      idle,
-      new Promise<void>((resolve) => setTimeout(resolve, this.options.timeoutMs)),
+
+    let timeoutTimer: NodeJS.Timeout | undefined;
+    const timeoutHit = await Promise.race([
+      idle.then(() => false),
+      new Promise<boolean>((resolve) => {
+        timeoutTimer = setTimeout(() => resolve(true), this.options.timeoutMs);
+        timeoutTimer.unref?.();
+      }),
     ]);
+    if (timeoutTimer) clearTimeout(timeoutTimer);
+    if (timeoutHit && !this.budgetExceeded && !this.failure && !this.spawnError) {
+      this.failure = `DSH 会话超时（${this.options.timeoutMs}ms），已中止`;
+      try {
+        this.child?.kill();
+      } catch {
+        /* ignore */
+      }
+    }
 
     // 聚合结果
     let text = '';
@@ -259,7 +385,7 @@ export class DshSession {
     let inputTokens = 0;
     let outputTokens = 0;
     let totalTokens = 0;
-    let error: string | undefined;
+    let turnError: string | undefined;
     for (const ev of this.events) {
       if (ev.type === 'assistant/message') {
         const split = splitAssistantMessage(ev.data);
@@ -276,10 +402,14 @@ export class DshSession {
         const reason = (ev.data.reason ?? {}) as Record<string, unknown>;
         if (reason.kind === 'error') {
           const err = (reason.error ?? {}) as Record<string, unknown>;
-          error = String(err.message ?? 'unknown turn error');
+          turnError = String(err.message ?? 'unknown turn error');
         }
       }
     }
+
+    const error = this.budgetExceeded
+      ? this.failure
+      : (this.spawnError ?? this.failure ?? turnError);
 
     this.dispose();
     return {
@@ -290,21 +420,21 @@ export class DshSession {
       inputTokens,
       outputTokens,
       totalTokens,
+      budgetExceeded: this.budgetExceeded,
       ...(error ? { error } : {}),
     };
   }
 
   dispose(): void {
     if (this.closed) return;
+    // 先发 shutdown（write 依赖 closed=false），再标记关闭并兜底 kill。
+    this.write({ jsonrpc: '2.0', id: this.nextId++, method: 'shutdown', params: {} });
     this.closed = true;
-    try {
-      this.send({ jsonrpc: '2.0', id: this.nextId++, method: 'shutdown', params: {} });
-    } catch {
-      /* 子进程可能已退出 */
-    }
+    this.failPending('DSH 会话已关闭');
+    const child = this.child;
     setTimeout(() => {
       try {
-        this.child?.kill();
+        child?.kill();
       } catch {
         /* ignore */
       }

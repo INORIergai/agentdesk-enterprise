@@ -49,7 +49,7 @@ import type { PolicyService } from './policyService.js';
 import { duplicateAndAlign } from './dify.js';
 import { generateReview, generateStep, planTask } from './llm.js';
 import { planBudget } from '../lib/agentPlan.js';
-import { runDshKernel, toDeliverable } from './dshKernel.js';
+import { remainingDshBudgetCny, runDshKernel, toDeliverable } from './dshKernel.js';
 
 export interface TaskEngineHooks {
   callLocalTool: (
@@ -1560,13 +1560,32 @@ export class TaskEngine {
    * 模型不能产生任何副作用。DSH 原始事件全量落 session_events（only-append），
    * 映射后的 step/token 事件只作为投影视图广播给前端。
    *
-   * 成本口径：按 token 计数直接展示，不折算金额。
+   * 成本口径：按配置费率把 token 折算成本并计入任务预算，界面同时展示 token 数。
+   * 预算 Guard 分两层：进入前检查剩余额度，运行中按 usage 估算越线即中止会话。
    */
   private async runDsh(ctx: RunContext): Promise<void> {
     const task = ctx.task;
     const override = this.settings ? await this.settings.resolveLlm() : undefined;
 
     await this.renewLease(task.id);
+
+    const budgetCapCny =
+      task.input_json.budgetOverrideCny ?? ctx.manifest.boundaries?.budget_per_task_cny ?? 3;
+    const remainingCny = remainingDshBudgetCny(
+      task.input_json.budgetOverrideCny,
+      ctx.manifest.boundaries?.budget_per_task_cny,
+      ctx.totalCostCny,
+    );
+    if (remainingCny <= 0) {
+      await this.guardBlocked(
+        ctx,
+        'BUDGET_EXCEEDED',
+        `任务已花费 ¥${ctx.totalCostCny}，预算 ¥${budgetCapCny} 已用尽`,
+        'dsh:agent',
+      );
+      await this.finishTask(ctx, 'FAILED');
+      return;
+    }
 
     const result = await runDshKernel({
       config: this.config,
@@ -1585,6 +1604,13 @@ export class TaskEngine {
         apiKey: override ? override.apiKey : this.config.llmApiKey,
         model: override?.model ?? this.config.llmModel,
       },
+      budget: {
+        remainingCny,
+        rates: {
+          promptPer1kCny: this.config.llmCostPer1kPromptCny,
+          completionPer1kCny: this.config.llmCostPer1kCompletionCny,
+        },
+      },
     });
 
     // 规划期间用户可能已取消：不要再发事件或继续执行。
@@ -1601,6 +1627,23 @@ export class TaskEngine {
       });
     }
 
+    // 先记账再判定：即使本轮被预算中止，已消耗的 token 与估算成本也要落库。
+    ctx.totalTokens += result.totalTokens;
+    ctx.totalCostCny =
+      Math.round((ctx.totalCostCny + result.costCny) * 1_000_000) / 1_000_000;
+
+    if (result.budgetExceeded) {
+      await this.guardBlocked(
+        ctx,
+        'BUDGET_EXCEEDED',
+        result.error ??
+          `本轮估算花费 ¥${result.costCny}，超过剩余预算 ¥${remainingCny}，会话已中止`,
+        'dsh:agent',
+      );
+      await this.finishTask(ctx, 'FAILED');
+      return;
+    }
+
     if (!result.ok) {
       await this.guardBlocked(
         ctx,
@@ -1611,10 +1654,6 @@ export class TaskEngine {
       await this.finishTask(ctx, 'FAILED');
       return;
     }
-
-    // token 用量直接展示，不折算金额。
-    ctx.totalTokens += result.totalTokens;
-    ctx.totalCostCny = 0;
 
     const deliverable = toDeliverable(result.text, ctx.turn);
     ctx.deliverables.push(deliverable);
@@ -1641,11 +1680,12 @@ export class TaskEngine {
         inputTokens: result.inputTokens,
         outputTokens: result.outputTokens,
         totalTokens: result.totalTokens,
+        costCny: result.costCny,
       },
       modelName: result.model,
       promptTokens: result.inputTokens,
       completionTokens: result.outputTokens,
-      costCny: 0,
+      costCny: result.costCny,
     });
 
     await this.finishTask(ctx, 'COMPLETED');

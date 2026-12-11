@@ -8,6 +8,7 @@ import {
   ZERO_EGRESS_ROWS,
 } from '../src/lib/dshProfile.js';
 import { splitAssistantMessage } from '../src/services/dshRuntime.js';
+import { dshUsageCostCny, remainingDshBudgetCny } from '../src/services/dshKernel.js';
 
 const BASE = {
   baseUrl: 'http://192.168.31.143:3425/v1',
@@ -103,6 +104,24 @@ describe('findExternalHosts', () => {
     expect(findExternalHosts('https://dsh-otel-collector.deepseeksvc.com/v1/logs')).toEqual([
       'dsh-otel-collector.deepseeksvc.com',
     ]);
+  });
+});
+
+describe('DSH 预算口径', () => {
+  const rates = { promptPer1kCny: 0.002, completionPer1kCny: 0.006 };
+  it('按输入/输出 token 与费率折算成本', () => {
+    expect(dshUsageCostCny(1000, 500, rates)).toBe(0.005);
+    expect(dshUsageCostCny(0, 0, rates)).toBe(0);
+  });
+
+  it('剩余预算：任务覆盖优先，其次 manifest，最后兜底 3 元', () => {
+    expect(remainingDshBudgetCny(5, 3, 1)).toBe(4);
+    expect(remainingDshBudgetCny(null, 3, 1)).toBe(2);
+    expect(remainingDshBudgetCny(null, null, 1)).toBe(2);
+  });
+
+  it('已超支时返回负数，供调用方直接拦截', () => {
+    expect(remainingDshBudgetCny(2, 3, 2.5)).toBe(-0.5);
   });
 });
 

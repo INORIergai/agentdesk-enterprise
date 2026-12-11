@@ -161,7 +161,7 @@ TaskEngine.runTask(taskId)            // taskEngine.ts:986
 | 1 | 部署形态 | **独立 sidecar 容器** | DSH 独立镜像，锁 `0.2.2-rc.5`；控制面通过 `DSH_BIN_PATH` 指向其入口，独立重启不影响控制面 |
 | 2 | 工具白名单粒度 | **AI 员工级 + 部门兜底** | 员工级取 Manifest `tools.allow`（运行配置覆盖优先）；部门策略作为 `tools.deny` 兜底，禁止项取并集 |
 | 3 | session 映射 | **一任务一 DSH session** | M1 每轮新建 `sessionId`，随任务结束销毁进程；M5 再评估跨轮复用 |
-| 4 | 成本口径 | **直接展示 token 数，不折算金额** | `ctx.totalCostCny = 0`，事件 payload 写 `inputTokens/outputTokens/totalTokens` |
+| 4 | 成本口径 | **预算 Guard 折算成本，界面同时展示 token 数** | 按 `LLM_COST_PER_1K_*` 费率折算并计入 `ctx.totalCostCny`；事件 payload 写 token 数与 `costCny` |
 
 ---
 
@@ -191,6 +191,11 @@ TaskEngine.runTask(taskId)            // taskEngine.ts:986
 - patch 落盘前用 `findExternalHosts` 自检，出现非内网主机直接拒绝启动；
 - `approval/request` 一律 `rejected`（fail-closed）；`user-question/ask` 一律 `cancelled`；
 - 提示词显式声明只读边界，禁止模型声称已执行动作。
+- **预算 Guard**：进入内核前检查剩余额度（`budgetOverrideCny` → manifest → 3 元兜底），
+  余额 <= 0 直接 `BUDGET_EXCEEDED`；运行中按 `assistant/*` 的 usage 估算成本，
+  越线立即杀会话并置任务 `FAILED`，已消耗 token 与成本仍落库。
+- **子进程异常收敛**：spawn error、stdin EPIPE、提前退出、initialize/query 请求超时、
+  会话总超时全部收敛为失败结果（不抛错、不挂起）；stderr 保留末尾 8KB 便于排查。
 
 ### 7.4 灰度开关
 
@@ -213,8 +218,8 @@ DSH_WORKSPACE_DIR=<沙箱工作目录>
 | 项 | 结果 |
 | --- | --- |
 | `tsc -p tsconfig.json --noEmit` | ✅ 0 error |
-| `vitest run`（控制面全量） | ✅ **13 文件 / 107 项全绿**（原 91 + 新增 14 + 环境恢复 2） |
-| 新增单测覆盖 | 零外链、工具收敛、永久禁用、usage/reasoning 拆分 |
+| `vitest run`（控制面全量） | ✅ **15 文件 / 117 项全绿**（含 1.7.3 补丁新增用例） |
+| 新增单测覆盖 | 零外链、工具收敛、永久禁用、usage/reasoning 拆分、预算 Guard、子进程异常 |
 
 ### 8.2 真实 DSH 实测（已通过）
 
@@ -241,7 +246,17 @@ DSH_WORKSPACE_DIR=<沙箱工作目录>
 
 **M1 达成**：DSH 内核已能通过控制面引擎路径完成真实只读对话，零外链、零副作用、token 口径正确，开关关闭时与 v1.7 完全一致。
 
-### 8.4 未验证项（交给 Claude 打包前复核）
+### 8.4 1.7.3 补丁：预算 Guard 与子进程加固
+
+| 项 | 结果 |
+| --- | --- |
+| 预算 Guard（入口） | ✅ 余额为 0 时不启动内核，直接 `BUDGET_EXCEEDED` |
+| 预算 Guard（运行中） | ✅ usage 估算越线即杀会话；无交付物，已消耗成本落库 |
+| 正常路径 | ✅ 完成并产出交付物，token 按费率折算成本 |
+| 子进程异常 | ✅ 提前退出 / 初始化超时均在 2s 内失败，无挂起 |
+| 测试 | ✅ dsh-kernel 17 / dsh-runtime 4 / dsh-budget 3；控制面 117 全绿 |
+
+### 8.5 未验证项（交给 Claude 打包前复核）
 
 1. **sidecar 容器化**：当前验证用宿主机 `node <bin.js>`，未验证容器内路径与信号处理。
 2. **Windows ACL 预检**：DSH pwsh 沙箱要求工作目录有 `WRITE_DAC`；M1 只读不触发，但 M4 前必须补预检。
@@ -252,6 +267,6 @@ DSH_WORKSPACE_DIR=<沙箱工作目录>
 
 ## 9. 下一步
 
-1. 让 Claude 复核 M1 改动并**打包发布 1.7.2**（M1 默认关闭，发布不影响现网行为）。
+1. 1.7.2 已发布；1.7.3 补丁（预算 Guard + 子进程加固）复核后发布。
 2. 补 sidecar 镜像与部署脚本（M2 前置）。
 3. M2 启动：Manifest `tools.allow` → patch 工具白名单，本地文件副作用仍走我方 `hooks.callLocalTool`。

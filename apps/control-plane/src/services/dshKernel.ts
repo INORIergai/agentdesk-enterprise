@@ -32,6 +32,11 @@ export interface DshKernelConfig {
   cwd: string;
 }
 
+export interface DshBudgetRates {
+  promptPer1kCny: number;
+  completionPer1kCny: number;
+}
+
 export interface DshKernelInput {
   config: AppConfig;
   kernel: DshKernelConfig;
@@ -44,6 +49,32 @@ export interface DshKernelInput {
   workbenchContext: string;
   /** 解析后的网关配置 */
   llm: { baseUrl: string | null; apiKey: string | null; model: string };
+  /** 剩余预算与折算费率；remainingCny <= 0 时调用方应直接拦截，不应进入内核 */
+  budget: { remainingCny: number; rates: DshBudgetRates };
+}
+
+/** 按 token 用量与配置费率折算成本（与规划循环同一口径）。 */
+export function dshUsageCostCny(
+  inputTokens: number,
+  outputTokens: number,
+  rates: DshBudgetRates,
+): number {
+  const cost =
+    (inputTokens / 1000) * rates.promptPer1kCny + (outputTokens / 1000) * rates.completionPer1kCny;
+  return Math.round(cost * 1_000_000) / 1_000_000;
+}
+
+/**
+ * 剩余预算：任务级覆盖优先，其次 manifest 默认值，最后兜底 3 元（与 runPlanned 一致）。
+ * 返回负数表示已超支。
+ */
+export function remainingDshBudgetCny(
+  overrideCny: number | null | undefined,
+  manifestCapCny: number | null | undefined,
+  spentCny: number,
+): number {
+  const cap = overrideCny ?? manifestCapCny ?? 3;
+  return Math.round((cap - spentCny) * 1_000_000) / 1_000_000;
 }
 
 export interface DshKernelResult {
@@ -58,6 +89,10 @@ export interface DshKernelResult {
   totalTokens: number;
   /** DSH 原始事件（供调用方全量落审计） */
   events: Array<{ type: string; data: Record<string, unknown>; raw: Record<string, unknown> }>;
+  /** 是否因预算越线被中止 */
+  budgetExceeded: boolean;
+  /** 按 token 折算的估算成本（人民币） */
+  costCny: number;
   /** 失败原因 */
   error?: string;
   /** 实际使用的模型 */
@@ -116,6 +151,8 @@ export async function runDshKernel(input: DshKernelInput): Promise<DshKernelResu
       outputTokens: 0,
       totalTokens: 0,
       events: [],
+      budgetExceeded: false,
+      costCny: 0,
       error: '模型网关 API Key 未配置',
       model,
     };
@@ -133,6 +170,8 @@ export async function runDshKernel(input: DshKernelInput): Promise<DshKernelResu
       outputTokens: 0,
       totalTokens: 0,
       events: [],
+      budgetExceeded: false,
+      costCny: 0,
       error: (err as Error).message,
       model,
     };
@@ -148,6 +187,11 @@ export async function runDshKernel(input: DshKernelInput): Promise<DshKernelResu
     provider: 'intranet',
     model,
     timeoutMs: input.config.llmTimeoutMs,
+    budget: {
+      maxCostCny: input.budget.remainingCny,
+      promptPer1kCny: input.budget.rates.promptPer1kCny,
+      completionPer1kCny: input.budget.rates.completionPer1kCny,
+    },
   });
 
   const result = await session.run(buildM1Prompt(input));
@@ -159,6 +203,8 @@ export async function runDshKernel(input: DshKernelInput): Promise<DshKernelResu
     outputTokens: result.outputTokens,
     totalTokens: result.totalTokens,
     events: result.events,
+    budgetExceeded: result.budgetExceeded,
+    costCny: dshUsageCostCny(result.inputTokens, result.outputTokens, input.budget.rates),
     ...(result.error ? { error: result.error } : {}),
     model,
   };
