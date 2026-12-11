@@ -72,6 +72,16 @@ export interface AppConfig {
   /** 桩查重（Dify 未配置）时是否仍请用户确认查重口径；默认 true，避免把桩结果当定性证据 */
   clarifyOnStubMatch: boolean;
   localToolTimeoutMs: number;
+  /** DSH 内核（M1）：默认关闭；开启后通用岗位的对话走 DSH agent loop 而非规划循环 */
+  dshKernelEnabled: boolean;
+  /** dsh 的 node 入口（lib/bin.js） */
+  dshBinPath: string | null;
+  /** 隔离的 DSH_HOME，避免与其它运行实例串扰 */
+  dshHome: string;
+  /** 运行时生成的 profile patch 落盘目录（不入库） */
+  dshPatchDir: string;
+  /** DSH 会话工作目录（沙箱根） */
+  dshWorkspaceDir: string;
   repoRoot: string;
   schemaSqlPath: string;
   specsDir: string;
@@ -158,6 +168,14 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     policyHandshakeRequired: bool(env.POLICY_HANDSHAKE_REQUIRED),
     clarifyOnStubMatch: bool(env.CLARIFY_ON_STUB_MATCH, true),
     localToolTimeoutMs: num(env.LOCAL_TOOL_TIMEOUT_MS, 3000),
+    // DSH 内核默认关闭：未显式开启时行为与 v1.7 完全一致。
+    dshKernelEnabled: bool(env.DSH_KERNEL_ENABLED),
+    dshBinPath: env.DSH_BIN_PATH?.trim() || null,
+    dshHome: path.resolve(env.DSH_HOME ?? path.join(repoRoot, 'data', 'dsh-home')),
+    dshPatchDir: path.resolve(env.DSH_PATCH_DIR ?? path.join(repoRoot, 'data', 'dsh-patches')),
+    dshWorkspaceDir: path.resolve(
+      env.DSH_WORKSPACE_DIR ?? path.join(repoRoot, 'data', 'dsh-workspace'),
+    ),
     repoRoot,
     schemaSqlPath: path.resolve(
       env.SCHEMA_SQL_PATH ?? path.join(repoRoot, 'db', 'init', '01_agentdesk_mvp_schema.sql'),

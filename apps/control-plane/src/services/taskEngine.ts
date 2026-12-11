@@ -49,6 +49,7 @@ import type { PolicyService } from './policyService.js';
 import { duplicateAndAlign } from './dify.js';
 import { generateReview, generateStep, planTask } from './llm.js';
 import { planBudget } from '../lib/agentPlan.js';
+import { runDshKernel, toDeliverable } from './dshKernel.js';
 
 export interface TaskEngineHooks {
   callLocalTool: (
@@ -1048,6 +1049,11 @@ export class TaskEngine {
         KNOWN_SKILLS.has(p.skill.split('@')[0] ?? ''),
       );
       if (genericManifest) {
+        // M1：DSH 内核开关命中且配置完整时走 agent loop；否则与 v1.7 完全一致。
+        if (this.config.dshKernelEnabled && this.config.dshBinPath) {
+          await this.runDsh(ctx);
+          return;
+        }
         await this.runPlanned(ctx);
         return;
       }
@@ -1545,6 +1551,104 @@ export class TaskEngine {
     } catch (err) {
       return { ok: false, error: (err as Error).message };
     }
+  }
+
+  /**
+   * DSH 内核路径（M1：只读对话）。
+   *
+   * 与 runPlanned 并列、互斥。M1 只做对话：工具白名单为空、沙箱 read-only，
+   * 模型不能产生任何副作用。DSH 原始事件全量落 session_events（only-append），
+   * 映射后的 step/token 事件只作为投影视图广播给前端。
+   *
+   * 成本口径：按 token 计数直接展示，不折算金额。
+   */
+  private async runDsh(ctx: RunContext): Promise<void> {
+    const task = ctx.task;
+    const override = this.settings ? await this.settings.resolveLlm() : undefined;
+
+    await this.renewLease(task.id);
+
+    const result = await runDshKernel({
+      config: this.config,
+      kernel: {
+        binPath: this.config.dshBinPath!,
+        dshHome: this.config.dshHome,
+        patchDir: this.config.dshPatchDir,
+        cwd: this.config.dshWorkspaceDir,
+      },
+      manifest: ctx.manifest,
+      prompt: task.input_json.prompt ?? '',
+      conversation: ctx.conversation,
+      workbenchContext: ctx.workbenchContext,
+      llm: {
+        baseUrl: override ? override.baseUrl : this.config.llmBaseUrl,
+        apiKey: override ? override.apiKey : this.config.llmApiKey,
+        model: override?.model ?? this.config.llmModel,
+      },
+    });
+
+    // 规划期间用户可能已取消：不要再发事件或继续执行。
+    if (await this.taskCancelled(task.id)) return;
+
+    // DSH 原始事件全量落审计（只追加），映射只是投影视图。
+    for (const ev of result.events) {
+      await this.emitEvent(task, {
+        eventType: ev.type.startsWith('tool/') ? 'tool_called' : 'skill_invoked',
+        actorType: 'agent',
+        skillRef: `dsh:${ev.type}`,
+        payload: { dshEvent: ev.type, data: ev.data },
+        modelName: result.model,
+      });
+    }
+
+    if (!result.ok) {
+      await this.guardBlocked(
+        ctx,
+        'DSH_KERNEL_FAILED',
+        result.error ?? 'DSH 内核未返回有效回复',
+        'dsh:agent',
+      );
+      await this.finishTask(ctx, 'FAILED');
+      return;
+    }
+
+    // token 用量直接展示，不折算金额。
+    ctx.totalTokens += result.totalTokens;
+    ctx.totalCostCny = 0;
+
+    const deliverable = toDeliverable(result.text, ctx.turn);
+    ctx.deliverables.push(deliverable);
+    await this.persistDeliverables(ctx);
+
+    if (result.reasoning) {
+      await this.emitEvent(task, {
+        eventType: 'skill_invoked',
+        actorType: 'agent',
+        skillRef: 'dsh:reasoning',
+        payload: { title: '思考过程', status: 'success', reasoning: result.reasoning },
+        modelName: result.model,
+      });
+    }
+
+    await this.emitEvent(task, {
+      eventType: 'skill_invoked',
+      actorType: 'agent',
+      skillRef: 'dsh:agent',
+      payload: {
+        title: 'DSH 内核回答',
+        status: 'success',
+        deliverable,
+        inputTokens: result.inputTokens,
+        outputTokens: result.outputTokens,
+        totalTokens: result.totalTokens,
+      },
+      modelName: result.model,
+      promptTokens: result.inputTokens,
+      completionTokens: result.outputTokens,
+      costCny: 0,
+    });
+
+    await this.finishTask(ctx, 'COMPLETED');
   }
 
   /**
