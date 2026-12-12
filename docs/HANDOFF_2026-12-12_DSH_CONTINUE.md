@@ -317,6 +317,10 @@ node scripts/verify-auto-provision.mjs  # 新建账号 → 自动起实例 → �
 不再逐个下发随机临时口令；用户登录 `18999` 后在 `/auth/local/password` 自行改密，管理端只存 scrypt 哈希。
 测试期产生的 `*@verify.local` 账号已全部置为 `disabled`（审计表外键在，故不物理删除）。
 
+**2026-12-12 复核（已执行）**：三个演示账号已通过控制面 `POST /api/admin/accounts/:id/reset-password` 重置为统一初始密码
+（审计动作 `account.reset_password`，`passwordSource:'unified'`），随后用该口令复核：控制面 `POST /api/auth/login` **3/3 200**、
+入口 `18999` 登录 **3/3 200**（落地 `/`，页面含 `__DSH_BOOT__` 与 `bluejay/brand`）。
+
 ### 9.3 环境坑位
 
 | 坑 | 现象 | 处理 |
