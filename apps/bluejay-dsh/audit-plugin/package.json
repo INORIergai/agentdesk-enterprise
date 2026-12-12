@@ -1,0 +1,14 @@
+{
+  "name": "@bluejay/audit-pg",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "index.mjs",
+  "exports": {
+    ".": "./index.mjs"
+  },
+  "description": "Bluejay 审计插件：订阅 session/event，append-only 落 PostgreSQL",
+  "dependencies": {
+    "pg": "^8.11.0"
+  }
+}

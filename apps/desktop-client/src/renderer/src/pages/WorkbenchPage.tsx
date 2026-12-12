@@ -198,16 +198,13 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
     if (!useRunsStore.getState().runs[activeSessionId]) void useRunsStore.getState().load(activeSessionId);
   }, [activeSessionId]);
 
-  // 新交付物出现时自动展开右侧栏，省掉“去哪里看结果”的一步。
+  // 回答正文在对话气泡里；右侧栏固定展示调用步骤（时间线），不再自动跳到交付物页。
   const deliverableCount = run?.deliverables.length ?? 0;
   useEffect(() => {
     if (!deliverableCount) return;
-    const latest = run?.deliverables[deliverableCount - 1];
-    if (!latest) return;
-    setRightOpen(true);
-    setRightTab((cur) => (cur.startsWith('d:') ? cur : `d:${latest.id}`));
+    setRightTab((cur) => (cur.startsWith('d:') ? 'timeline' : cur));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deliverableCount, run?.deliverables[deliverableCount - 1]?.id]);
+  }, [deliverableCount]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -884,7 +881,7 @@ export function WorkbenchPage({ initialKey }: { initialKey?: string }) {
                               <span className="artifact-chip-main">
                                 <span className="artifact-chip-title truncate">{d.title}</span>
                                 <span className="artifact-chip-sub mono">
-                                  {d.content.length} 字符 · 点开在右侧查看
+                                  {d.content.length} 字符 · 点开在右侧查看完整内容
                                 </span>
                               </span>
                               <ChevronRight size={13} />

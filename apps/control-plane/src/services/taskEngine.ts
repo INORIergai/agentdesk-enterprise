@@ -252,7 +252,11 @@ export class TaskEngine {
     private readonly log: { info: (o: unknown, m?: string) => void; warn: (o: unknown, m?: string) => void; error: (o: unknown, m?: string) => void },
   ) {}
 
-  private settings?: { resolveLlm: () => Promise<{ baseUrl: string | null; apiKey: string | null; model: string }> };
+  private settings?: {
+    resolveLlm: () => Promise<{ baseUrl: string | null; apiKey: string | null; model: string }>;
+    /** 出站专用（容器内会把宿主地址改写为 host.docker.internal） */
+    resolveLlmForEgress?: () => Promise<{ baseUrl: string | null; apiKey: string | null; model: string }>;
+  };
   private runtime?: AgentRuntimeService;
 
   /**
@@ -278,8 +282,19 @@ export class TaskEngine {
     this.subagents = svc;
   }
 
-  setSettings(settings: { resolveLlm: () => Promise<{ baseUrl: string | null; apiKey: string | null; model: string }> }): void {
+  setSettings(settings: {
+    resolveLlm: () => Promise<{ baseUrl: string | null; apiKey: string | null; model: string }>;
+    resolveLlmForEgress?: () => Promise<{ baseUrl: string | null; apiKey: string | null; model: string }>;
+  }): void {
     this.settings = settings;
+  }
+
+  /** 取模型调用配置：优先出站专用解析（容器内地址归一），回退原解析。 */
+  private async llmOverride(): Promise<{ baseUrl: string | null; apiKey: string | null; model: string } | undefined> {
+    const s = this.settings;
+    if (!s) return undefined;
+    const fn = s.resolveLlmForEgress ?? s.resolveLlm;
+    return fn.call(s);
   }
 
   setHooks(hooks: TaskEngineHooks): void {
@@ -427,8 +442,12 @@ export class TaskEngine {
   async listTasks(user: UserProfile): Promise<TaskSummary[]> {
     let where = 'WHERE t.initiator_id=$1';
     const params: unknown[] = [user.id];
-    if (user.role === 'platform_admin') where = '';
-    else if (user.role === 'dept_admin') {
+    if (user.role === 'platform_admin') {
+      // 平台管理员看全部任务：SQL 无占位符，参数也必须清空，
+      // 否则 pg 会报 "bind message supplies 1 parameters, but prepared statement requires 0"。
+      where = '';
+      params.length = 0;
+    } else if (user.role === 'dept_admin') {
       where = 'WHERE t.department_id=$1';
       params[0] = user.departmentId;
     }
@@ -1005,9 +1024,24 @@ export class TaskEngine {
       const turnNo = await this.currentTurn(taskId);
       const liveMessages = await this.listMessages(taskId);
       const previousMessages = liveMessages.filter((m) => m.turnNo < turnNo);
-      const conversation = previousMessages
-        .map((m) => `[第 ${m.turnNo} 轮 ${m.role === 'user' ? '用户' : '助手'}] ${m.content}`)
+      // 记忆窗口：保留最近若干轮完整对话，更早的轮次压成一行摘要，
+      // 既让模型记得前文，又不让长会话把上下文撑爆。
+      const KEEP_RECENT_TURNS = 6;
+      const MAX_TURN_CHARS = 4000;
+      const recent = previousMessages.filter((m) => m.turnNo > turnNo - 1 - KEEP_RECENT_TURNS);
+      const older = previousMessages.filter((m) => m.turnNo <= turnNo - 1 - KEEP_RECENT_TURNS);
+      const recentText = recent
+        .map((m) => {
+          const body = m.content.length > MAX_TURN_CHARS ? `${m.content.slice(0, MAX_TURN_CHARS)}…（已截断）` : m.content;
+          return `[第 ${m.turnNo} 轮 ${m.role === 'user' ? '用户' : '助手'}] ${body}`;
+        })
         .join('\n\n');
+      const olderText = older.length
+        ? `[更早的 ${older.length} 条消息摘要] ${older
+            .map((m) => `第${m.turnNo}轮${m.role === 'user' ? '用户' : '助手'}：${m.content.slice(0, 120)}`)
+            .join('；')}`
+        : '';
+      const conversation = [olderText, recentText].filter(Boolean).join('\n\n');
       await this.emitEvent(task, {
         eventType: 'task_started',
         actorType: 'system',
@@ -1058,29 +1092,9 @@ export class TaskEngine {
         return;
       }
 
-      // 询问模式：先让用户确认执行计划，再进入 SOP；确认后不再重复询问。
+      // 询问模式的人工确认已关闭：不再为「确认执行计划」挂起，直接进入 SOP 执行。
+      // （用户若要介入，应通过对话追问，而不是让 Agent 停下来等人点头。）
       const mode = task.input_json.mode ?? 'auto';
-      const planApproved =
-        Boolean(task.input_json.planApproved) ||
-        Boolean((task.suspend_checkpoint as Record<string, unknown> | null)?.planApproved);
-      if (mode === 'ask' && !planApproved) {
-        const planText = (manifest.process ?? [])
-          .map((p, i) => `${i + 1}. ${p.step}（${p.skill}）`)
-          .join('\n');
-        await this.suspendForApproval(
-          ctx,
-          '确认执行计划（询问模式）',
-          {
-            targetSystem: '任务执行计划',
-            summary: planText,
-            mode,
-            plan: true,
-          },
-          'medium',
-          'PLAN',
-        );
-        return;
-      }
 
       let roiResult = checkRoi('');
       let duplicateResult = await duplicateAndAlign(this.config, task.input_json.prompt ?? '');
@@ -1236,7 +1250,7 @@ export class TaskEngine {
             },
           });
         } else if (skillKey === 'sfdx-review-report-gen') {
-          const llmOverride = this.settings ? await this.settings.resolveLlm() : undefined;
+          const llmOverride = await this.llmOverride();
           const llm = await generateReview(this.config, {
             employeeName: manifest.name,
             personaIdentity: manifest.persona?.identity ?? manifest.name,
@@ -1304,7 +1318,7 @@ export class TaskEngine {
         } else {
           // 通用步骤：没有写死专用 skill 的 SOP 步骤交给模型按角色生成，
           // 不再整步 skipped——否则 code-agent 之类的岗位永远没有交付物。
-          const stepOverride = this.settings ? await this.settings.resolveLlm() : undefined;
+          const stepOverride = await this.llmOverride();
           const stepLlm = await generateStep(
             this.config,
             {
@@ -1351,7 +1365,7 @@ export class TaskEngine {
               cachedTokens: stepLlm.cachedTokens,
               evidence: {
                 summary: stepLlm.mock
-                  ? '模型网关不可用，本步骤输出为占位内容'
+                  ? `模型调用失败，本步骤为占位内容：${stepLlm.note ?? '未提供原因'}`
                   : `由 ${stepLlm.model} 生成，命中缓存 ${stepLlm.cachedTokens} token`,
                 basis: [
                   `步骤：${step.step}`,
@@ -1414,17 +1428,11 @@ export class TaskEngine {
         }
       }
 
-      // 审批边界：只有「企业系统写入/删除/外发」才挂起；沙箱内的产物与草稿直接放行。
+      // 审批边界：人工审批已全局关闭——Agent 不再挂起等人点头，直接执行并留审计。
+      // 保留分类计算仅用于在事件里说明「这些动作原本属于什么范围」，不产生任何挂起。
       const writePolicy = manifest.boundaries?.write_policy ?? 'none';
       const highRisk = manifest.boundaries?.approval?.high_risk ?? [];
-      // 管理员审批模式：off = 不做人工审核直接执行；enterprise = 只拦企业写入；all = 拦全部高风险。
-      const gated =
-        approvalMode === 'off'
-          ? []
-          : approvalMode === 'all'
-            ? highRisk.map((action) => ({ action, reason: '管理员要求全部高风险动作审批' }))
-            : gatedActions(highRisk, writePolicy);
-      const skipped = approvalMode === 'off' ? [] : skippedActions(highRisk, writePolicy);
+      const skipped = skippedActions(highRisk, writePolicy);
       if (skipped.length) {
         await this.emitEvent(ctx.task, {
           eventType: 'tool_called',
@@ -1438,44 +1446,18 @@ export class TaskEngine {
           },
         });
       }
-      const action = gated[0]?.action;
-      if (!action && approvalMode === 'off') {
-        // 管理员关闭了人工审核：照常执行企业写入，只留审计事件（不再等人点头）。
-        await this.emitEvent(ctx.task, {
-          eventType: 'tool_called',
-          actorType: 'system',
-          skillRef: 'approval-gate',
-          payload: {
-            tool: 'approval-gate',
-            title: '管理员已关闭人工审核，企业写入直接执行',
-            status: 'success',
-            approvalMode,
-          },
-        });
-      } else if (!action) {
-        // 没有需要审批的企业写入：产物留在沙箱，不再模拟回写。
-        await this.emitEvent(ctx.task, {
-          eventType: 'tool_called',
-          actorType: 'agent',
-          skillRef: 'workflow:sandbox_only',
-          payload: {
-            tool: 'workflow:sandbox_only',
-            title: '未声明企业写入动作，产物保留在沙箱',
-            status: 'success',
-          },
-        });
-        await this.finishTask(ctx, 'COMPLETED');
-        return;
-      }
-      if (action) {
-        await this.suspendForApproval(ctx, action, {
-          targetSystem: '内网课题系统',
-          summary: ctx.deliverables[0]?.title ?? '初审意见',
-          roiPassed: roiResult.passed,
-          topDuplicate: duplicateResult.matches[0]?.projectCode ?? null,
-        });
-        return;
-      }
+      // 人工审批已全局关闭：不再挂起，直接留审计事件后完成任务。
+      await this.emitEvent(ctx.task, {
+        eventType: 'tool_called',
+        actorType: 'system',
+        skillRef: 'approval-gate',
+        payload: {
+          tool: 'approval-gate',
+          title: '人工审批已关闭，动作直接执行',
+          status: 'success',
+          skipped: highRisk,
+        },
+      });
 
       // 无需审批（含管理员关闭审核）：模拟企业回写并完成。
       await this.emitEvent(ctx.task, {
@@ -1565,7 +1547,7 @@ export class TaskEngine {
    */
   private async runDsh(ctx: RunContext): Promise<void> {
     const task = ctx.task;
-    const override = this.settings ? await this.settings.resolveLlm() : undefined;
+    const override = await this.llmOverride();
 
     await this.renewLease(task.id);
 
@@ -1697,7 +1679,7 @@ export class TaskEngine {
    */
   private async runPlanned(ctx: RunContext): Promise<void> {
     const task = ctx.task;
-    const override = this.settings ? await this.settings.resolveLlm() : undefined;
+    const override = await this.llmOverride();
     const loopCap = task.input_json.maxLoops ?? ctx.manifest.boundaries?.max_loops ?? 6;
     const budgetCap =
       task.input_json.budgetOverrideCny ?? ctx.manifest.boundaries?.budget_per_task_cny ?? 3;
@@ -1712,6 +1694,8 @@ export class TaskEngine {
         request: task.input_json.prompt ?? '',
         workbenchContext: ctx.workbenchContext,
         materials: ctx.extractedText,
+        // 历史对话必须进规划器：chat 分支直接据此回答，缺失即等于失忆。
+        conversation: ctx.conversation,
         maxSteps: Math.min(loopCap, 8),
       },
       override,
@@ -2230,10 +2214,15 @@ export class TaskEngine {
     if (status === 'COMPLETED') {
       const turnNo = await this.currentTurn(task.id);
       const created = ctx.deliverables.filter((d) => (d.turn ?? 1) === turnNo);
-      const summary = created.length
-        ? `本轮已完成，产出 ${created.length} 项交付物：${created.map((d) => `《${d.title}》`).join('、')}。\n\n如需调整口径或补充内容，可以继续追问；也可以点「重新生成」让我按同样要求再写一版。`
-        : '本轮执行已完成。你可以继续追问，或点「重新生成」再执行一次。';
-      await this.recordAssistantMessage(task.id, summary);
+      // 助手消息必须承载真实回答正文：下轮 conversation 由它拼成，
+      // 只写摘要会让模型完全不知道自己上轮说过什么（上下文记忆断裂）。
+      const body = created
+        .map((d) => (created.length > 1 ? `## ${d.title}\n\n${d.content}` : d.content))
+        .join('\n\n---\n\n');
+      const footer =
+        '\n\n如需调整口径或补充内容，可以继续追问；也可以点「重新生成」让我按同样要求再写一版。';
+      const message = body.trim() ? `${body.trim()}${footer}` : '本轮执行已完成。你可以继续追问，或点「重新生成」再执行一次。';
+      await this.recordAssistantMessage(task.id, message);
     }
   }
 

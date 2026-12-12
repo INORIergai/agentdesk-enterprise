@@ -8,21 +8,23 @@
    ========================================================================== */
 :root,
 [data-theme='light'] {
-  --bg-canvas: #f4f8ff;
-  --mica-a: rgba(120, 190, 255, 0.2);
-  --mica-b: rgba(47, 107, 250, 0.12);
-  --bg-rail: rgba(252, 254, 255, 0.9);
-  --bg-panel: #f6faff;
+  /* 浅色主题：加大墨色与灰阶差，避免「一片白」导致文字/按钮糊在一起。
+     画布与卡片拉开层级，次要文字仍满足 WCAG AA（≥4.5:1）。 */
+  --bg-canvas: #e8eef8;
+  --mica-a: rgba(120, 190, 255, 0.16);
+  --mica-b: rgba(47, 107, 250, 0.1);
+  --bg-rail: #dfe7f3;
+  --bg-panel: #eef3fb;
   --bg-surface: #ffffff;
   --bg-elevated: #ffffff;
-  --bg-subtle: #eef5ff;
-  --bg-muted: #e5eefc;
-  --bg-hover: rgba(47, 107, 250, 0.06);
-  --border: #e3ecf9;
-  --border-strong: #c8d9f2;
-  --text-primary: #0c1e3a;
-  --text-secondary: #43597a;
-  --text-muted: #6c7f9c;
+  --bg-subtle: #e3ebf7;
+  --bg-muted: #d3deee;
+  --bg-hover: rgba(47, 107, 250, 0.09);
+  --border: #c3d2e8;
+  --border-strong: #93aed3;
+  --text-primary: #07152b;
+  --text-secondary: #24374f;
+  --text-muted: #44586f;
   --accent-rgb: 47, 107, 250;
   --accent2-rgb: 56, 189, 248;
   --accent3-rgb: 139, 92, 246;
@@ -61,21 +63,23 @@
 }
 
 [data-theme='dark'] {
-  --bg-canvas: #070b14;
-  --mica-a: rgba(56, 189, 248, 0.1);
-  --mica-b: rgba(29, 78, 216, 0.2);
-  --bg-rail: rgba(13, 21, 37, 0.76);
-  --bg-panel: #0c1424;
-  --bg-surface: #111c31;
-  --bg-elevated: #131c2e;
-  --bg-subtle: #16223a;
-  --bg-muted: #1b2942;
-  --bg-hover: rgba(255, 255, 255, 0.05);
-  --border: rgba(148, 163, 184, 0.14);
-  --border-strong: rgba(148, 163, 184, 0.3);
-  --text-primary: #f4f7fb;
-  --text-secondary: #aeb9c9;
-  --text-muted: #8593a8;
+  /* 深色主题：画布压暗、卡片提亮，拉开层级；边框与次要文字同步提亮，
+     避免按钮/动效在暗底上糊成一片。 */
+  --bg-canvas: #05080f;
+  --mica-a: rgba(56, 189, 248, 0.08);
+  --mica-b: rgba(29, 78, 216, 0.16);
+  --bg-rail: #0a111e;
+  --bg-panel: #0b1322;
+  --bg-surface: #131d31;
+  --bg-elevated: #1a2740;
+  --bg-subtle: #1c2a45;
+  --bg-muted: #26375a;
+  --bg-hover: rgba(255, 255, 255, 0.08);
+  --border: rgba(148, 163, 184, 0.24);
+  --border-strong: rgba(148, 163, 184, 0.44);
+  --text-primary: #ffffff;
+  --text-secondary: #d5deea;
+  --text-muted: #a9b6c9;
   --accent-rgb: 59, 130, 246;
   --accent2-rgb: 56, 189, 248;
   --accent3-rgb: 167, 139, 250;

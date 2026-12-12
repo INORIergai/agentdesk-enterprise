@@ -148,7 +148,31 @@ export interface StepResult {
   note?: string;
 }
 
-function mockStep(input: StepPromptInput): string {
+/** 网关失败原因的诊断文本：同时出现在正文与 note，避免静默降级。 */
+function gatewayFailureHint(reason: string): string {
+  const hint: string[] = [];
+  if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|EAI_AGAIN/i.test(reason)) {
+    hint.push('（网络不可达：若服务运行在容器内，请确认容器能访问该地址，例如改用 host.docker.internal 或 host 网络）');
+  }
+  if (/\b40[13]\b/.test(reason)) hint.push('（鉴权失败：请检查网关 API Key 是否有效）');
+  if (/\b404\b/.test(reason)) hint.push('（路径不存在：请确认 baseURL 以 /v1 结尾）');
+  return hint.join('');
+}
+
+/** 把 fetch/Node 网络错误压成可读原因（含底层 cause 的 code），用于透出到界面。 */
+function describeFetchError(err: unknown): string {
+  const e = err as { message?: string; name?: string; cause?: { code?: string; message?: string } };
+  const base = e?.message || String(err) || '未知错误';
+  const code = e?.cause?.code || e?.cause?.message;
+  const timeout = e?.name === 'TimeoutError' || /timeout/i.test(base);
+  const parts = [base];
+  if (code && !base.includes(code)) parts.push(code);
+  if (timeout) parts.push('请求超时');
+  return parts.join(' / ');
+}
+
+function mockStep(input: StepPromptInput, failure?: string): string {
+  const reason = failure?.trim();
   return [
     `### ${input.step}`,
     '',
@@ -156,7 +180,9 @@ function mockStep(input: StepPromptInput): string {
     `- 输入：${input.request.slice(0, 200) || '（空）'}`,
     input.prior ? `- 前序产出：\n${input.prior}` : '- 尚无前序产出',
     '',
-    '> 模型网关不可用，本步骤输出为确定性占位；请配置模型网关后重新生成。',
+    reason
+      ? `> **模型调用失败**：${reason}${gatewayFailureHint(reason)}\n>\n> 下面是确定性占位内容，不是模型输出。修复网关后点「重新生成」。`
+      : '> 模型网关未配置，本步骤输出为确定性占位；请在管理端「模型网关」配置后重新生成。',
   ].join('\n');
 }
 
@@ -171,6 +197,8 @@ export interface PlanPromptInput {
   request: string;
   workbenchContext?: string;
   materials?: string;
+  /** 之前轮次的对话历史：chat 分支直接据此回答，缺失即等于失忆 */
+  conversation?: string;
   maxSteps: number;
 }
 
@@ -182,6 +210,8 @@ export interface PlanResult {
   completionTokens: number;
   costCny: number;
   cachedTokens: number;
+  /** 降级时为真实失败原因，供界面透出 */
+  note?: string;
 }
 
 /** 主 Agent 规划：判断任务类型与步骤；解析失败退化为单步，不阻断任务。 */
@@ -197,6 +227,7 @@ export async function planTask(
     `角色：${input.personaIdentity}`,
     `使命：${input.mission}`,
     input.workbenchContext ? `工作台约定：${input.workbenchContext}` : '',
+    input.conversation ? `历史对话（用户与你的往轮原文，请据此保持记忆与口径一致）：\n${input.conversation}` : '',
     `用户诉求：${input.request}`,
     input.materials ? `材料摘录：${input.materials.slice(0, 4000)}` : '',
     '',
@@ -245,8 +276,20 @@ export async function planTask(
         costCny: Math.round(costCny * 1_000_000) / 1_000_000,
         cachedTokens: json.usage?.prompt_tokens_details?.cached_tokens ?? 0,
       };
-    } catch {
-      /* 规划失败退化为单步 */
+    } catch (err) {
+      // 不静默：把真实原因带到上层与日志，便于定位
+      const reason = describeFetchError(err);
+      console.warn(`[llm] planTask 失败，退化为单步：${reason}`);
+      return {
+        plan: parseTaskPlan('', input.maxSteps),
+        mock: true,
+        model: 'mock-deterministic-v1',
+        promptTokens: 0,
+        completionTokens: 0,
+        costCny: 0,
+        cachedTokens: 0,
+        note: `规划阶段模型调用失败：${reason}`,
+      };
     }
   }
   return {
@@ -257,6 +300,7 @@ export async function planTask(
     completionTokens: 0,
     costCny: 0,
     cachedTokens: 0,
+    note: 'LLM 网关未配置（LLM_BASE_URL 为空），使用确定性占位',
   };
 }
 
@@ -331,7 +375,9 @@ export async function generateStep(
         cachedTokens,
       };
     } catch (err) {
-      const content = mockStep(input);
+      const reason = describeFetchError(err);
+      console.error(`[llm] generateStep 失败，回退占位：${reason}`);
+      const content = mockStep(input, reason);
       onToken?.(content);
       return {
         content,
@@ -341,7 +387,7 @@ export async function generateStep(
         completionTokens: estimateTokens(content),
         costCny: 0,
         cachedTokens: 0,
-        note: `LLM 调用失败，回退确定性 mock：${(err as Error).message}`,
+        note: `LLM 调用失败：${reason}`,
       };
     }
   }
@@ -355,7 +401,7 @@ export async function generateStep(
     completionTokens: 0,
     costCny: 0,
     cachedTokens: 0,
-    note: 'LLM 网关未配置，使用确定性 mock 模型（可在管理端「模型网关」在线配置）',
+    note: 'LLM 网关未配置（LLM_BASE_URL 为空），使用确定性占位',
   };
 }
 

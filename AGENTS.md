@@ -22,7 +22,7 @@
    - 表单视图与 Monaco YAML 代码视图共用内存中的 `ManifestAST`；存在语法错误时禁止切回表单视图。
 5. **合规许可证红线**
    - 使用 LiteLLM 时**严禁引入或启用 `litellm/enterprise/` 商业目录**，仅允许使用 MIT 开源部分。
-   - DSH / dsh-superagent 仅作为设计参照（Mandate、Guard、only-append 日志），严禁将其作为运行时强依赖钉死版本。
+   - DSH / dsh-superagent 可作为**运行时内核**（MIT，锁定版本、内网私有化部署）；其 Mandate、Guard、only-append 日志等仍作为设计参照。引入前须核验许可证与零外链，不得引入商业载荷。
    - 社区引入的 `SKILL.md` 必须先经过静态安全扫描与许可证核验，不得跳过审核直接上线。
 
 ---

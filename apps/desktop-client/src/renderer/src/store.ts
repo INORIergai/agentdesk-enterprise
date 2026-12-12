@@ -25,7 +25,8 @@ interface AppStore {
 export const useAppStore = create<AppStore>((set) => ({
   info: null,
   auth: { authenticated: false, user: null, mock: false },
-  theme: 'light',
+  // 默认深色：高对比、低眩光，长时间阅读不刺眼；浅色主题保留为可切换选项。
+  theme: 'dark',
   policy: null,
   notices: [],
   dismissedNotices: [],

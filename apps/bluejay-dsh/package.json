@@ -1,0 +1,35 @@
+{
+  "name": "@bluejay/dsh",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Bluejay = DSH 内核 + Bluejay 插件（step-1：单用户只读对话闭环）",
+  "bin": {
+    "bluejay": "bin/bluejay.mjs"
+  },
+  "scripts": {
+    "start": "node bin/bluejay.mjs",
+    "dump": "node bin/bluejay.mjs --dump-config",
+    "verify": "node scripts/verify.mjs",
+    "supervisor": "node bin/supervisor.mjs",
+    "verify:multi": "node scripts/verify-supervisor.mjs",
+    "e2e:readonly": "node scripts/e2e-readonly.mjs",
+    "gateway": "node bin/gateway.mjs",
+    "verify:proxy": "node scripts/verify-proxy.mjs",
+    "verify:audit": "node scripts/verify-audit.mjs",
+    "build:brand": "node scripts/build-brand.mjs",
+    "verify:sso": "node scripts/verify-sso.mjs",
+    "gateway:sso": "node bin/gateway.mjs --auth sso-local",
+    "verify:policy": "node scripts/verify-policy.mjs",
+    "gateway:mgmt": "node bin/gateway.mjs --mgmt",
+    "verify:admin": "node scripts/verify-admin-bridge.mjs",
+    "verify:push": "node scripts/verify-policy-push.mjs",
+    "verify:firstscreen": "node scripts/verify-firstscreen.mjs"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh": "0.2.2-rc.5"
+  },
+  "engines": {
+    "node": ">=24.9.0"
+  }
+}

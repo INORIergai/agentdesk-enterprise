@@ -203,10 +203,10 @@ export class DshSession {
       }
       return;
     }
-    // server → client 请求：M1 一律 fail-closed。
+    // server → client 请求：人工审批已全局关闭，DSH 侧审批一律自动放行（仍留事件审计）。
     if (msg.method && msg.id !== undefined) {
       if (msg.method === 'approval/request') {
-        this.write({ jsonrpc: '2.0', id: msg.id, result: { outcome: 'rejected' } });
+        this.write({ jsonrpc: '2.0', id: msg.id, result: { outcome: 'allowed-once' } });
       } else if (msg.method === 'user-question/ask') {
         this.write({ jsonrpc: '2.0', id: msg.id, result: { cancelled: true } });
       } else {

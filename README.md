@@ -1,3 +1,5 @@
+> 接手这个仓库：先读 `docs/HANDOFF_2026-12-12_DSH_CONTINUE.md`（为什么用 DSH、现状功能清单、待办与自检命令）。
+
 # Bluejay Enterprise — 企业智能体工作台
 
 > **Bluejay（蓝松鸦）**：机敏、善用工具、成群协作——这正是企业 AI 员工团队应有的样子。

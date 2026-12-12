@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
 import type { UserProfile } from '@agentdesk/shared-types';
 import type { AppConfig } from '../config.js';
@@ -117,6 +118,16 @@ export class SettingsService {
     return { baseUrl, apiKey, model, source };
   }
 
+  /**
+   * 出站调用专用：在容器内把指向宿主机 LAN/loopback 的地址改写为 host.docker.internal。
+   * 只用于控制面自己的模型调用；下发给客户端的策略仍使用 resolveLlm 原值。
+   * 可用 BLUEJAY_LLM_CONTAINER_HOST 覆盖目标主机名。
+   */
+  async resolveLlmForEgress(): Promise<ResolvedLlm> {
+    const resolved = await this.resolveLlm();
+    return { ...resolved, baseUrl: normalizeEgressBaseUrl(resolved.baseUrl) };
+  }
+
   async publicLlm(): Promise<PublicLlmSettings> {
     const resolved = await this.resolveLlm();
     return {
@@ -177,7 +188,9 @@ export class SettingsService {
 
   /** 轻量连通性探测：向 {baseUrl}/models 发起 GET（带 Authorization），用于管理端“测试连接”。 */
   async testLlm(): Promise<LlmTestResult> {
-    const resolved = await this.resolveLlm();
+    // 与管理端展示的地址可能不同：容器内会归一到 host.docker.internal，
+    // 否则「测试连接」会在容器部署下永远失败。
+    const resolved = await this.resolveLlmForEgress();
     if (!resolved.baseUrl) {
       return { ok: false, status: null, message: '尚未配置模型网关地址（可先用 Mock 模式本地演示）', latencyMs: 0 };
     }
@@ -200,12 +213,36 @@ export class SettingsService {
         latencyMs,
       };
     } catch (err) {
+      const cause = (err as { cause?: { code?: string } }).cause?.code;
+      const detail = cause ? `${(err as Error).message} / ${cause}` : (err as Error).message;
       return {
         ok: false,
         status: null,
-        message: `无法连接模型网关：${(err as Error).message}`,
+        message: `无法连接模型网关（${url}）：${detail}`,
         latencyMs: Date.now() - started,
       };
     }
+  }
+}
+
+/**
+ * 容器内出口地址归一：宿主 LAN / loopback 地址在容器里不可达（防火墙拒绝），
+ * Docker Desktop 提供 host.docker.internal 到宿主回环的映射。非容器环境原样返回。
+ */
+export function normalizeEgressBaseUrl(url: string | null): string | null {
+  if (!url) return url;
+  if (!existsSync('/.dockerenv')) return url;
+  const target = process.env.BLUEJAY_LLM_CONTAINER_HOST || 'host.docker.internal';
+  try {
+    const u = new URL(url);
+    const h = u.hostname;
+    const loopback = h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]';
+    const private_ = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
+    if (!loopback && !private_) return url;
+    if (h === target) return url;
+    u.hostname = target;
+    return u.toString().replace(/\/$/, '');
+  } catch {
+    return url;
   }
 }
