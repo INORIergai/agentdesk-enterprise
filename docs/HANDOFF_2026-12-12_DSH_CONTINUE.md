@@ -220,7 +220,13 @@ INTRANET_LLM_API_KEY=<密钥> node scripts/verify-firstscreen.mjs   # 首屏 6 �
 `dsh-hmr` 在 web profile 启用且本应监听 `cordis.patch.yml`，但实测**未观察到重载**（日志无输出、`__DSH_BOOT__` 的 `rev` 未变）。
 当前权威路径：**启动加载 + `/mgmt/push` 的 `restart:true` 兜底**。若要真热更新，建议做 DSH host 侧插件直接读 PG 策略并应用。
 
-### 8.3 P2 0.3 升级（等 stable）
+### 8.3 P2 0.3 升级（**已决策：暂不升级**）
+
+> **决策（2026-12-12，用户确认）**：维持 `@deepseek-ai/dsh@0.2.2-rc.5`，不升级到 `0.3.0-alpha.1`。
+> 复核依据：npm `latest/next` 均为 `0.2.2-rc.5`；`0.3.0-alpha.1` 仅存在于 `alpha` 标签与 GitHub prerelease；
+> 官方明示破坏性未确认；其新特性（DeepSeek 账号导入、远程连接设备管理）与本项目零外链红线冲突。
+> 当前 `apps/bluejay-dsh/package.json` 精确锁定 `0.2.2-rc.5`，仓库内无 0.3 引用。
+> 若日后重启升级评估，先做非破坏性探针（tmp 目录装新版跑全部自检），再决定是否动 main。
 
 | 0.3 变更 | 价值 | 结论 |
 | --- | --- | --- |
