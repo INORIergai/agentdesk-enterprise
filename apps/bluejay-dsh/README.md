@@ -1,7 +1,28 @@
-# Bluejay on DSH（step-1：单用户只读对话闭环）
+# Bluejay on DSH（员工 Web 客户端）
 
-> 依据：`docs/HANDOFF_2026-12-11_DSH_KERNEL_DECISION.md`
+> [交接与迁移验收](../../docs/HANDOFF_2026-12-12_DSH_CONTINUE.md) §8.1：正式客户端选型已确定，尚未发布。员工通过内网网关进入 DSH Web UI；管理端独立部署。下方单用户启动示例仅用于开发自检。
 > 结论：**Bluejay = DSH 内核 + 我们的插件**，不做桥接层。产品跑在自定义 DSH profile 上，管理能力以插件挂入，品牌保留 Bluejay。
+
+## 企业入口验收（Windows / PowerShell 7）
+
+在本目录运行。使用已有隔离自检库 `127.0.0.1:55432/bluejay`（用户 bluejay），要求已初始化 SSO、策略与资产表。不要与重置测试数据的脚本并行运行。先确认 18996、18997、18999 空闲。请在专用终端中输入凭据，不要写入仓库。
+
+```powershell
+$env:BLUEJAY_AUDIT_PG_PASSWORD = Read-Host '隔离测试库密码' -MaskInput
+$env:INTRANET_LLM_API_KEY = Read-Host '内网模型密钥' -MaskInput
+$env:BLUEJAY_TEST_PASS = Read-Host '自定本次临时员工口令（至少 12 位）' -MaskInput
+try {
+  node scripts/verify-enterprise.mjs --review
+} finally {
+  Remove-Item Env:BLUEJAY_TEST_PASS, Env:INTRANET_LLM_API_KEY, Env:BLUEJAY_AUDIT_PG_PASSWORD -ErrorAction SilentlyContinue
+}
+```
+
+1. 等待 PASS 后打开 [本机登录页](http://127.0.0.1:18999/login)。在两个独立浏览器配置中分别使用终端打印的邮箱和刚设置的临时口令。
+2. 各发送不同的测试消息，确认可输入、收到回复、刷新后会话独立。分别访问 [个人策略](http://127.0.0.1:18999/api/me/policy) 和 [可见资产](http://127.0.0.1:18999/api/me/assets)，核对 testGroup 和自己的临时资产 ID 等于邮箱前缀，不含另一人的私有资产。
+3. [退出登录](http://127.0.0.1:18999/auth/logout) 后应返回登录页，个人策略不可读。终端按回车停止测试实例并清理临时数据库记录；不要直接关闭终端。测试 home 与浏览器目录可能保留，勿输入业务材料。
+
+去掉 `--review` 只跑 HTTP 自检（无需模型）；加 `--browser` 用独立 Edge 页面自动逐键输入、检查真实回复与 WebSocket。测试端口不是生产入口。正式部署使用稳定的内网 SSO 密钥和独立管理凭据，实例名精确匹配账号 sso_sub（无值时取 id）；策略变更需显式重启并重新登录，不依赖 HMR。
 
 ## 已确认决策（2026-12-12）
 | # | 决策 | 选择 |
@@ -61,6 +82,9 @@ INTRANET_LLM_API_KEY=<密钥> node bin/gateway.mjs --users alice,bob --entry-por
 BLUEJAY_AUTH_PG_URL=<pg> BLUEJAY_SSO_SECRET=<密钥> node bin/gateway.mjs --users alice,bob --auth local
 # 访问 http://<entry>:8899/u/alice/ 、/u/bob/
 
+# 自动模式（推荐）：省略 --users → 读 accounts 表启用账号，15s 对账增删实例
+pwsh -File scripts/start-gateway.ps1         # 入口 18999，实例自 19000 起；密钥只从仓库根 .env 读
+
 # 审计插件自检（真实对话 → 落 PG → 断言；pg 从 control-plane 解析）
 # 可用隔离测试库：BLUEJAY_AUDIT_PG_HOST/PORT/USER/PASSWORD/DB 覆盖
 INTRANET_LLM_API_KEY=<密钥> node scripts/verify-audit.mjs
@@ -70,6 +94,13 @@ INTRANET_LLM_API_KEY=<密钥> node scripts/verify-audit.mjs
 - `BLUEJAY_DSH_HOME` — 覆盖每用户 home（默认 `%LOCALAPPDATA%\\Bluejay\\dsh-home\\<user>`）。
 - `BLUEJAY_LLM_BASE_URL` / `BLUEJAY_LLM_MODEL` — 覆盖网关地址/模型（默认 `http://192.168.31.143:3425/v1` / `auto/deepseek-v4.1-flash`）。
 - `DSH_CLIENT_BUILD_PROFILE` / `DSH_CLIENT_TITLE` — 品牌（默认 `bluejay` / `Bluejay`）。
+
+## 账号与口令（自动分配 + 统一初始密码）
+
+- **实例来源**：`accounts` 表里 `status='active'` 的账号，实例键 = `coalesce(nullif(sso_sub,''), id::text)`；新增账号无需重启网关（15s 对账起实例），停用账号实例自动回收。
+- **新建/重置口令**：控制面统一使用 `INITIAL_ACCOUNT_PASSWORD`（未设则回退 `SEED_ADMIN_PASSWORD`），只存 scrypt 哈希，响应 `passwordSource` 标明来源且**不回显明文**；显式指定口令仍可用，长度下限 8 位。
+- **用户自助改密**：登录入口后访问 `/auth/local/password`（校验当前口令；与实例/DSH_HOME 无关，改的是 accounts 表）。管理端顶部钥匙按钮走 `POST /api/auth/password`。
+- **自检**：`node scripts/verify-password-policy.mjs`（17 项）、`node scripts/verify-auto-provision.mjs`（15 项，需控制面 + 网关自动模式）。
 
 ## 验证状态
 - ✅ `--dump-config`：零外链（`externalHosts=[]`）、21 个真实工具行全禁用（`toolLeaks=[]`）、`provider=intranet`、`ui-brand-official` 已禁用。
@@ -83,6 +114,8 @@ INTRANET_LLM_API_KEY=<密钥> node scripts/verify-audit.mjs
 - ✅ **持久化审计插件**：`scripts/verify-audit.mjs` → `ok:true`（真实对话事件 19 行 append-only 落 PG，含 turn/start~turn/end；UPDATE/DELETE 被触发器拒绝 `tamperRejected:true`）。
 - ✅ **反向代理网关**：`scripts/verify-proxy.mjs` → `ok:true`（alice/bob 命中各自上游、未知用户 404、WS 双向回显）；实机冒烟 `/u/alice/`→401、`/u/bob/`→401、`/u/carol/`→404（入口 8899，实例 18801/18802）。
 - ✅ **真机只读对话（真实模型 + 内网网关）**：`scripts/e2e-readonly.mjs` → `ok:true`；模型回复「当前没有可用工具」、**零 tool 事件**、`turnEnd=completed`、真实计费（≈2.8k tokens）。证明工具面收敛在真实引擎上生效。
+- ✅ **账号自动分配实例**：`scripts/verify-auto-provision.mjs` → `ok:true`（15/15：控制面建号 → 12~21s 内自动起实例 → 直接登录 18999 落到 Bluejay 页面 → 入口改密 → 管理员重置回统一口令 → 禁用后 6s 回收实例）。
+- ✅ **统一初始密码 + 自助改密**：`scripts/verify-password-policy.mjs` → `ok:true`（17/17：unified 口令入库、响应无明文、8 位下限、当前口令错误/过短被拒、改密后旧口令 401、重置回统一）。
 - ⏳ 侧栏品牌 slot 插件：脚手架就绪，待构建/安装（见 `brand-plugin/README.md`）。
 
 ## 下一步（按 §7 逐步加插件）

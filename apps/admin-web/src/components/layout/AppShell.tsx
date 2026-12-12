@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -8,6 +8,7 @@ import {
   Bug,
   Cpu,
   FileCheck2,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Megaphone,
@@ -29,6 +30,10 @@ import { usePresenceStore } from '../../store/presence';
 import { useUiStore } from '../../store/ui';
 import { cn } from '../../lib/cn';
 import { BluejayMark } from '../brand/BluejayMark';
+import { Button } from '../ui/Button';
+import { TextField } from '../ui/Field';
+import { Overlay } from '../ui/Overlay';
+import { toast } from '../../store/ui';
 
 const NAV_ITEMS = [
   { id: 'overview', path: '/overview', label: '总览大盘', icon: LayoutDashboard },
@@ -61,6 +66,37 @@ export function AppShell() {
   const logout = useAuthStore((s) => s.logout);
   const presence = usePresenceStore();
   const mock = isMockEnabled();
+
+  // 自助改密：统一初始密码只用于建号 / 重置，员工登录后在此换成自己的口令。
+  const [pwdOpen, setPwdOpen] = useState(false);
+  const [pwdForm, setPwdForm] = useState({ current: '', next: '', confirm: '' });
+  const [pwdError, setPwdError] = useState('');
+  const [pwdSaving, setPwdSaving] = useState(false);
+
+  function openPassword() {
+    setPwdForm({ current: '', next: '', confirm: '' });
+    setPwdError('');
+    setPwdOpen(true);
+  }
+
+  async function submitPassword() {
+    setPwdError('');
+    if (!pwdForm.current) return setPwdError('请填写当前密码');
+    if (pwdForm.next.length < 8) return setPwdError('新密码至少 8 位');
+    if (pwdForm.next !== pwdForm.confirm) return setPwdError('两次输入的新密码不一致');
+    if (pwdForm.next === pwdForm.current) return setPwdError('新密码不能与当前密码相同');
+    setPwdSaving(true);
+    try {
+      await adminApi.changePassword(pwdForm.current, pwdForm.next);
+      toast('密码已修改，下次登录请使用新密码', 'success');
+      setPwdOpen(false);
+      setPwdForm({ current: '', next: '', confirm: '' });
+    } catch (err) {
+      setPwdError(err instanceof Error ? err.message : '修改密码失败');
+    } finally {
+      setPwdSaving(false);
+    }
+  }
 
   const overviewQuery = useQuery({ queryKey: qk.overview, queryFn: adminApi.overview });
   const bugsQuery = useQuery({
@@ -209,6 +245,17 @@ export function AppShell() {
 
             <button
               type="button"
+              onClick={openPassword}
+              className="btn btn-ghost"
+              style={{ width: 32, height: 32, padding: 0 }}
+              aria-label="修改密码"
+              title="修改密码"
+            >
+              <KeyRound size={15} aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
               onClick={logout}
               className="btn btn-ghost"
               style={{ width: 32, height: 32, padding: 0 }}
@@ -225,6 +272,54 @@ export function AppShell() {
             <Outlet />
           </div>
         </main>
+
+        <Overlay
+          open={pwdOpen}
+          onClose={() => setPwdOpen(false)}
+          title="修改密码"
+          subtitle="统一初始密码仅用于开通账号；首次登录后请改成自己的口令"
+          footer={
+            <>
+              <span className="text-[11px] text-faint">新密码至少 8 位</span>
+              <div className="flex items-center gap-2">
+                <Button variant="ghost" onClick={() => setPwdOpen(false)}>
+                  取消
+                </Button>
+                <Button variant="primary" loading={pwdSaving} onClick={() => void submitPassword()}>
+                  保存新密码
+                </Button>
+              </div>
+            </>
+          }
+        >
+          <TextField
+            label="当前密码"
+            type="password"
+            autoComplete="current-password"
+            value={pwdForm.current}
+            onChange={(e) => setPwdForm((prev) => ({ ...prev, current: e.target.value }))}
+          />
+          <TextField
+            label="新密码"
+            type="password"
+            autoComplete="new-password"
+            value={pwdForm.next}
+            onChange={(e) => setPwdForm((prev) => ({ ...prev, next: e.target.value }))}
+            hint="至少 8 位；建议包含大小写字母与数字"
+          />
+          <TextField
+            label="确认新密码"
+            type="password"
+            autoComplete="new-password"
+            value={pwdForm.confirm}
+            onChange={(e) => setPwdForm((prev) => ({ ...prev, confirm: e.target.value }))}
+          />
+          {pwdError ? (
+            <p className="field-error" role="alert">
+              {pwdError}
+            </p>
+          ) : null}
+        </Overlay>
       </div>
     </div>
   );

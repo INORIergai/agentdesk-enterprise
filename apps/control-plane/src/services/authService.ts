@@ -1,7 +1,7 @@
 import type { LoginResponse, Role, UserProfile } from '@agentdesk/shared-types';
-import { AppError, forbidden, unauthorized } from '../lib/errors.js';
+import { AppError, badRequest, forbidden, unauthorized } from '../lib/errors.js';
 import { signJwt, verifyJwt, type JwtPayload } from '../lib/jwt.js';
-import { DUMMY_PASSWORD_HASH, verifyPassword } from '../lib/password.js';
+import { DUMMY_PASSWORD_HASH, hashPassword, verifyPassword } from '../lib/password.js';
 import type { AppConfig } from '../config.js';
 import type { DbPool } from '../db/pool.js';
 
@@ -112,6 +112,33 @@ export class AuthService {
       this.config.jwtTtlSeconds,
     );
     return { accessToken: token, user: toUserProfile(account) };
+  }
+
+  /**
+   * 用户自助改密：校验当前口令后写入新的 scrypt 哈希（管理端只存哈希），并解除登录锁定。
+   * 注意：JWT 无状态，已签发的旧令牌仍在有效期内可用；改密后需重新登录才会用新口令。
+   */
+  async changePassword(
+    accountId: string,
+    currentPassword: string,
+    newPassword: string,
+    ip?: string,
+  ): Promise<{ ok: true }> {
+    const account = await this.accountById(accountId);
+    if (!account) throw unauthorized();
+    if (!verifyPassword(currentPassword, account.password_hash)) {
+      throw badRequest('CURRENT_PASSWORD_INCORRECT', '当前密码不正确');
+    }
+    if (newPassword === currentPassword) {
+      throw badRequest('PASSWORD_UNCHANGED', '新密码不能与当前密码相同');
+    }
+    await this.pool.query('UPDATE accounts SET password_hash=$1 WHERE id=$2', [
+      hashPassword(newPassword),
+      accountId,
+    ]);
+    this.locks.delete(account.email.trim().toLowerCase());
+    void ip;
+    return { ok: true };
   }
 
   verifyToken(token: string): JwtPayload {

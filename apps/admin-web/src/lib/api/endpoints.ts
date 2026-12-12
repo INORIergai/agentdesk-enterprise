@@ -115,9 +115,13 @@ export interface CreateAccountInput {
   employeeNo?: string;
 }
 
+/** 口令来源：统一初始密码（部署配置）/ 管理员显式填写 / 无统一口令时的随机兜底。 */
+export type PasswordSource = 'explicit' | 'unified' | 'generated';
+
 export interface CreateAccountResult {
   account: AccountRecord;
   initialPassword?: string;
+  passwordSource?: PasswordSource;
 }
 
 export type ApprovalMode = 'off' | 'enterprise' | 'all';
@@ -187,6 +191,15 @@ export const adminApi = {
 
   me(): Promise<UserProfile> {
     return apiRequest<UserProfile>({ method: 'GET', path: '/api/auth/me' });
+  },
+
+  /** 自助改密：统一初始密码只用于建号，登录后在此改成自己的口令。 */
+  changePassword(currentPassword: string, newPassword: string): Promise<{ ok: true }> {
+    return apiRequest<{ ok: true }>({
+      method: 'POST',
+      path: '/api/auth/password',
+      body: { currentPassword, newPassword },
+    });
   },
 
   overview(): Promise<OverviewStats> {
@@ -434,8 +447,8 @@ export const adminApi = {
   resetAccountPassword(
     id: string,
     password?: string,
-  ): Promise<{ id: string; initialPassword?: string }> {
-    return apiRequest<{ id: string; initialPassword?: string }>({
+  ): Promise<{ id: string; initialPassword?: string; passwordSource?: PasswordSource }> {
+    return apiRequest<{ id: string; initialPassword?: string; passwordSource?: PasswordSource }>({
       method: 'POST',
       path: `/api/admin/accounts/${encodeURIComponent(id)}/reset-password`,
       body: password ? { password } : {},

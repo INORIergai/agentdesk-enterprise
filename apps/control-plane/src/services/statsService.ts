@@ -357,7 +357,12 @@ export class StatsService {
       employeeNo?: string;
     },
     ip?: string,
-  ): Promise<{ account: Record<string, unknown>; initialPassword?: string }> {
+  ): Promise<{
+    account: Record<string, unknown>;
+    /** 仅在既未显式指定、也无统一初始密码时（随机生成）返回，供一次性展示。 */
+    initialPassword?: string;
+    passwordSource: 'explicit' | 'unified' | 'generated';
+  }> {
     const email = input.email.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
       throw badRequest('EMAIL_INVALID', '邮箱格式非法');
@@ -371,8 +376,16 @@ export class StatsService {
     if (duplicate.rowCount && duplicate.rowCount > 0) {
       throw conflict('EMAIL_EXISTS', '该邮箱账号已存在');
     }
-    const generated = input.password ? null : generatePassword();
-    const password = input.password ?? generated!;
+    // 统一初始密码：显式指定 > INITIAL_ACCOUNT_PASSWORD（回退 SEED_ADMIN_PASSWORD）> 随机兜底。
+    const explicit = input.password?.trim() || null;
+    const unified = explicit ? null : this.config.initialAccountPassword;
+    const generated = explicit || unified ? null : generatePassword();
+    const password = explicit ?? unified ?? generated!;
+    const passwordSource: 'explicit' | 'unified' | 'generated' = explicit
+      ? 'explicit'
+      : unified
+        ? 'unified'
+        : 'generated';
     const res = await this.pool.query<{ id: string }>(
       `INSERT INTO accounts (sso_sub, employee_no, name, email, password_hash, department_id, role)
        VALUES ($1,$2,$3,$4,$5,$6,$7)
@@ -394,7 +407,7 @@ export class StatsService {
       targetType: 'account',
       targetId: res.rows[0]!.id,
       riskLevel: input.role === 'platform_admin' ? 'high' : 'medium',
-      detail: { email, role: input.role, departmentId: input.departmentId },
+      detail: { email, role: input.role, departmentId: input.departmentId, passwordSource },
       ipAddress: ip,
     });
     const created = await this.pool.query(
@@ -418,6 +431,7 @@ export class StatsService {
         createdAt: new Date(row.created_at).toISOString(),
       },
       initialPassword: generated ?? undefined,
+      passwordSource,
     };
   }
 
@@ -541,17 +555,28 @@ export class StatsService {
     return this.fetchAccount(id);
   }
 
-  /** 重置账号密码：未提供密码时生成随机初始密码并在响应中一次性返回。 */
+  /** 重置账号密码：未提供密码时回落到统一初始密码（无统一口令则随机生成并一次性返回）。 */
   async resetAccountPassword(
     actor: UserProfile,
     id: string,
     password?: string,
     ip?: string,
-  ): Promise<{ id: string; initialPassword?: string }> {
+  ): Promise<{
+    id: string;
+    initialPassword?: string;
+    passwordSource: 'explicit' | 'unified' | 'generated';
+  }> {
     const target = await this.pool.query('SELECT 1 FROM accounts WHERE id=$1', [id]);
     if (!target.rows[0]) throw notFound('账号不存在');
-    const generated = password ? null : generatePassword();
-    const pwd = password ?? generated!;
+    const explicit = password?.trim() || null;
+    const unified = explicit ? null : this.config.initialAccountPassword;
+    const generated = explicit || unified ? null : generatePassword();
+    const pwd = explicit ?? unified ?? generated!;
+    const passwordSource: 'explicit' | 'unified' | 'generated' = explicit
+      ? 'explicit'
+      : unified
+        ? 'unified'
+        : 'generated';
     await this.pool.query('UPDATE accounts SET password_hash=$1 WHERE id=$2', [hashPassword(pwd), id]);
     await writeAudit(this.pool, {
       actorId: actor.id,
@@ -560,10 +585,10 @@ export class StatsService {
       targetType: 'account',
       targetId: id,
       riskLevel: 'high',
-      detail: { generated: generated !== null },
+      detail: { passwordSource },
       ipAddress: ip,
     });
-    return { id, initialPassword: generated ?? undefined };
+    return { id, initialPassword: generated ?? undefined, passwordSource };
   }
 
   /** 删除（软删除：置为 disabled）。审计与引用完整性优先，不做物理删除。 */

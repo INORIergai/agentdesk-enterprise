@@ -97,8 +97,16 @@ export function UsersPage() {
     onSuccess: (res) => {
       invalidate();
       setEditorOpen(false);
-      toast(`账号 ${res.account.email} 已创建`, 'success');
-      if (res.initialPassword) setReveal({ name: res.account.email, password: res.initialPassword });
+      toast(
+        res.passwordSource === 'unified'
+          ? `账号 ${res.account.email} 已开通，初始密码为部署统一口令（用户登录后自行修改）`
+          : `账号 ${res.account.email} 已创建`,
+        'success',
+      );
+      // 只有“无统一口令时的随机兜底”才需要一次性展示；统一初始密码由部署掌握。
+      if (res.passwordSource === 'generated' && res.initialPassword) {
+        setReveal({ name: res.account.email, password: res.initialPassword });
+      }
     },
     onError: (err: Error) => setFormError(err.message),
   });
@@ -118,8 +126,15 @@ export function UsersPage() {
     mutationFn: (account: AccountRecord) => adminApi.resetAccountPassword(account.id),
     onSuccess: (res, account) => {
       invalidate();
-      toast(`已重置 ${account.email} 的密码`, 'success');
-      if (res.initialPassword) setReveal({ name: account.email, password: res.initialPassword });
+      toast(
+        res.passwordSource === 'unified'
+          ? `${account.email} 的密码已重置为部署统一口令`
+          : `已重置 ${account.email} 的密码`,
+        'success',
+      );
+      if (res.passwordSource === 'generated' && res.initialPassword) {
+        setReveal({ name: account.email, password: res.initialPassword });
+      }
     },
     onError: (err: Error) => toast(err.message, 'danger'),
   });
@@ -177,8 +192,8 @@ export function UsersPage() {
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim())) {
         return setFormError('邮箱格式不正确');
       }
-      if (form.password && form.password.length < 12) {
-        return setFormError('密码至少 12 位（留空则自动生成）');
+      if (form.password && form.password.length < 8) {
+        return setFormError('密码至少 8 位（留空则使用统一初始密码）');
       }
       createMutation.mutate({
         email: form.email.trim(),
@@ -212,6 +227,26 @@ export function UsersPage() {
           <div>
             当前账号为<strong>部门管理员</strong>，仅可查看本部门账号。新增、修改角色、重置密码与删除用户需由
             <strong>平台管理员</strong>操作。
+          </div>
+        </div>
+      ) : null}
+
+      {canManage ? (
+        <div
+          className="rounded-[10px] px-3.5 py-2.5 flex items-start gap-2 text-[12px]"
+          style={{
+            background: 'var(--bg-subtle)',
+            border: '1px solid var(--border)',
+            color: 'var(--text-secondary)',
+          }}
+          role="note"
+        >
+          <KeyRound size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <div>
+            口令策略：新建账号与重置密码统一使用部署配置的<strong>统一初始密码</strong>（
+            <span className="mono">INITIAL_ACCOUNT_PASSWORD</span>，缺省回退
+            <span className="mono">SEED_ADMIN_PASSWORD</span>
+            ），管理端只保存 scrypt 哈希；用户首次登录后自行修改（工作台入口或本页右上角改密）。
           </div>
         </div>
       ) : null}
@@ -332,7 +367,7 @@ export function UsersPage() {
                             icon={<KeyRound size={12} />}
                             disabled={!canManage || resetMutation.isPending}
                             onClick={() => resetMutation.mutate(account)}
-                            title="生成新的随机初始密码"
+                            title="重置为部署统一初始密码（用户登录后自行修改）"
                           >
                             重置密码
                           </Button>
@@ -361,7 +396,11 @@ export function UsersPage() {
         open={editorOpen}
         onClose={() => setEditorOpen(false)}
         title={editing ? `编辑账号 · ${editing.email}` : '新增用户'}
-        subtitle={editing ? '调整角色、部门或启用状态' : '创建后可一次性查看自动生成的初始密码'}
+        subtitle={
+          editing
+            ? '调整角色、部门或启用状态'
+            : '留空则使用部署统一初始密码（用户登录后自行修改）；仅当部署未设统一口令时才生成随机口令并一次性展示'
+        }
         maxWidth={520}
         footer={
           <div className="flex justify-end gap-2 ml-auto">
@@ -427,11 +466,11 @@ export function UsersPage() {
             />
           ) : (
             <TextField
-              label="初始密码（可选，≥12 位）"
+              label="初始密码（可选，≥8 位；留空使用部署统一初始密码）"
               type="text"
               value={form.password}
-              placeholder="留空则自动生成"
-              hint="建议留空，由系统生成随机强密码并一次性展示。"
+              placeholder="留空则使用统一初始密码"
+              hint="建议留空：所有新账号先用统一初始密码开通，用户首次登录后自行修改。"
               onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
             />
           )}
@@ -461,7 +500,7 @@ export function UsersPage() {
       <Overlay
         open={Boolean(reveal)}
         onClose={() => setReveal(null)}
-        title="初始密码（仅显示一次）"
+        title="随机初始口令（仅显示一次）"
         subtitle="请立即复制并通过安全渠道告知该用户，关闭后无法再次查看"
         maxWidth={460}
         footer={

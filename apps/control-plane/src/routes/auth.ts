@@ -1,5 +1,10 @@
 import type { FastifyInstance } from 'fastify';
-import { loginSchema, oidcCallbackSchema, parseWith } from '../http/validation.js';
+import {
+  loginSchema,
+  oidcCallbackSchema,
+  parseWith,
+  passwordChangeSchema,
+} from '../http/validation.js';
 import { makeAuthGuard } from '../http/authGuard.js';
 import { writeAudit } from '../db/audit.js';
 import type { AppContext } from '../context.js';
@@ -44,6 +49,44 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
         }).catch(() => undefined);
         throw err;
       }
+    },
+  );
+
+  /**
+   * 用户自助改密：登录态 + 当前口令校验。
+   * 统一初始密码（INITIAL_ACCOUNT_PASSWORD / SEED_ADMIN_PASSWORD）只用于建号与重置，
+   * 用户拿它登录后应在此改成自己的口令。
+   */
+  app.post(
+    '/api/auth/password',
+    {
+      preHandler: [auth],
+      config: {
+        rateLimit: {
+          max: ctx.config.loginRateLimitMax,
+          timeWindow: ctx.config.loginRateLimitWindow,
+        },
+      },
+    },
+    async (request, reply) => {
+      const body = parseWith(passwordChangeSchema, request.body);
+      const result = await ctx.auth.changePassword(
+        request.user!.id,
+        body.currentPassword,
+        body.newPassword,
+        request.ip,
+      );
+      await writeAudit(ctx.pool, {
+        actorId: request.user!.id,
+        actorName: request.user!.name,
+        action: 'auth.password_change',
+        targetType: 'account',
+        targetId: request.user!.id,
+        riskLevel: 'medium',
+        detail: { self: true, source: 'admin_web' },
+        ipAddress: request.ip,
+      });
+      return reply.send(result);
     },
   );
 

@@ -115,6 +115,29 @@ export function createMockTransport(): Transport {
       return ok(state.user);
     }
 
+    if (path === '/api/auth/password' && method === 'POST') {
+      await delay(240);
+      if (!req.token) return fail(401, 'UNAUTHORIZED', '登录状态已失效');
+      const { currentPassword, newPassword } = bodyOf<{
+        currentPassword?: string;
+        newPassword?: string;
+      }>(req);
+      if (!currentPassword) return fail(400, 'CURRENT_PASSWORD_INCORRECT', '当前密码不正确');
+      if (!newPassword || newPassword.length < 8) {
+        return fail(400, 'VALIDATION_ERROR', '新密码至少 8 位');
+      }
+      audit(state, {
+        source: 'admin',
+        actorName: state.user.email,
+        action: '自助修改密码',
+        targetType: 'account',
+        targetId: state.user.id,
+        riskLevel: 'medium',
+        detail: { self: true },
+      });
+      return ok({ ok: true });
+    }
+
     // 其余管理端接口要求 Bearer Token
     if (path.startsWith('/api/admin') && !req.token) {
       return fail(401, 'UNAUTHORIZED', '登录状态已失效，请重新登录');

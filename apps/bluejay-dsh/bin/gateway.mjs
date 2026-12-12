@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 /**
  * 对内统一入口网关（§4.1 A + 反向代理）。
- *   node bin/gateway.mjs --users alice,bob --entry-port 8899 --base-port 18000
- * 每用户一实例（独立 DSH_HOME/端口），网关按 /u/<user>/ 路由到对应实例，含 WebSocket 转发。
- * 实例以 --public-url http://<entry>/u/<user>/ --trusted-host <entry> 启动，使 DSH 生成的资源/接口地址带正确前缀。
+ *
+ * 两种用户来源：
+ *   1) 显式：--users alice,bob
+ *   2) 自动：省略 --users（或 --users auto）+ --auth local → 从 accounts 表读取启用账号，
+ *      每 15 秒对账一次：新账号自动起实例、停用账号自动收实例。
+ *
+ * 每个用户一实例（独立 DSH_HOME/端口），入口按会话用户路由，含 WebSocket 转发。
  */
-import { spawnUser, waitForPort, allocatePorts, stopUser } from '../src/supervisor.mjs';
+import { spawnUser, waitForPort, stopUser } from '../src/supervisor.mjs';
 import { resolveDshHome } from '../src/config.mjs';
 import { createGateway } from '../src/proxy.mjs';
 import { createSsoGateway } from '../sso/auth.mjs';
@@ -30,133 +34,219 @@ function parseArgs(argv) {
   }
   return o;
 }
-const { users, entryPort, basePort, entryHost, auth, oidcIssuer, oidcClientId, mgmt } = parseArgs(process.argv.slice(2));
-if (users.length === 0) { console.error('用法: node bin/gateway.mjs --users alice,bob --entry-port 8899 --base-port 18000'); process.exit(2); }
+const { users: userArg, entryPort, basePort, entryHost, auth, oidcIssuer, oidcClientId, mgmt } = parseArgs(process.argv.slice(2));
+const autoUsers = userArg.length === 0 || (userArg.length === 1 && userArg[0] === 'auto');
+if (auth === 'none' && autoUsers) {
+  console.error('[gateway] --auth none 需要显式 --users（自动模式依赖账号表，只适用于 SSO）');
+  process.exit(2);
+}
 
-const ports = allocatePorts(basePort, users.length);
-const recs = users.map((u, i) => spawnUser(u, ports[i], {}, [
-  '--public-url', 'http://' + entryHost + ':' + entryPort + '/u/' + u + '/',
+const secret = process.env.BLUEJAY_SSO_SECRET || randomBytes(32).toString('base64url');
+
+// ---- 实例管理（按 key 动态增删） ----
+const instances = new Map(); // key -> { port, rec }
+let nextPort = basePort;
+const usedPorts = () => new Set([...instances.values()].map((it) => it.port));
+function allocatePort() {
+  let port = nextPort;
+  const used = usedPorts();
+  while (used.has(port)) port += 1;
+  nextPort = port + 1;
+  return port;
+}
+function assertKey(key) {
+  if (!key || /[\\/]/.test(key) || key === '.' || key === '..') throw new Error('实例名非法：' + key);
+}
+const startInstance = (user, port) => spawnUser(user, port, {}, [
+  '--public-url', 'http://' + entryHost + ':' + entryPort + (auth === 'none' ? '/u/' + user + '/' : '/'),
   '--trusted-host', entryHost + ':' + entryPort,
-]));
+]);
+function startInstanceFor(key) {
+  assertKey(key);
+  const port = allocatePort();
+  const rec = startInstance(key, port);
+  instances.set(key, { port, rec });
+  rec.child.on('exit', (code, signal) => {
+    if (!stopping && instances.get(key)?.rec === rec) {
+      console.error('[gateway] 实例退出：' + key + '（code=' + code + (signal ? ' signal=' + signal : '') + '）');
+      // 子进程的 stdout/stderr 默认不落盘；退出时把最后的输出打出来，避免“静默失败”。
+      const tail = (rec.logs || []).join('').trim();
+      if (tail) console.error('[gateway] ' + key + ' 最后输出：\n' + tail.split(/\r?\n/).slice(-8).join('\n'));
+    }
+  });
+  return rec;
+}
+async function stopInstanceFor(key) {
+  const it = instances.get(key);
+  if (!it) return;
+  instances.delete(key);
+  const exited = new Promise((resolve) => it.rec.child.once('exit', resolve));
+  stopUser(it.rec);
+  await exited;
+}
 
 let gw = null; let stopping = false;
 async function shutdown() {
   if (stopping) return; stopping = true;
   console.log('\n[gateway] 停止全部实例…');
-  for (const r of recs) stopUser(r);
+  for (const it of instances.values()) stopUser(it.rec);
   if (gw) try { await gw.close(); } catch {}
-  setTimeout(() => process.exit(0), 500);
+  setTimeout(() => process.exit(process.exitCode ?? 0), 500);
 }
 process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown);
 
 try {
-  await Promise.all(recs.map((r) => waitForPort(r.port)));
-  const routes = new Map(recs.map((r) => [r.user, { port: r.port }]));
+  const useOidc = auth === 'oidc' || auth === 'sso-oidc';
+  const pgConn = process.env.BLUEJAY_AUTH_PG_URL;
+  let query = null;
+  if (auth !== 'none') {
+    if (!useOidc && !pgConn) { console.error('[gateway] --auth local 需要 BLUEJAY_AUTH_PG_URL'); process.exit(2); }
+    const { createRequire } = await import('node:module');
+    const rq = createRequire(import.meta.url);
+    let pg; try { pg = rq('pg'); } catch { pg = rq('D:/ai program/easywork/apps/control-plane/node_modules/pg'); }
+    if (pgConn) {
+      const pool = new pg.Pool({ connectionString: pgConn, max: 4 });
+      query = (sql, params) => pool.query(sql, params);
+    }
+  }
+
+  // 初始 key 列表
+  let keys;
+  if (autoUsers) {
+    if (!query) { console.error('[gateway] 自动模式需要 BLUEJAY_AUTH_PG_URL'); process.exit(2); }
+    const res = await query("select coalesce(nullif(sso_sub,''), id::text) as key from accounts where status='active' order by created_at");
+    keys = res.rows.map((r) => r.key);
+    console.log('[gateway] 自动模式：账号表启用账号 ' + keys.length + ' 个');
+  } else {
+    keys = userArg;
+  }
+  const seenHomes = new Map();
+  for (const key of keys) {
+    const home = resolveDshHome(key).toLowerCase();
+    if (seenHomes.has(home)) { console.error('[gateway] 跳过重复 DSH_HOME 的账号：' + key); continue; }
+    seenHomes.set(home, key);
+    startInstanceFor(key);
+  }
+  await Promise.all([...instances.values()].map((it) => waitForPort(it.port)));
+
+  const routes = new Map([...instances.entries()].map(([key, it]) => [key, { host: '127.0.0.1', port: it.port }]));
   let preHandler;
   if (mgmt) {
-    const mgmtUrl = process.env.BLUEJAY_MGMT_PG_URL || process.env.BLUEJAY_AUTH_PG_URL;
+    const mgmtUrl = process.env.BLUEJAY_MGMT_PG_URL || pgConn;
     const mgmtToken = process.env.BLUEJAY_MGMT_TOKEN;
     if (!mgmtUrl || !mgmtToken) { console.error('[gateway] --mgmt 需要 BLUEJAY_MGMT_PG_URL 与 BLUEJAY_MGMT_TOKEN'); process.exit(2); }
     const { createRequire: cr } = await import('node:module');
     const rr = cr(import.meta.url);
-    let pg; try { pg = rr('pg'); } catch { pg = rr('D:/ai program/easywork/apps/control-plane/node_modules/pg'); }
-    const pool = new pg.Pool({ connectionString: mgmtUrl, max: 4 });
-    const query = (sql, params) => pool.query(sql, params);
-    const store = createPolicyStore({ query });
-    const assets = createAssetStore({ query });
-    const { open: openSess } = await import('../sso/session.mjs');
-    const secret = process.env.BLUEJAY_SSO_SECRET || randomBytes(32).toString('base64url');
-    const resolveAccount = async (req) => { const { parseCookies } = await import('../sso/session.mjs'); const s = openSess(parseCookies(req.headers.cookie || '').bluejay_sid, secret); if (!s || !s.sub) return null; const a = await query('select id from accounts where sso_sub=$1 or id::text=$1 limit 1', [s.sub]); return a.rows[0]?.id || null; };
-    // 策略下发实现：账号 → 其实例 home → 写策略补丁（HMR 自动生效）
-    const homes = new Map(); // user(lower) → DSH_HOME
-    for (const r of recs) homes.set(String(r.user).toLowerCase(), resolveDshHome(r.user));
-    const pushForAccount = async (accountId) => {
-      const a = await query('select id, sso_sub, email from accounts where id=$1 or sso_sub=$1 limit 1', [accountId]);
+    let pg2; try { pg2 = rr('pg'); } catch { pg2 = rr('D:/ai program/easywork/apps/control-plane/node_modules/pg'); }
+    const mgmtPool = new pg2.Pool({ connectionString: mgmtUrl, max: 4 });
+    const mquery = (sql, params) => mgmtPool.query(sql, params);
+    const store = createPolicyStore({ query: mquery });
+    const assets = createAssetStore({ query: mquery });
+    const { open: openSess, parseCookies } = await import('../sso/session.mjs');
+    const resolveAccount = async (req) => {
+      const session = openSess(parseCookies(req.headers.cookie).bluejay_sid, secret);
+      if (auth === 'none' || !session?.sub || !instances.has(session.sub)) return null;
+      const result = await mquery("select id from accounts where coalesce(nullif(sso_sub,''),id::text)=$1 and status='active'", [session.sub]);
+      return result.rows.length === 1 ? result.rows[0].id : null;
+    };
+    const pushForAccount = async (accountId, shouldRestart) => {
+      const a = await mquery('select id, sso_sub from accounts where id::text=$1', [accountId]);
       const row = a.rows[0];
       if (!row) return { accountId, pushed: false, reason: 'account not found' };
-      const key = String(row.sso_sub || row.id).toLowerCase();
-      const home = homes.get(key);
-      if (!home) return { accountId, user: key, pushed: false, reason: 'no instance for user' };
+      const key = String(row.sso_sub || row.id);
+      if (!instances.has(key)) return { accountId, user: key, pushed: false, reason: 'no instance for user' };
+      const home = resolveDshHome(key);
       const eff = await store.resolveEffective(row.id);
       const w = writePolicyFile(home, eff.policy);
       console.log('[policy] push ' + key + ' changed=' + w.changed + ' groups=' + JSON.stringify(w.groups));
-      // 策略变更 → 重启该用户实例，确保生效（不依赖 HMR）
-      const restart = w.changed && req2?.restart === true ? await restartUser(key) : { restarted: false, skipped: true };
+      let restart = { restarted: false, skipped: true };
+      if (shouldRestart && w.changed) {
+        await stopInstanceFor(key);
+        if (!stopping) { startInstanceFor(key); await waitForPort(instances.get(key).port); restart = { restarted: true }; }
+      }
       return { accountId, user: key, home, ...w, ...restart };
     };
-    // 重启某用户实例（策略变更后保证生效；HMR 未触发时的确定性兜底）
-    const restartUser = async (user) => {
-      const idx = users.indexOf(user);
-      if (idx < 0) return { restarted: false, reason: 'no instance' };
-      const rec = recs[idx];
-      stopUser(rec);
-      await new Promise((r) => setTimeout(r, 700));
-      const next = spawnUser(user, ports[idx], {}, [
-        '--public-url', 'http://' + entryHost + ':' + entryPort + '/u/' + user + '/',
-        '--trusted-host', entryHost + ':' + entryPort,
-      ]);
-      recs[idx] = next;
-      await waitForPort(next.port).catch(() => {});
-      return { restarted: true, port: next.port };
-    };
     const pushPolicy = async (req2) => {
-      const ids = Array.isArray(req2?.accountIds) && req2.accountIds.length ? req2.accountIds : (await query('select id from accounts order by id')).rows.map((r) => r.id);
+      const ids = Array.isArray(req2?.accountIds) && req2.accountIds.length
+        ? req2.accountIds
+        : (await mquery('select id from accounts order by id')).rows.map((r) => r.id);
       const out = [];
-      for (const id of ids) { try { out.push(await pushForAccount(id)); } catch (e) { out.push({ accountId: id, pushed: false, reason: e.message }); } }
+      for (const id of ids) { try { out.push(await pushForAccount(id, req2?.restart === true)); } catch (e) { out.push({ accountId: id, pushed: false, reason: e.message }); } }
       return out;
     };
     const mgmtHandler = createMgmtApi({ store, assets, adminToken: mgmtToken, resolveAccount, pushPolicy });
-    // 启动即下发：所有已赋值实例按当前策略收敛一次
-    try { await pushPolicy({}); } catch (e) { console.error('[policy] 初始下发失败: ' + e.message); }
-    const compat = createAdminCompatApi({ store, assets, query });
+    const compat = createAdminCompatApi({ store, assets, query: mquery });
     preHandler = async (req, res) => {
       const url = new URL(req.url, 'http://gw');
-      // admin-web 兼容层：/api/admin/policies*（同一 Bearer 防线）
       if (url.pathname.startsWith('/api/admin/policies')) {
-        const auth = String(req.headers.authorization || '');
-        const m = /^Bearer\s+(.+)$/.exec(auth);
+        const authHeader = String(req.headers.authorization || '');
+        const m = /^Bearer\s+(.+)$/.exec(authHeader);
         if (!mgmtToken || !m || m[1] !== mgmtToken) { res.writeHead(401, { 'content-type': 'application/json' }); res.end('{"error":"unauthorized"}'); return true; }
         return compat(req, res, url);
       }
       return mgmtHandler(req, res, url);
     };
   }
+
   if (auth === 'none') {
     gw = createGateway({ routes, mode: 'path', preHandler });
   } else {
-    const secret = process.env.BLUEJAY_SSO_SECRET || randomBytes(32).toString('base64url');
-    const useOidc = auth === 'oidc' || auth === 'sso-oidc';
     if (useOidc && (!oidcIssuer || !oidcClientId)) { console.error('[gateway] --auth oidc 需要 --oidc-issuer 与 --oidc-client-id'); process.exit(2); }
-    const pgConn = process.env.BLUEJAY_AUTH_PG_URL;
-    let query = null;
-    if (!useOidc) {
-      if (!pgConn) { console.error('[gateway] --auth local 需要 BLUEJAY_AUTH_PG_URL（accounts 表所在库）'); process.exit(2); }
-      const { createRequire } = await import('node:module');
-      const req = createRequire(import.meta.url);
-      let pg; try { pg = req('pg'); } catch { pg = req('D:/ai program/easywork/apps/control-plane/node_modules/pg'); }
-      const pool = new pg.Pool({ connectionString: pgConn, max: 4 });
-      query = (sql, params) => pool.query(sql, params);
-    }
     gw = createSsoGateway({
       mode: useOidc ? 'oidc' : 'local',
       secret,
+      workspaceEntry: '/workspace-entry',
       brand: 'Bluejay',
       routing: 'path',
       preHandler,
       local: useOidc ? undefined : { query },
       oidc: useOidc ? { issuer: oidcIssuer, clientId: oidcClientId, clientSecret: process.env.BLUEJAY_OIDC_CLIENT_SECRET, redirectUri: 'http://' + entryHost + ':' + entryPort + '/auth/oidc/callback', scope: 'openid profile email' } : undefined,
-      resolveInstance: (sub) => { const u = String(sub || '').split('<')[0].replace(/[^A-Za-z0-9._-]/g, '_'); const idx = users.indexOf(u); return { port: idx >= 0 ? ports[idx] : ports[0] }; },
+      resolveInstance: (sub) => {
+        const it = instances.get(sub);
+        if (!it) return undefined;
+        return { host: '127.0.0.1', port: it.port, authority: entryHost + ':' + entryPort, launchPath: it.rec.launchPath };
+      },
       onAudit: (e) => console.log('[audit] ' + JSON.stringify(e)),
     });
   }
+
   await gw.listen(entryPort, entryHost);
   console.log('[gateway] 统一入口：http://' + entryHost + ':' + entryPort + '/' + (auth === 'none' ? '' : '（需登录）'));
-  for (const r of recs) console.log('  - ' + r.user + '  →  http://' + entryHost + ':' + entryPort + '/u/' + r.user + '/  (实例端口 ' + r.port + ')');
+  console.log('[gateway] 已启动实例 ' + instances.size + ' 个：' + [...instances.keys()].join(', '));
+  if (auth === 'none') for (const key of instances.keys()) console.log('  - /u/' + key + '/');
+
+  if (autoUsers) {
+    const reconcile = async () => {
+      if (stopping || !query) return;
+      try {
+        const res = await query("select coalesce(nullif(sso_sub,''), id::text) as key from accounts where status='active' order by created_at");
+        const active = new Set(res.rows.map((r) => r.key));
+        for (const key of active) {
+          if (instances.has(key)) continue;
+          try {
+            startInstanceFor(key);
+            await waitForPort(instances.get(key).port);
+            console.log('[gateway] 新账号已就绪：' + key);
+          } catch (e) {
+            console.error('[gateway] 启动实例失败 ' + key + '：' + e.message);
+          }
+        }
+        for (const key of [...instances.keys()]) {
+          if (active.has(key)) continue;
+          await stopInstanceFor(key);
+          console.log('[gateway] 账号停用，实例已收：' + key);
+        }
+      } catch (e) {
+        console.error('[gateway] 对账失败：' + e.message);
+      }
+    };
+    setInterval(() => { void reconcile(); }, 15000);
+    console.log('[gateway] 自动模式：每 15 秒按账号表对账。');
+  }
   console.log('[gateway] Ctrl+C 停止。');
 } catch (e) {
   console.error('[gateway] 启动失败：' + e.message);
-  for (const r of recs) console.error('  ' + r.user + ': ' + r.logs.join('').slice(-300));
+  process.exitCode = 1;
   shutdown();
 }
-for (const r of recs) r.child.on('exit', () => { if (!stopping) { console.error('[gateway] ' + r.user + ' 退出，停止全部。'); shutdown(); } });
 setInterval(() => {}, 1 << 30);

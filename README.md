@@ -44,6 +44,7 @@ docker compose up -d --build             # postgres + redis + control-plane + ga
 
 - `admin@agentdesk.local`（平台管理员）、`dept@agentdesk.local`（部门管理员）、`wangwu@agentdesk.local`（员工）
 - 初始密码均为 `.env` 中的 `SEED_ADMIN_PASSWORD`（`init-env` 会打印）。**POC 后请立即修改。**
+- 管理端「新增用户」与「重置密码」不再逐个下发随机临时口令，统一使用**统一初始密码**：`INITIAL_ACCOUNT_PASSWORD`（未设置则回退 `SEED_ADMIN_PASSWORD`），库内只存 scrypt 哈希；员工首次登录后用右上角钥匙按钮自行改密。
 
 桌面端：从 GitHub Release（`desktop-v*`）下载 `Bluejay-Setup-x.y.z-x64.exe` 安装，在登录页填写控制面地址（如 `http://<工作站IP>`）后用 `wangwu@agentdesk.local` 登录，即可体验「SF/DX 课题初审员」全链路。
 

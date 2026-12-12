@@ -53,16 +53,17 @@ function killTree(pid) {
 }
 
 // ---------- 1) 启动 Bluejay 实例（全新 DSH_HOME） ----------
-const appChild = spawn(process.execPath, [join(APP, 'bin/bluejay.mjs'), '--user', 'uicheck', '--port', String(APP_PORT), '--no-open'], {
+const employee = process.env.BLUEJAY_TEST_EMPLOYEE;
+const appChild = employee ? {} : spawn(process.execPath, [join(APP, 'bin/bluejay.mjs'), '--user', 'uicheck', '--port', String(APP_PORT), '--no-open'], {
   cwd: APP,
   env: Object.assign({}, process.env, { BLUEJAY_DSH_HOME: HOME, DSH_TELEMETRY_MODE: 'DISABLED', INTRANET_LLM_API_KEY: key }),
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let appOut = '';
-appChild.stdout.on('data', (d) => { appOut += String(d); });
-appChild.stderr.on('data', (d) => { appOut += String(d); });
+appChild.stdout?.on('data', (d) => { appOut += String(d); });
+appChild.stderr?.on('data', (d) => { appOut += String(d); });
 
-const url = await pollUntil(() => {
+const url = employee ? 'http://127.0.0.1:18999/login' : await pollUntil(() => {
   const m = /http:\/\/127\.0\.0\.1:\d+\/\?token=[^\s\r\n]+/.exec(appOut);
   return m ? m[0].replace(/:\d+\//, ':' + APP_PORT + '/') : null;
 }, 60000, 400);
@@ -87,7 +88,7 @@ if (!browserExe) {
 function launchBrowser(mode) {
   return spawn(browserExe, [mode, '--remote-debugging-port=' + CDP_PORT, '--user-data-dir=' + PROFILE,
     '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--disable-extensions',
-    '--window-size=1440,1024', '--remote-allow-origins=*', 'about:blank'], { stdio: 'ignore' });
+    '--window-size=1440,1024', '--disable-background-networking', 'about:blank'], { stdio: 'ignore' });
 }
 async function cdpVersion() {
   try {
@@ -117,6 +118,8 @@ if (!created || !created.webSocketDebuggerUrl) {
 
 // ---------- 3) CDP 会话 ----------
 const consoleErrors = [];
+const networkErrors = [];
+let socketOpened = false;
 const cdp = await new Promise((resolveConn, rejectConn) => {
   const ws = new WebSocket(created.webSocketDebuggerUrl);
   let seq = 0;
@@ -124,6 +127,11 @@ const cdp = await new Promise((resolveConn, rejectConn) => {
   ws.addEventListener('message', (ev) => {
     let msg;
     try { msg = JSON.parse(String(ev.data)); } catch { return; }
+    if (msg.method === 'Network.webSocketHandshakeResponseReceived' && msg.params.response.status === 101) socketOpened = true;
+    if (msg.method === 'Network.responseReceived' && msg.params.response.status >= 400) {
+      const response = msg.params.response;
+      networkErrors.push([response.status, new URL(response.url).pathname]);
+    }
     if (msg.id !== undefined && pending.has(msg.id)) {
       const p = pending.get(msg.id);
       pending.delete(msg.id);
@@ -161,8 +169,29 @@ async function evalOn(expr) {
 const q = (s) => JSON.stringify(s);
 
 await cdp.send('Page.enable');
+await cdp.send('Network.enable');
 await cdp.send('Runtime.enable');
 await cdp.send('Page.navigate', { url: url });
+if (employee) {
+  const ready = await pollUntil(() => evalOn('!!document.querySelector("form")'), 10000);
+  check('loginForm', !!ready);
+  if (ready) {
+    await evalOn('document.querySelector("[name=email]").value=' + q(employee + '@bluejay.internal'));
+    await evalOn('document.querySelector("[name=password]").value=' + q(process.env.BLUEJAY_TEST_PASS));
+    await evalOn('document.querySelector("form").requestSubmit()');
+  }
+  const loaded = await pollUntil(() => evalOn('location.pathname==="/" && !!document.querySelector(' + q(SEL) + ')'), 30000);
+  check('workspace', !!loaded, networkErrors.slice(0, 5));
+  if (!loaded) {
+    console.error('workspace failed', await evalOn('location.pathname'), networkErrors.slice(0, 5), consoleErrors.slice(0, 2));
+    killTree(browser.pid);
+    process.exit(1);
+  }
+  const group = await evalOn('fetch("/api/me/policy").then(res=>res.json()).then(data=>data.policy.testGroup)');
+  check('department', group === employee);
+  await cdp.send('Page.reload');
+  await delay(1200);
+}
 
 // ---------- 4) 断言 ----------
 const editorReady = await pollUntil(() => evalOn('(()=>{const e=document.querySelector(' + q(SEL) + ');return !!e && e.getBoundingClientRect().height>10})()'), 45000, 500);
@@ -176,23 +205,18 @@ check('centerHitEditor', !!(hit && hit.same === true), hit);
 
 const focused = await evalOn('(()=>{const e=document.querySelector(' + q(SEL) + ');if(!e)return false;e.focus();return document.activeElement===e})()');
 await delay(400);
-await cdp.send('Input.insertText', { text: PROMPT });
-await delay(700);
-let draft = await evalOn('(document.querySelector(' + q(SEL) + ')||{}).innerText || ""');
-if (!draft || String(draft).indexOf(PROMPT) < 0) {
-  for (const ch of PROMPT) {
-    await cdp.send('Input.dispatchKeyEvent', { type: 'char', text: ch });
-    await delay(40);
-  }
-  await delay(600);
-  draft = await evalOn('(document.querySelector(' + q(SEL) + ')||{}).innerText || ""');
+for (const ch of PROMPT) {
+  await cdp.send('Input.dispatchKeyEvent', { type: 'char', text: ch });
+  await delay(40);
 }
+await delay(600);
+const draft = await evalOn('(document.querySelector(' + q(SEL) + ')||{}).innerText || ""');
 check('keyboardWrites', !!draft && String(draft).indexOf(PROMPT) >= 0, { focused: !!focused, draft: String(draft).slice(0, 80) });
 
 await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: '\r' });
 await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
 
-const replied = await pollUntil(async () => {
+const replied = editorReady && await pollUntil(async () => {
   const txt = await evalOn('(document.body&&document.body.innerText)||""');
   if (!txt) return null;
   const idx = String(txt).lastIndexOf(PROMPT);
@@ -203,8 +227,14 @@ const replied = await pollUntil(async () => {
   }
   return null;
 }, 120000, 2000);
-check('modelReplied', !!replied, replied);
+check('modelReplied', !!replied && /\bOK\b/i.test(replied.after), replied);
+if (employee) check('webSocket', socketOpened);
 check('noConsoleErrors', consoleErrors.length === 0, consoleErrors.slice(0, 3));
+if (employee) {
+  await cdp.send('Page.navigate', { url: new URL('/auth/logout', url).href });
+  const loggedOut = await pollUntil(() => evalOn('location.pathname==="/login" && !!document.querySelector("form")'), 10000);
+  check('logout', !!loggedOut && await evalOn('fetch("/api/me/policy").then(res=>res.status===401)'));
+}
 
 // ---------- 5) 收尾 ----------
 try { await cdp.send('Browser.close'); } catch {}

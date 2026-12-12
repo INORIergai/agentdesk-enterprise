@@ -42,6 +42,12 @@ export interface AppConfig {
   jwtTtlSeconds: number;
   mandateHmacSecret: string;
   seedAdminPassword: string | null;
+  /**
+   * 新建账号 / 重置密码时使用的统一初始密码。
+   * 企业内网统一口径：不再逐个下发随机临时口令；缺省回退 SEED_ADMIN_PASSWORD，
+   * 由用户首次登录后自行修改（管理端只存 scrypt 哈希）。
+   */
+  initialAccountPassword: string | null;
   otaStorageDir: string;
   otaGithubRepo: string | null;
   githubToken: string | null;
@@ -141,6 +147,8 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     jwtTtlSeconds: num(env.JWT_TTL_SECONDS, 8 * 60 * 60),
     mandateHmacSecret,
     seedAdminPassword: env.SEED_ADMIN_PASSWORD?.trim() || null,
+    initialAccountPassword:
+      env.INITIAL_ACCOUNT_PASSWORD?.trim() || env.SEED_ADMIN_PASSWORD?.trim() || null,
     otaStorageDir: path.resolve(env.OTA_STORAGE_DIR ?? path.join(repoRoot, 'data', 'ota')),
     otaGithubRepo: env.OTA_GITHUB_REPO?.trim() || null,
     githubToken: env.GITHUB_TOKEN?.trim() || null,

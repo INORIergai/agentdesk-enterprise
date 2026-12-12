@@ -48,7 +48,7 @@ export function createGateway(opts) {
     if (t && t.kind === 'redirect') { res.writeHead(303, { location: t.to, 'cache-control': 'no-store' }); res.end(); return; }
     if (t && t.kind === 'error') { res.writeHead(t.status || 403, { 'content-type': 'text/plain; charset=utf-8' }); res.end(t.message || 'forbidden'); return; }
     if (!t) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); res.end('bluejay gateway: no route for ' + req.url); return; }
-    const headers = { ...req.headers, host: t.host + ':' + t.port };
+    const headers = { ...req.headers, host: t.authority || t.host + ':' + t.port };
     const up = http.request({ host: t.host, port: t.port, method: req.method, path: t.path, headers }, (upres) => {
       res.writeHead(upres.statusCode || 502, upres.headers);
       upres.pipe(res);
@@ -65,7 +65,7 @@ export function createGateway(opts) {
       const raw = req.rawHeaders;
       for (let i = 0; i < raw.length; i += 2) {
         const k = raw[i], v = raw[i + 1];
-        if (k.toLowerCase() === 'host') lines.push(k + ': ' + t.host + ':' + t.port);
+        if (k.toLowerCase() === 'host') lines.push(k + ': ' + (t.authority || t.host + ':' + t.port));
         else lines.push(k + ': ' + v);
       }
       lines.push('', '');

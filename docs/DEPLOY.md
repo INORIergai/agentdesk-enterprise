@@ -20,6 +20,8 @@ Linux/macOS 用 `sh deploy/init-env.sh`。
 登录：`admin@agentdesk.local` + 上一步打印的 `SEED_ADMIN_PASSWORD`（也在 `.env` 中）。
 另有演示账号 `dept@agentdesk.local`（部门管理员）、`wangwu@agentdesk.local`（员工），密码同样为 `SEED_ADMIN_PASSWORD`。**POC 之后请务必修改。**
 
+口令策略（内网统一口径）：管理端「新增用户」/「重置密码」不再逐个下发随机临时口令，统一使用 **`INITIAL_ACCOUNT_PASSWORD`**（未设置则回退 `SEED_ADMIN_PASSWORD`），库内只存 scrypt 哈希；用户首次登录后用右上角钥匙按钮（`POST /api/auth/password`）自行改密。员工 Web 端（DSH 入口）的自助改密页为 `/auth/local/password`。
+
 ## 二、安装桌面端并连接
 1. 从 GitHub Release（`desktop-v*`）下载 `AgentDesk-Setup-x.y.z-x64.exe`，安装。
 2. 首次启动在登录页填写“控制面地址”（例如 `http://<工作站IP>`），用 `wangwu@agentdesk.local` 登录。

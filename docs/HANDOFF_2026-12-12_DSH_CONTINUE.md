@@ -1,7 +1,7 @@
 # 交接文档：Bluejay × DSH 内核（2026-12-12）
 
 > 给接手这个仓库的 GPT / Agent。**请从第 1 节开始，按新项目理解**；旧实现只作为附录备查。
-> 仓库 `D:\ai program\easywork` · 分支 `main` · HEAD `79571b1`
+> 仓库 `D:\ai program\easywork` · 分支 `main` · 新内核基线 `b3334f0`；附录 C 为提交前快照。
 
 ---
 
@@ -13,9 +13,9 @@
 **发布状态（已核实）**
 | 对象 | 状态 |
 | --- | --- |
-| DSH 新内核 `apps/bluejay-dsh/` | **尚未发布**：全新目录、未提交、无 tag、无安装包 |
+| DSH 新内核 `apps/bluejay-dsh/` | **尚未发布**：已纳入版本控制，正式员工端选用 DSH Web UI |
 | 旧产品（Electron + control-plane） | 历史上发布过：`dist-release/Bluejay-Setup-1.1.0-x64.exe`（2026-12-08） |
-| 当前代码版本 | `admin-v1.7.3` / `desktop-v1.7.3`（HEAD 带 tag） |
+| 旧产品标签 | `admin-v1.7.3` / `desktop-v1.7.3`（79571b1） |
 
 即：**你接手的是一个尚未面世的新内核**，不需要为“兼容已发布版本”背负担。
 
@@ -87,7 +87,8 @@ INTRANET_LLM_API_KEY=<网关密钥> node bin/bluejay.mjs --user demo --port 8787
 - [x] 策略下发：写 profile 补丁 + 启动加载
 
 **阶段 C：切换（未完成）**
-- [ ] 桌面端去留决策（DSH Web UI 正式化，或补齐 REST）
+- [x] 客户端选型：DSH Web UI 正式化，不补齐旧端 REST
+- [ ] 员工 Web 端试点、回退演练及 Electron 退役审批（§8.1）
 - [ ] 旧控制面下线
 
 ---
@@ -150,10 +151,40 @@ DSH_HOME=/u/alice   /u/bob
 | 9 | 管理端对接 + 注入 | `policy/adminCompat.mjs`、`mgmtApi.mjs` | 扁平↔嵌套、camelCase、sources | `verify-admin-bridge.mjs` | **21/21** |
 | 10 | 策略自动下发 | `policy/push.mjs` | 写 `cordis.patch.yml` 受管区块 | `verify-policy-push.mjs` | **18/18** |
 | 11 | 预设装配回归 | `src/profile.mjs` | 保 `plugin-manager` 本体，只禁其工具 | `verify-preset.mjs` | ok |
+| 12 | 账号自动分配实例 | `bin/gateway.mjs` | 省略 `--users` → 读 `accounts` 启用账号，15s 对账增删 | `verify-auto-provision.mjs` | **15/15** |
+| 13 | 统一初始密码 + 自助改密 | `bin/gateway.mjs` / `sso/auth.mjs` / 旧控制面 | 不再下发随机临时口令；入口 `/auth/local/password` | `verify-password-policy.mjs` | **17/17** |
 
 品牌细节：侧栏显示 Bluejay、浏览器标题 Bluejay、首屏弹窗自动关闭、进入即自动开启工作区会话（可直接打字）。
 
+### 5.1 账号与口令（2026-12-12 新增）
+
+**一个人 = 一个实例，由账号表驱动。** 网关不再需要 `--users` 白名单：
+
+```powershell
+cd apps/bluejay-dsh
+pwsh -File scripts/start-gateway.ps1                 # 自动模式：读 accounts 表，入口 18999，实例自 19000 起
+pwsh -File scripts/start-gateway.ps1 -Users 'a@x'    # 调试用：显式白名单
+```
+
+- 启动时读一次账号表，运行期每 **15 秒** 对账：新账号自动起实例且**无需重启网关**；`status='disabled'` 的实例自动回收（实测 12s 起、6s 收）；
+- 实例键 = `coalesce(nullif(sso_sub,''), id::text)`，与 SSO 会话主体同源；
+- 子进程退出时把自身最后的输出打到网关日志，避免“实例静默退出”无从排查。
+
+**口令策略：统一初始密码，不再用随机临时口令做限制。**
+
+| 环节 | 行为 |
+| --- | --- |
+| 管理端新建账号（口令留空） | 使用 `INITIAL_ACCOUNT_PASSWORD`，缺省回退 `SEED_ADMIN_PASSWORD`；响应 `passwordSource:'unified'`，**不回显明文**、不弹一次性口令框 |
+| 管理端重置密码 | 同上，回到统一初始密码 |
+| 管理员显式填口令 | 仍生效（`passwordSource:'explicit'`）；长度下限由 12 放宽到 **8** |
+| 部署未设统一口令 | 才随机生成（`passwordSource:'generated'`）并一次性展示，仅作兜底 |
+| 存库 | 只存 scrypt 哈希（`scrypt$16384$8$1$salt$hash`），控制面与网关同一口径，可互相校验 |
+| 用户自助改密 | 入口页 `/auth/local/password`（登录态 + 校验当前口令）；管理端右上角钥匙按钮走 `POST /api/auth/password` |
+
+> 改密不会吊销已签发的 JWT（无状态令牌），旧令牌仍在 `JWT_TTL_SECONDS` 内有效。要立即踢下线，改 `JWT_SECRET` 或缩短 TTL。
+
 ---
+
 
 ## 6. 运行、自检与部署
 
@@ -164,6 +195,7 @@ DSH_HOME=/u/alice   /u/bob
 | 模型网关 `magpie.exe` | `:3425`（全接口） | OpenAI 兼容 `/v1` |
 | DSH 实例（Bluejay UI） | `http://127.0.0.1:8787/?token=…` | token 在启动日志 |
 | 管理端 | `http://localhost/` | 容器 gateway `:80` |
+| 用户统一入口（SSO） | `http://127.0.0.1:18999/login` | 网关自动模式，实例 19000+；改密页 `/auth/local/password` |
 | 控制面 | 容器 `agentdesk-control-plane` | 旧 API（任务/策略/审计） |
 | 应用库 PG | `127.0.0.1:5433` | agentdesk |
 | 自检库 PG | `127.0.0.1:55432` | `bluejay-test-pg`，**勿写业务数据** |
@@ -183,7 +215,12 @@ node scripts/verify-admin-bridge.mjs    # 管理端契约 21 项（需测试库�
 node scripts/verify-policy-push.mjs     # 策略下发 18 项（需测试库）
 node scripts/verify-preset.mjs          # 预设装配回归
 INTRANET_LLM_API_KEY=<密钥> node scripts/verify-firstscreen.mjs   # 首屏 6 项，无人值守（CDP 驱动 Edge）
+node scripts/verify-password-policy.mjs  # 统一初始密码 + 自助改密 17 项（需控制面运行）
+node scripts/verify-auto-provision.mjs  # 新建账号 → 自动起实例 → 直接登录 18999，15 项（需控制面 + 网关自动模式）
 ```
+
+后两个脚本从仓库根 `.env` 取 `POSTGRES_PASSWORD` / `JWT_SECRET` / 统一初始密码，不打印任何口令；
+`verify-auto-provision.mjs` 也可用 `BLUEJAY_ADMIN_BASE`、`BLUEJAY_ENTRY` 指向别的环境。
 
 测试库密码从容器读取、不要写进仓库：`docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' bluejay-test-pg`。
 
@@ -208,12 +245,33 @@ INTRANET_LLM_API_KEY=<密钥> node scripts/verify-firstscreen.mjs   # 首屏 6 �
 
 ## 8. 还缺什么
 
-### 8.1 P1 阻断：桌面端无法切到 DSH
+### 8.1 P1 客户端迁移（2026-12-12 已选方案①）
 
 `apps/desktop-client` 依赖 18 类 REST（`/api/tasks`、`/api/market/*`、`/api/approvals`、`/api/plugins`、`/api/ota`…），而 DSH 是会话模型（`session/*`），语义不同。三个选项：
-1. **判定 DSH Web UI 为正式客户端**，桌面端退役（成本最低、最贴合已定架构）；
+1. **采用：DSH Web UI 为正式客户端**，验收后分批退役桌面端；
 2. 保留桌面端，网关补齐 18 类 API 并做语义映射（成本高，`/api/tasks` 与 DSH 会话天然冲突）；
 3. 折中：只补登录 + 策略 + 资产 3–4 条，桌面端先做只读对接。
+
+**迁移清单（按业务归组，不是接口一一映射）**。旧端依据：`apps/desktop-client/src`，任务调用集中在 `renderer/src/lib/backend.ts`。新路径相对 `apps/bluejay-dsh`。下表为切换要求，不代表已联调通过。
+
+| 旧端职责（/api 下） | Web 路径或保留方式 | 切换前验证 |
+| --- | --- | --- |
+| auth/login、auth/me、auth/oidc/* | gateway + sso/auth.mjs，企业入口启用认证 | 登录、刷新、退出；两个账号分别验证 HTTP、WS 和会话归属 |
+| client/policy | 启用管理 API 后由 /api/me/policy 提供个人策略 | 同一登录会话读取正确策略；锁定项不可改且显示托管提示；重启后工具与策略一致 |
+| market/employees、market/skills | /api/me/assets 仅提供可见资产，不等于岗位已能执行 | 分部门核对可见版本，从选择岗位到启动 SF/DX 初审并交付结果 |
+| tasks 创建、列表、详情、messages、stream | DSH 工作区和会话，不合成旧任务 ID | 新建、续聊、流式回复、刷新恢复；旧任务仍由旧端查询 |
+| tasks 下的 cancel、elicitation、observe | 分别验收停止、补充输入与观察能力 | 停止后无后续写入；补充输入关联原会话；观察权限独立验证 |
+| approvals、client/approver | 未证明与 DSH 工具确认等价，保留旧审批链 | 高风险写入挂起；Web 与 Teams 并发审批只生效一次，恢复过程可审计 |
+| connectors、plugins、本机 MCP | 按策略开放内网工具；本机能力暂留旧端 | 核对 OBO、授权路径及输出边界；禁用 web 和 plugin_manager 工具 |
+| usage/stats、client/bugs | 审计事件不能替代用量统计或脱敏故障上报 | 核对模型计量与网关记录；故障上报先脱敏，不传业务正文 |
+| ota、通知 | 旧端保留 OTA；Web 采用内网服务版本发布，通知单独验收 | 试点验证版本回退、通知可达；管理操作仅在 admin-web |
+
+**切换顺序**
+
+1. 网关联调：隔离测试库中启用认证和管理 API，统一配置 SSO 签名密钥；通过独立浏览器上下文验证两个用户的会话、个人策略与资产。不得把管理凭据下发给员工浏览器。
+2. 只读试点：指定员工组使用 Web 入口，保留原入口；未验收的写入和本机操作仍走旧端。记录版本、用例、审计证据及未覆盖项。
+3. 回退演练：出现身份串用、策略不一致或审计缺失时停止试点，恢复旧入口。核对在途会话和待审批记录，不自动重放写操作，不改写审计历史。
+4. 退役审批：上表逐项通过或由业务方明确接受差异，旧任务与审批已收尾且历史可查，才申请停发 Electron。另行核对 admin-web 等调用方依赖，再决定旧控制面下线时间。
 
 ### 8.2 P1 策略热生效未验证
 
@@ -255,6 +313,10 @@ INTRANET_LLM_API_KEY=<密钥> node scripts/verify-firstscreen.mjs   # 首屏 6 �
 `agentdesk` 库有 `admin@ / dept@ / wangwu@agentdesk.local` 三个账号，口令已统一重置为同一值。
 **口令不在本仓库**：向用户索取。注意 `.env` 的 `SEED_ADMIN_PASSWORD` 与库内实际值曾不一致，这是早期“登录总 401”的原因。
 
+自 2026-12-12 起，**新建账号的初始口令 = `INITIAL_ACCOUNT_PASSWORD`（缺省回退 `SEED_ADMIN_PASSWORD`）**，
+不再逐个下发随机临时口令；用户登录 `18999` 后在 `/auth/local/password` 自行改密，管理端只存 scrypt 哈希。
+测试期产生的 `*@verify.local` 账号已全部置为 `disabled`（审计表外键在，故不物理删除）。
+
 ### 9.3 环境坑位
 
 | 坑 | 现象 | 处理 |
@@ -282,6 +344,8 @@ INTRANET_LLM_API_KEY=<密钥> node scripts/verify-firstscreen.mjs   # 首屏 6 �
 | `verify-policy-push.mjs` | 写入/幂等/受管块/下发/启动加载 | 18/18 |
 | `verify-preset.mjs` | 预设装配不破 | ok |
 | `verify-firstscreen.mjs` | 弹窗关闭/未遮挡/可输入/回复/无错 | 6/6 ×2 |
+| `verify-password-policy.mjs` | 统一初始密码入库 / 不回显明文 / 8 位下限 / 自助改密 / 重置回统一 | 17/17 |
+| `verify-auto-provision.mjs` | 新建账号→自动起实例→登录 18999→品牌页→入口改密→重置→禁用回收 | 15/15 |
 
 ---
 
@@ -314,4 +378,4 @@ M  apps/desktop-client/...（3 个渲染层文件）      # 旧架构遗留，�
 ?? docs/P0_FIXES_2026-12-12.md
 ```
 
-建议接手第一步：`git add -A && git commit`，把这批工作固化，再处理 §8.1 的桌面端决策。
+以上快照已由 b3334f0 固化，仅供历史追溯，不再执行全量暂存或提交。

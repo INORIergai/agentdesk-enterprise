@@ -86,7 +86,7 @@ export const accountCreateSchema = z.object({
   name: z.string().min(1).max(128),
   role: z.enum(['employee', 'dept_admin', 'platform_admin']),
   departmentId: z.string().uuid(),
-  password: z.string().min(12).max(512).optional(),
+  password: z.string().min(8).max(512).optional(),
   employeeNo: z.string().max(64).optional(),
 });
 
@@ -103,7 +103,14 @@ export const accountUpdateSchema = z
   .refine((v) => Object.keys(v).length > 0, { message: '至少提供一个待更新字段' });
 
 export const passwordResetSchema = z.object({
-  password: z.string().min(12).max(512).optional(),
+  // 放宽到 8 位：内网统一初始密码由部署维护，用户登录后自行修改。
+  password: z.string().min(8).max(512).optional(),
+});
+
+/** 用户自助改密（需登录态 + 校验当前密码）。 */
+export const passwordChangeSchema = z.object({
+  currentPassword: z.string().min(1).max(512),
+  newPassword: z.string().min(8).max(512),
 });
 
 export const llmSettingsSchema = z.object({

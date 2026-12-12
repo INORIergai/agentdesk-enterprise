@@ -67,6 +67,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?请先运行 deploy/init-env 生成 .env}
       MANDATE_HMAC_SECRET: ${MANDATE_HMAC_SECRET:?请先运行 deploy/init-env 生成 .env}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?请先运行 deploy/init-env 生成 .env}
+      # 新建账号 / 重置密码的统一初始密码；留空则回退 SEED_ADMIN_PASSWORD（用户登录后自行修改）
+      INITIAL_ACCOUNT_PASSWORD: ${INITIAL_ACCOUNT_PASSWORD:-}
       OTA_STORAGE_DIR: /data/ota
       CORS_ORIGINS: ${CORS_ORIGINS:-}
       # 以下留空 = 使用内置确定性桩（UI 会标注“模拟”）

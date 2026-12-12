@@ -15,7 +15,7 @@
 import { createGateway } from '../src/proxy.mjs';
 import { buildAuthorizeUrl, discover, exchangeCode, newNonce, newState, pkcePair, verifyIdToken } from './oidc.mjs';
 import { cookie, open, parseCookies, seal } from './session.mjs';
-import { createLocalProvider } from './local.mjs';
+import { createLocalProvider, hashPassword, verifyPassword } from './local.mjs';
 
 const LOGIN_PATH = '/login';
 
@@ -31,7 +31,8 @@ function loginPage({ error, mode, brand = 'Bluejay' }) {
     : '<form method="POST" action="/auth/local/login">' +
       '<label>邮箱<input name="email" type="email" required autocomplete="username"></label>' +
       '<label>密码<input name="password" type="password" required autocomplete="current-password"></label>' +
-      '<button class="btn" type="submit">登录</button></form>';
+      '<button class="btn" type="submit">登录</button></form>' +
+      '<p class="hint-note">首次登录后请到 <a href="/auth/local/password">修改密码</a> 换成自己的口令。</p>';
   return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' + brand + ' · 登录</title>' +
     '<style>:root{color-scheme:dark}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d1117;color:#e6edf3;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}' +
@@ -40,8 +41,35 @@ function loginPage({ error, mode, brand = 'Bluejay' }) {
     'label{display:block;margin-bottom:14px;font-size:13px;color:#8b949e}input{display:block;width:100%;margin-top:6px;padding:10px 12px;border:1px solid #30363d;border-radius:8px;background:#0d1117;color:#e6edf3;font:inherit;box-sizing:border-box}' +
     'input:focus{outline:none;border-color:#1e5bd6;box-shadow:0 0 0 3px rgba(30,91,214,.25)}' +
     '.btn{display:block;width:100%;margin-top:18px;padding:11px;border:0;border-radius:8px;background:#1e5bd6;color:#fff;font:inherit;font-weight:600;cursor:pointer;text-align:center;text-decoration:none;box-sizing:border-box}.btn:hover{background:#2a6be8}' +
-    '.err{margin:0 0 16px;padding:10px 12px;border-radius:8px;background:rgba(248,81,73,.12);color:#ff7b72;font-size:13px}</style>' +
+    '.err{margin:0 0 16px;padding:10px 12px;border-radius:8px;background:rgba(248,81,73,.12);color:#ff7b72;font-size:13px}' +
+    '.hint-note{margin:16px 0 0;text-align:center;font-size:12px;color:#8b949e}.hint-note a{color:#58a6ff;text-decoration:none}</style>' +
     '</head><body><main class="card"><h1>' + brand + '</h1><p class="sub">企业智能工作台</p>' + err + form + '</main></body></html>';
+}
+
+/** 自助改密页（仅本地口令模式）：登录后把统一初始密码换成自己的口令。 */
+function passwordPage({ brand = 'Bluejay', email = '', error, done }) {
+  const style =
+    '<style>:root{color-scheme:dark}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d1117;color:#e6edf3;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}' +
+    '.card{width:min(420px,90vw);padding:32px;border:1px solid #21262d;border-radius:14px;background:#161b22;box-shadow:0 12px 40px rgba(0,0,0,.5)}' +
+    'h1{margin:0 0 4px;font-size:22px;letter-spacing:-.01em}.sub{margin:0 0 20px;color:#8b949e;font-size:13px}' +
+    'label{display:block;margin-bottom:14px;font-size:13px;color:#8b949e}input{display:block;width:100%;margin-top:6px;padding:10px 12px;border:1px solid #30363d;border-radius:8px;background:#0d1117;color:#e6edf3;font:inherit;box-sizing:border-box}' +
+    'input:focus{outline:none;border-color:#1e5bd6;box-shadow:0 0 0 3px rgba(30,91,214,.25)}' +
+    '.btn{display:block;width:100%;margin-top:18px;padding:11px;border:0;border-radius:8px;background:#1e5bd6;color:#fff;font:inherit;font-weight:600;cursor:pointer;text-align:center;text-decoration:none;box-sizing:border-box}.btn:hover{background:#2a6be8}' +
+    '.err{margin:0 0 16px;padding:10px 12px;border-radius:8px;background:rgba(248,81,73,.12);color:#ff7b72;font-size:13px}' +
+    '.ok{margin:0 0 16px;padding:10px 12px;border-radius:8px;background:rgba(63,185,80,.12);color:#3fb950;font-size:13px}' +
+    '.back{display:block;margin-top:14px;text-align:center;font-size:13px;color:#8b949e;text-decoration:none}</style>';
+  const head = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + brand + ' · 修改密码</title>' + style + '</head><body><main class="card">';
+  const body = done
+    ? '<h1>' + brand + '</h1><p class="sub">修改密码</p><p class="ok">密码已更新，下次登录请使用新口令。</p><a class="back" href="/">返回工作台</a>'
+    : '<h1>' + brand + '</h1><p class="sub">当前账号：' + escapeHtml(email) + '</p>' +
+      (error ? '<p class="err">' + escapeHtml(error) + '</p>' : '') +
+      '<form method="POST" action="/auth/local/password">' +
+      '<label>当前密码<input name="current" type="password" required autocomplete="current-password"></label>' +
+      '<label>新密码<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>' +
+      '<label>确认新密码<input name="confirm" type="password" required minlength="8" autocomplete="new-password"></label>' +
+      '<button class="btn" type="submit">保存新密码</button></form>' +
+      '<a class="back" href="/">返回工作台</a>';
+  return head + body + '</main></body></html>';
 }
 
 function escapeHtml(s) {
@@ -72,6 +100,8 @@ export function createSsoGateway(opts) {
   const SESSION = 'bluejay_sid';
   const TICKET = 'bluejay_oidc';
   const local = mode === 'local' ? createLocalProvider({ query: opts.local.query }) : null;
+  // 自助改密复用同一账号表连接（scrypt 哈希口径与控制面一致）。
+  const accountQuery = mode === 'local' ? opts.local?.query ?? null : null;
 
   const gateway = createGateway({
     routes: new Map(),
@@ -83,7 +113,9 @@ export function createSsoGateway(opts) {
       if (!sid || !sid.sub) return { kind: 'redirect', to: LOGIN_PATH + '?next=' + encodeURIComponent(modpath(req.url)) };
       const inst = resolveInstance(sid.sub, sid);
       if (!inst) return { kind: 'error', status: 403, message: '该账号未分配实例' };
-      return { kind: 'node', user: sid.sub, ...inst, path: modpath(req.url) };
+      const path = modpath(req.url);
+      const launch = req.method === 'GET' && path === opts.workspaceEntry && !req.headers.upgrade;
+      return { kind: 'node', user: sid.sub, ...inst, path: launch && inst.launchPath ? inst.launchPath : path };
     },
   });
 
@@ -114,12 +146,44 @@ export function createSsoGateway(opts) {
         try {
           const principal = await local.authenticate({ email, password });
           await issueSession(res, principal, req);
-          const next = safeNext(url.searchParams.get('next'));
+          const next = opts.workspaceEntry || safeNext(url.searchParams.get('next'));
           res.writeHead(303, { location: next, 'cache-control': 'no-store' });
           return res.end();
         } catch (e) {
           onAudit?.({ at: new Date().toISOString(), event: 'login.failed', email, code: e.code || 'ERROR', ip: req.socket?.remoteAddress ?? null });
           return html(res, e.status || 401, loginPage({ mode, error: e.message, brand }));
+        }
+      }
+      if (path === '/auth/local/password') {
+        if (mode !== 'local') return html(res, 404, 'Not Found');
+        const sid = open(parseCookies(req.headers.cookie)[SESSION], secret);
+        if (!sid || !sid.sub) {
+          res.writeHead(303, { location: LOGIN_PATH + '?next=' + encodeURIComponent('/auth/local/password'), 'cache-control': 'no-store' });
+          return res.end();
+        }
+        if (req.method === 'GET') return html(res, 200, passwordPage({ brand, email: sid.email }));
+        if (req.method !== 'POST') return html(res, 405, 'Method Not Allowed');
+        const form = new URLSearchParams(await readBody(req));
+        const currentPassword = String(form.get('current') || '');
+        const newPassword = String(form.get('password') || '');
+        const confirm = String(form.get('confirm') || '');
+        try {
+          if (!accountQuery) throw Object.assign(new Error('当前部署未启用本地口令改密'), { status: 404 });
+          if (newPassword.length < 8) throw Object.assign(new Error('新密码至少 8 位'), { status: 400 });
+          if (newPassword !== confirm) throw Object.assign(new Error('两次输入的新密码不一致'), { status: 400 });
+          if (newPassword === currentPassword) throw Object.assign(new Error('新密码不能与当前密码相同'), { status: 400 });
+          const row = (await accountQuery(
+            'select id, password_hash, status from accounts where lower(email)=lower($1) limit 1',
+            [sid.email],
+          )).rows[0];
+          if (!row || row.status !== 'active') throw Object.assign(new Error('账号不存在或已禁用'), { status: 403 });
+          if (!verifyPassword(currentPassword, row.password_hash)) throw Object.assign(new Error('当前密码不正确'), { status: 400 });
+          await accountQuery('update accounts set password_hash=$1 where id=$2', [hashPassword(newPassword), row.id]);
+          onAudit?.({ at: new Date().toISOString(), event: 'password.change', email: sid.email, ip: req.socket?.remoteAddress ?? null });
+          return html(res, 200, passwordPage({ brand, email: sid.email, done: true }));
+        } catch (e) {
+          onAudit?.({ at: new Date().toISOString(), event: 'password.change_failed', email: sid.email, code: e.code || 'ERROR', detail: e.message, ip: req.socket?.remoteAddress ?? null });
+          return html(res, e.status || 400, passwordPage({ brand, email: sid.email, error: e.message }));
         }
       }
       if (path === '/auth/oidc/start') {
@@ -155,7 +219,7 @@ export function createSsoGateway(opts) {
           });
           const principal = toOidcPrincipal(payload);
           await issueSession(res, principal, req);
-          res.writeHead(303, { location: ticket.next || '/', 'cache-control': 'no-store' });
+          res.writeHead(303, { location: opts.workspaceEntry || ticket.next || '/', 'cache-control': 'no-store' });
           return res.end();
         } catch (e) {
           onAudit?.({ at: new Date().toISOString(), event: 'login.failed', mode: 'oidc', code: 'OIDC_VERIFY_FAILED', detail: e.message, ip: req.socket?.remoteAddress ?? null });

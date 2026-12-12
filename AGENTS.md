@@ -12,7 +12,8 @@
    - 严禁在前端或后端代码中硬编码任何外部公有云 API、第三方 CDN（如 Google Fonts、unpkg、jsdelivr）或外部遥测上报地址。
 2. **管理端与用户端物理分离**
    - `apps/admin-web`：纯 Web 静态应用，部署于内网 Docker (Nginx) 或 Tomcat，面向平台治理员、IT 运维和部门管理员。
-   - `apps/desktop-client`：Windows x64 Electron 客户端（React + TypeScript + Tailwind），面向全体业务员工。
+   - `apps/bluejay-dsh`：DSH Web UI 为正式员工客户端，通过内网网关访问，不承载管理界面。
+   - `apps/desktop-client`：Windows x64 Electron 仅作迁移过渡，退役前仍须遵守 §2.1 和独立发布规范。
    - 严禁将管理端策略配置、OTA 发包、全员通知等后台管理界面塞回 Electron 客户端。
 3. **Dify 商用版仅作为 MCP 工具，严禁复刻画布**
    - 复杂条件分支、循环工作流与企业 RAG 知识库一律下沉至企业采购的 **Dify 商用版**，通过 `mcp:dify-workflow:*` 挂载。
@@ -62,7 +63,7 @@
 - **必须交付**：
   1. 内网控制面核心 API（SSO 登录、资产 CRUD、三层策略下发、挂起/恢复审批机、OTA 清单、全员通知、Bug 上报、`session_events` 审计）。
   2. Web 管理端（`apps/admin-web`）：五大核心模块（概览、策略下发、OTA 灰度、全员通知、Bug 上报与审计）。
-  3. Windows Electron 用户端（`apps/desktop-client`）：工作台三栏 UI、设置与能力中心、Local MCP Host（文件/Playwright/CLI 沙箱）、`electron-updater` 差分热更新。
+  3. Bluejay 员工 Web 端（`apps/bluejay-dsh`）：SSO、隔离会话、设置与能力中心、受管工具和审计。员工本机能力在替代方案验收前保留旧端路径；不得把服务端工作区视为员工授权目录。切换条件见 `docs/HANDOFF_2026-12-12_DSH_CONTINUE.md` §8.1。
   4. 首发认证岗位：`SF/DX 课题初审员` 全链路跑通（`specs/ai-employees/sfdx-project-reviewer.manifest.yaml`）。
 - **MVP 阶段明确不做（严禁擅自引入）**：
   - 暂不集成 `mem0` 长期记忆（避免强规则岗位产生记忆污染）。
